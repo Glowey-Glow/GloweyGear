@@ -919,4 +919,41 @@ T.case("switched off, the job lets its waits go", function()
 	w.set("enabled", true)
 end)
 
+T.case("in a fight the controller's settle waits for its end (Guide.lua's ns.Pad)", function()
+	-- (/gear in a fight: the game's controller code refuses addon code then and says "Interface
+	-- action failed because of an AddOn" itself, Blizzard_GamepadSmartNavigation/SecureHelper.lua.)
+	local fight = false
+	rawset(_G, "InCombatLockdown", function() return fight end)
+	for _, g in ipairs({ "GloweyGuide", "DaylightGuides" }) do if rawget(_G, g) == nil then rawset(_G, g, false) end end
+	local settled = {}
+	w.DUI.Pad = { On = function() return true end, Settle = function(aim) settled[#settled + 1] = aim or false end,
+		Follow = function() end, Scrolls = function() end, Rescan = function() end, Leaving = function() end }
+	local stub = NS.Pad
+	w.load("Libs/GloweyLib/Guide.lua")
+	T.check(NS.Pad ~= stub and type(NS.Pad.Settle) == "function", "the real ns.Pad")
+	local f = Window.frame
+	T.check(f ~= nil, "the window was built")
+	Window.Close()
+	f.shape = nil
+	fight = true
+	Window.Open()
+	T.check(f:IsShown(), "it opens in a fight")
+	w.frames(2)
+	T.eq(#settled, 0, "but the controller's kit is not asked to settle in it")
+	fight = false
+	w.fire("PLAYER_REGEN_ENABLED")
+	w.frames(2)
+	T.eq(#settled, 1, "it settles once the fight is over")
+	w.fire("PLAYER_REGEN_ENABLED")
+	T.eq(#settled, 1, "and only once")
+	Window.Close()
+	f.shape = nil
+	Window.Open()
+	T.eq(#settled, 2, "out of a fight: at once")
+	Window.Close()
+	NS.Pad = stub
+	w.DUI.Pad = nil
+	rawset(_G, "InCombatLockdown", nil)
+end)
+
 return T.done()
