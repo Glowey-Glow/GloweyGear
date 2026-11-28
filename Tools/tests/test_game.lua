@@ -339,7 +339,7 @@ T.case("item level and bind type (the Gear Advisor's facts)", function()
 	T.eq(level, 20, "else GetItemInfo's level"); T.eq(bind, 2, "and its bind type")
 	level, bind = G.ItemFacts("item:3")
 	T.eq(level, nil, "not cached: no level"); T.eq(bind, nil, "no bind type")
-	level, bind = G.ItemFacts("item:4")
+	bind = select(2, G.ItemFacts("item:4"))
 	T.eq(bind, nil, "a secret bind type is not used")
 	C_Item = { GetDetailedItemLevelInfo = function() error("boom") end, GetItemInfo = function() error("boom") end }
 	G = load()

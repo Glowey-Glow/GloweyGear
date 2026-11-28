@@ -677,7 +677,8 @@ T.case("Pieces: rings and trinkets replace the weaker of the two", function()
 	T.eq(keys(outs), Stats.Key(t2), "a trinket for the weaker trinket"); T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
 	-- a unique-equipped copy can only take its own copy's place
 	local again = T.link(Stats.ItemID(t1), nil, "Copy")
-	v, ins, outs = pieces(again, c)
+	local _, _, againOuts = pieces(again, c)
+	outs = againOuts
 	T.eq(outs[1] and outs[1].rec.id, Stats.ItemID(t1), "a second copy of a unique trinket replaces the first")
 end)
 
