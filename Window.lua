@@ -66,7 +66,7 @@ local Window = {}
 ns.Window = Window
 
 local WIDTH, EDGE = 340, 12
-local BOX_W = 64              -- a footer gold box: six digits
+local BOX_W = 64              -- a footer gold box: six digits (wider when its "No Limit" needs it: BoxWidth)
 local INNER = WIDTH - 2 * EDGE
 local MAX_LIST = 364          -- the list's height before it scrolls
 local SLICE_MS = 3            -- our own time in one frame: feeding, asking, scoring (a tick's overhead and the
@@ -186,6 +186,14 @@ function Window.CheckedText(at, now)
 	if ago < 60 then return L["Price checked just now."] end
 	if ago < 3600 then return L["Price checked %d min ago."]:format(math.floor(ago / 60)) end
 	return L["Price checked %d h ago."]:format(math.floor(ago / 3600))
+end
+
+-- A footer gold box's width: six digits, or the whole of its empty-box hint ("No Limit", in every
+-- language) with the box's own insets (Daylight UI's Widgets.Input: 10 each side,
+-- Options\Widgets.lua:1459-1462; Host.lua's input: 6 and 6) and a little room, so the hint is never
+-- cut short ("No Li...").
+function Window.BoxWidth(hintWidth)
+	return math.max(BOX_W, math.ceil(tonumber(hintWidth) or 0) + 24)
 end
 
 -- A row's gain in a word or a figure: "+12%", "Far Better" (beyond what a percent can say),
@@ -420,7 +428,13 @@ function Window.IsShown()
 	local f = Window.frame
 	return f ~= nil and f:IsShown() == true
 end
-local function Shown() return Window.IsShown() end
+-- (The Gear Advisor shows the same picks: while it is on screen the list is scored as for the
+-- window, Advisor.Wants. Painting stays the window's own, only while it is shown.)
+function Window.Wanted()
+	local A = ns.Advisor
+	return type(A) == "table" and type(A.Wants) == "function" and A.Wants() == true
+end
+local function Shown() return Window.IsShown() or Window.Wanted() end
 
 -- The rows to draw, from the view in place: the list's own, and the weapon pair when there is one.
 local function Remodel()
@@ -433,6 +447,15 @@ local function Remodel()
 	S.shown = spend > 0 and Rank.Budget(S.view, spend) or S.view
 	if S.set and spend > 0 and S.set.price > spend then S.set = nil end
 	S.model = Window.Model(S.shown, S.selected, S.set)
+	-- (The Gear Advisor lists the same picks: it paints again on its next frame, Advisor.lua.)
+	ns.Fire("UpgradesChanged")
+end
+
+-- The picks as the window shows them: the view (each slot's rows, best first, within Max Spend
+-- for All Slots), the weapon pair bought together (or nil), and the job's context. For the Gear
+-- Advisor; read, never kept.
+function Window.Picks()
+	return S.shown or S.view, S.set, S.job and S.job.ctx or nil
 end
 
 -- The exact arrangement of everything found, and a paint. Cheap enough for a control change
@@ -1052,6 +1075,7 @@ local function RowEnter(self)
 		local r, g, b = API.Accent()
 		GameTooltip:AddLine(L["Click: search for it in the Auction House"], r, g, b, true)
 	end
+	if ns.Advisor then GameTooltip:AddLine(L["Right-click: why it's an upgrade"], lr, lg, lb, true) end
 	GameTooltip:Show()
 	PlaceRowTip(self, type(e.row.replaces) == "table")
 	-- (Beside it, on the side away from the window, the piece it replaces: CompareTip.lua.)
@@ -1070,9 +1094,20 @@ local function RowUpdateTooltip()
 	if GameTooltip:IsShown() then ns.CompareTip.Place(GameTooltip) end
 end
 
-local function RowClick(self)
+-- The Gear Advisor (Advisor.lua) on a row's pick, or on its own; true when it opened.
+function Window.Advise(e)
+	local A = ns.Advisor
+	if type(A) ~= "table" or type(A.Open) ~= "function" then return false end
+	GameTooltip:Hide()
+	if ns.CompareTip then ns.CompareTip.Hide() end
+	if type(e) ~= "table" or type(e.row) ~= "table" then return A.Open() end
+	return A.Open({ group = e.group, key = e.row.key, set = e.row.isSet == true })
+end
+
+local function RowClick(self, button)
 	local e = self.entry
 	if not e then return end
+	if button == "RightButton" then return Window.Advise(e) end
 	if e.kind == "slot" then
 		-- (The clicked slot opens its alternatives; a second click on it closes them.)
 		S.selected = (S.selected ~= e.group or not e.open) and e.group or nil
@@ -1114,6 +1149,8 @@ local function Row(i)
 	r.UpdateTooltip = RowUpdateTooltip
 	r:SetScript("OnLeave", RowLeave)
 	r:SetScript("OnClick", RowClick)
+	-- (Right-click: the Gear Advisor on this row's item.)
+	if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 	rows[i] = r
 	return r
 end
@@ -1319,18 +1356,32 @@ end
 
 local function LayoutFoot(f, C)
 	local y = 10
+	-- Gear Advisor: bottom left, Check Prices beside it on the right when both fit, else above it.
+	local advW = 0
+	if f.advisor and ns.Advisor then
+		f.advisor.text:SetText(L["Gear Advisor"])
+		f.advisor.FitWidth(90)
+		f.advisor:ClearAllPoints()
+		f.advisor:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE, y)
+		f.advisor:Show()
+		advW = f.advisor:GetWidth() + 10
+	elseif f.advisor then
+		f.advisor:Hide()
+	end
 	-- Check Prices: where Daylight UI's own search can be asked, and there are rows to ask about.
 	local checking = ns.Check and ns.Check.State()
 	local can = ns.Check and (checking or (ns.Check.CanRun() and #S.model > 0))
 	if can then
 		f.check.text:SetText(checking and L["Stop"] or L["Check Prices"])
+		f.check.FitWidth(110)
+		if advW > 0 and advW + f.check:GetWidth() > INNER then y = y + 28 end
 		f.check:ClearAllPoints()
 		f.check:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, y)
-		f.check.FitWidth(110)
 		f.check:Show()
 		y = y + 28
 	else
 		f.check:Hide()
+		if advW > 0 then y = y + 28 end
 	end
 	-- Our own scan of the Auction House: only where neither Daylight UI's Full Scan nor another
 	-- installed addon's full scan is the way (Market.CanScan). While one runs or waits to go on,
@@ -1376,17 +1427,24 @@ local function LayoutFoot(f, C)
 
 	-- Max Spend for All Slots, then Max Price per Item: each a box that takes the gold typed
 	-- (Enter sets it; empty or 0 is no limit) between - and + (a press steps along a ladder).
+	-- (Both boxes as wide as the wider hint needs, so they stay in line.)
+	local boxW = BOX_W
+	for _, box in ipairs({ f.spend, f.value }) do
+		local hint = box.hint
+		local w = hint and hint.GetStringWidth and hint:GetStringWidth()
+		boxW = math.max(boxW, Window.BoxWidth(w))
+	end
 	local function Amount(box, label, minus, plus, key)
 		local gold = tonumber(ns.Get(key)) or 0
 		if not box:HasFocus() then box:SetText(gold > 0 and tostring(math.floor(gold)) or "") end
-		box:SetWidth(BOX_W)
+		box:SetWidth(boxW)
 		plus:ClearAllPoints()
 		box:ClearAllPoints()
 		box:SetPoint("RIGHT", plus, "LEFT", -2, 0)
 		minus:ClearAllPoints()
 		minus:SetPoint("RIGHT", box, "LEFT", -2, 0)
 		ink(label, C.LABEL)
-		return FootLine(f, label, plus, 26 + BOX_W + 26 + 4, y)
+		return FootLine(f, label, plus, 26 + boxW + 26 + 4, y)
 	end
 	y = y + Amount(f.spend, f.spendLabel, f.spendMinus, f.spendPlus, "maxSpend")
 	y = y + Amount(f.value, f.priceLabel, f.minus, f.plus, "maxPrice")
@@ -1757,6 +1815,18 @@ local function Build()
 	end)
 	f.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.check:Hide()
+	-- Gear Advisor: the character window on the Gear Advisor tab (Advisor.lua).
+	f.advisor = API.Button(f, L["Gear Advisor"], 22)
+	f.advisor:SetScript("OnClick", function() Window.Advise() end)
+	f.advisor:SetScript("OnEnter", function(self)
+		local text = L["Opens the Gear Advisor on your character window: why each pick is an upgrade, stat by stat."]
+		if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(text, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.advisor:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f.advisor:Hide()
 	f.scan = API.Button(f, L["Scan the Auction House"], 22)
 	f.scan:SetScript("OnClick", ScanClick)
 	f.scan:SetScript("OnEnter", function(self)
@@ -1791,20 +1861,7 @@ local function Build()
 		end
 		HostCall("Moved", self)
 	end)
-	f:SetScript("OnShow", function()
-		if S.stale then
-			Window.Refresh(S.force)
-			-- (A new job arranges itself; a job that stood is arranged for the controls moved.)
-			if S.rearrange then Window.Rearrange() end
-		elseif S.rearrange then
-			Window.Rearrange()
-			if S.running then Tick(0) end
-		else
-			Paint()
-			-- (A job that stood still while the window was away goes on.)
-			if S.running then Tick(0) end
-		end
-	end)
+	f:SetScript("OnShow", function() Window.Wake(true) end)
 	-- Hidden by something else than Place (Escape): standing alone it is closed; beside the
 	-- Auction House it is folded, so the next frame does not bring it straight back.
 	-- Hidden by the game while it stands alone: it is closed.
@@ -1827,6 +1884,10 @@ local function Build()
 	f.padTabs = function() return tabs, ns.Get("mode") == "biggest" and 2 or 1 end
 	f.padTabsLabel = L["Best Pick"]
 	f.padFirst = function() return f.first or f.minus end
+	-- (X on a row: the Gear Advisor on its item.)
+	f.padKeys = { { key = "X", label = L["Why It's an Upgrade"],
+		run = function(stop) if type(stop) == "table" and stop.entry then Window.Advise(stop.entry) end end,
+		when = function(stop) return ns.Advisor ~= nil and type(stop) == "table" and stop.entry ~= nil end } }
 	f.padSelect = function(stop)
 		if type(stop) == "table" and stop.entry and (DuiHost() or GameHost()) then return L["Search"] end
 		return nil
@@ -1862,6 +1923,23 @@ local function Build()
 		ns.Host.Looked(Window, function() if S.mode == "docked" or S.mode == "tab" then Place() end end)
 	end
 	return f
+end
+
+-- Something that shows the picks came on screen (the window: paint = true; the Gear Advisor): what
+-- changed while nothing showed them is done now, and a job that stood still goes on.
+function Window.Wake(paint)
+	if S.stale then
+		Window.Refresh(S.force)
+		-- (A new job arranges itself; a job that stood is arranged for the controls moved.)
+		if S.rearrange then Window.Rearrange() end
+	elseif S.rearrange then
+		Window.Rearrange()
+		if S.running then Tick(0) end
+	else
+		if paint then Paint() end
+		-- (A job that stood still while the window was away goes on.)
+		if S.running then Tick(0) end
+	end
 end
 
 -- Puts the window and its tab where the mode says. Our frames are never protected, so this is
