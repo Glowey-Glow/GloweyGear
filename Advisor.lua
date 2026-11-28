@@ -74,7 +74,7 @@ local _, ns = ...
 if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
-local Game, Compare, Stats, Rank = ns.Game, ns.Compare, ns.Stats, ns.Rank
+local Game, Compare, Stats = ns.Game, ns.Compare, ns.Stats
 
 local Advisor = {}
 ns.Advisor = Advisor
@@ -213,7 +213,9 @@ function Advisor.Explain(c)
 	end
 	local floor = (tonumber(c.typical) or 0) / 2
 	ex.floored = not ex.empty and ex.pct ~= nil and ex.base < floor
-	if tonumber(c.price) and c.price > 0 then ex.perGold = Rank.Value(ex.gain, c.price, c.level) end
+	-- (What each gold of the real price buys. Rank.Value counts a price under the pocket floor as the
+	-- floor: that is for ranking only, and said here it would be wrong.)
+	if tonumber(c.price) and c.price > 0 then ex.perGold = ex.gain / (c.price / 10000) end
 	return ex
 end
 

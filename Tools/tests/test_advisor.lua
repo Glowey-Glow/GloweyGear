@@ -264,6 +264,22 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	for _, s in ipairs(words) do T.check(s.text:match("[%.!]$") or s.id == "bind", "a whole sentence: " .. s.text) end
 end)
 
+T.case("points per gold use the real price, even under the pocket floor", function()
+	T.reset()
+	local worn, cand = gear({ raw = str(10) }), gear({ raw = str(14) })
+	local c = ctx({ [5] = worn }, {})
+	for _, price in ipairs({ 100, 5000, 18000, 30000 }) do
+		local ex, v = explain(cand, c, nil, price)
+		T.near(ex.perGold, v.gain / (price / 10000), "the gain over the price in gold at " .. price .. "c")
+		local said
+		for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "40", money = function(cp) return cp .. "c" end })) do
+			if s.id == "price" then said = s.text end
+		end
+		T.check(said and said:find(Advisor.Points(v.gain / (price / 10000)) .. " points for every gold", 1, true),
+			"the sentence says it: " .. tostring(said))
+	end
+end)
+
 T.case("amounts, points and weights as they are written", function()
 	T.eq(Advisor.Amount("STR", 8, true), "+8", "a whole number"); T.eq(Advisor.Amount("STR", -3, true), "-3", "a loss")
 	T.eq(Advisor.Amount("HIT", 1.4, true), "+1.4%", "a percent stat"); T.eq(Advisor.Amount("CRIT", 2, false), "2%", "unsigned")
