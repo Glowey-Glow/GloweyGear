@@ -944,6 +944,47 @@ T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor d
 	cf:Hide()
 end)
 
+T.case("the windows traded in a fight: the tab follows once Daylight UI trades them after it", function()
+	T.reset()
+	Advisor.S.mode = nil
+	local C = fakeDui()
+	local cf = frame(UIParent)
+	cf.shown, cf.height = true, 484
+	cf.ModeTabs = frame(cf); cf.ModeTabs.width = 64; cf.ModeTabs.Tabs = {}
+	rawset(_G, "CharacterFrame", cf)
+	local side
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisorSideTab" then side = fr end end
+	T.check(side ~= nil, "the side tab (made by the case before)")
+	T.eq(Advisor.AttachDui(), true, "Daylight UI's window first")
+	Advisor.PaintSideTab()
+	T.eq(side:IsShown(), false, "no side tab while it is the one in use")
+	-- the swap icon in a fight: the setting changes now, Daylight UI trades the windows after it
+	WORLD.combat = true
+	w.dui("SettingChanged", "Character", "enabled")
+	w.frames(2)
+	T.eq(side:IsShown(), false, "nothing traded yet")
+	WORLD.combat = false
+	C.Follow.given = true   -- (Follow.Release, after the fight)
+	w.fire("PLAYER_REGEN_ENABLED")
+	w.frames(2)
+	T.eq(side:IsShown(), true, "the side tab on the game's window once the fight is over")
+	-- and back through Follow.Reclaim (heard by its hook)
+	C.Follow.Reclaim = function() C.Follow.given = false end
+	C.Follow.Release = function() C.Follow.given = true end
+	Advisor.S.followHooked = nil
+	NS.Advisor.AttachDui()
+	w.dui("Login")
+	C.Follow.Reclaim()
+	w.frames(2)
+	T.eq(side:IsShown(), false, "Reclaim: the side tab goes, Daylight UI's tab is the one")
+	C.Follow.Release()
+	w.frames(2)
+	T.eq(side:IsShown(), true, "Release: back on the game's window")
+	cf:Hide()
+	w.DUI.Char = nil
+	rawset(_G, "CharacterFrame", false)
+end)
+
 T.case("the option is registered and shown on Gear's first page", function()
 	-- (Core.lua's pages, as Daylight UI and Host.lua draw them.)
 	T.eq(NS.DEFAULTS.advisorTab, true, "on by default")

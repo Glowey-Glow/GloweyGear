@@ -1844,9 +1844,37 @@ end)
 
 -- At login, the tab goes in wherever the character window is; again a frame after Daylight UI's
 -- character window is switched on or off (its swap icon, its options), which builds or lets go of it.
-local function Attach()
+-- In a fight Daylight UI trades the two windows only after it (Win.Swap's Apply waits for the fight
+-- to end, then Follow.Release or Follow.Reclaim): a hook on those two (put in once) and, for a
+-- Daylight UI without them, once more as the fight ends (PLAYER_REGEN_ENABLED, heard only then).
+local Attach
+local function AttachSoon() C_Timer.After(0, function() pcall(Attach) end) end
+local function HookFollow()
+	local D = rawget(_G, "DaylightUI")
+	local C = type(D) == "table" and rawget(D, "Char") or nil
+	local F = type(C) == "table" and C.Follow or nil
+	local hook = rawget(_G, "hooksecurefunc")
+	if type(F) ~= "table" or S.followHooked == F or type(hook) ~= "function" then return end
+	S.followHooked = F
+	for _, name in ipairs({ "Release", "Reclaim" }) do
+		if type(F[name]) == "function" then pcall(hook, F, name, AttachSoon) end
+	end
+end
+function Attach()
+	HookFollow()
 	if not Advisor.AttachDui() then Advisor.AttachGame() end
 	Advisor.PaintSideTab()
+end
+local fightEnd
+local function AttachAfterFight()
+	if not fightEnd then
+		fightEnd = CreateFrame("Frame")
+		fightEnd:SetScript("OnEvent", function(self)
+			self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+			AttachSoon()
+		end)
+	end
+	fightEnd:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 ns.me.On("Login", function()
 	local ok, err = pcall(Attach)
@@ -1854,7 +1882,8 @@ ns.me.On("Login", function()
 end)
 pcall(ns.me.On, "SettingChanged", function(scope, path)
 	if scope == "Character" and path == "enabled" then
-		C_Timer.After(0, function() pcall(Attach) end)
+		AttachSoon()
+		if Game.InCombat() then AttachAfterFight() end
 	end
 end)
 pcall(ns.me.On, "StyleChanged", function() Advisor.Dirty() end)
