@@ -1,0 +1,1562 @@
+-- Glowey's Gear: the Gear Advisor. Why each upgrade is one, stat by stat.
+--
+--   Advisor.Open(pick)        the character window on the Gear Advisor tab (pick = { group, key, set }
+--                             selects that item; nil keeps the selection)
+--   Advisor.Wants()           -> true while the advisor is on screen (Window.lua scores the list then)
+--   Advisor.Dirty()           paints again on the next frame (only while it is on screen)
+--
+-- The logic the tests cover is pure and at the top of the file:
+--   Advisor.Explain(c)        -> ex: the stat-by-stat comparison of what goes on and what comes off
+--   Advisor.Words(ex, w)      -> { { id, text }, ... }: the sentences that say it in plain words
+--   Advisor.Sort(list)        -> the picks in slot order, what is owned first in a slot
+--   Advisor.Amount(stat, n, signed), Advisor.Points(n), Advisor.Weight(stat, w), Advisor.StatName(stat)
+--
+-- WHAT IT SHOWS. On the left, Gear's picks: the best upgrade for sale per slot (the Upgrades for Sale
+-- list's own rows, Window.Picks, so the same Max Price, Max Spend and Smallest Gain to Show), the main
+-- hand and off hand that are a bigger upgrade bought together, the upgrades already in the bags
+-- (ns.Verdict on each carried piece) and, while a quest's reward page is open, its best reward
+-- (Quest.Best). Clicking one (A on a controller) shows on the right: the item, what it replaces
+-- (worn or in the bags, or Empty Slot) and what stays on or goes on with it (the other hand), a table
+-- of every stat that changes (yours, the new total, the change, the spec's weight and what the change
+-- is worth: change x weight), the total, the hit cap's share when hit past the cap counts for less,
+-- and sentences that explain it: what it adds the most, how the score and the percent are worked out,
+-- what it costs and what each gold buys, its item level against yours, how it binds. Hovering an item
+-- shows its tooltip (the game's, so Daylight UI's Rich card) with Gear's comparison beside it
+-- (CompareTip.lua), placed beside the window (Host.PlaceTip).
+--
+-- THE NUMBERS ARE THE ENGINE'S OWN. Compare.Pieces gives the pieces a verdict weighed; the stats of
+-- what goes on less what comes off, each times ctx.weights (a one-hander in the off hand counts its
+-- damage with the off-hand weights, as Compare.lua's offScore), add up to the verdict's gain exactly,
+-- except for the hit cap (Compare.lua, THE HIT CAP), which values the outfit's total hit: that share
+-- is its own line (ex.cap = gain - the sum of the lines), so the table always adds up to the gain.
+--
+-- WHERE IT IS.
+--   With Daylight UI's character window (its module on, the player's pick, 2.4.3 or later): a tab of
+--   its own in that window's header, "Gear Advisor", after Statistics. Daylight UI 2.4.3 has no public
+--   call for a plugin page there (API.md has none), so this is one guarded adapter, DuiChar(), over
+--   what Character\Window.lua and Follow.lua do for their own pages: Window.Register(id, def) (:49),
+--   an entry in Window.PAGES (:27-37, which Follow.Select and Window.PageInfo read: Follow.lua:153-159,
+--   Window.lua:53-55), a header tab made the way Window.lua's tabButton makes them
+--   (DaylightUI.Widgets.Tab with Win.TAB_SIZE and Colors.Tab: Window.lua:89-95) appended to
+--   window.tabs (LayoutTabs lays them out right to left from the X and shows only those whose
+--   def.Available() holds: :111-130; the controller's LB / RB step through window.tabs, Pad.lua:25-26)
+--   and Window.ShowPage / Follow.OpenAlone to open on it (:166-184, Follow.lua:174-187: the game's
+--   window left shut, as Daylight UI does for the controller). Every read is type-checked, the version
+--   is checked (DUI_KNOWN), the calls are pcall'd, and anything not as read falls back to the next.
+--   Window.PAGES is made again on a language change (DUI.WithLanguage): the entry is put back
+--   whenever it is missing.
+--   With the game's own character window (no Daylight UI, its Character module off, or the game's
+--   picked with its swap icon): a side tab of the game's own kind (LargeSideTabButtonTemplate, the one
+--   CharacterFrame's mode tabs inherit: Blizzard_UIPanels_Game\Camelot\CharacterFrame.xml:394-401,
+--   :568-604; Blizzard_SharedXML\Mainline\SharedUIPanelTemplates.xml:1008-1066) under the game's last
+--   shown mode tab, and the advisor in a window of our own docked flush against the right of that tab
+--   column (ModeTabs: 64 wide at CharacterFrame's TOPRIGHT, CharacterFrame.xml:568-572), tops level.
+--   Nothing of the game's is changed: the tab is our own frame (parent UIParent, anchored to theirs),
+--   the game's ModeTabs.Tabs list, its UpdateTabLayout and its gamepad tab indicators never see it
+--   (CharacterFrame.lua:154-230, :639-643); CharacterFrame is a plain frame (not protected), so our
+--   anchoring and showing are allowed in a fight. Its OnShow / OnHide are hooked (HookScript), and
+--   UpdateTabLayout with hooksecurefunc, to follow it. ToggleCharacter is called only out of a fight
+--   and never with the controller UI on (it runs the game's gamepad focus code, which addon code
+--   taints: Daylight UI's Follow.lua:144-151 says the same).
+--   Neither (the tab switched off in the options, no character window to sit in, or a fight): the
+--   same window of our own, on its own.
+--
+-- NOTHING POLLS. It paints when it opens, when Gear's picks change (Window.lua fires "UpgradesChanged"
+-- as it remodels), when what is worn or carried, the spec or the weights change ("OwnedChanged",
+-- "WhoChanged"), a quest's reward page opens or closes ("QuestChanged"), a setting of ours changes,
+-- or item data it waited for comes ("ItemsArrived"): each at most once a frame, and only while it is
+-- on screen (else it is marked stale and paints when it shows).
+--
+-- luacheck: read globals CreateFrame UIParent C_Timer C_Item GameTooltip ITEM_QUALITY_COLORS geterrorhandler
+-- luacheck: read globals hooksecurefunc ToggleCharacter C_AddOns
+
+local _, ns = ...
+if ns.off or not ns.ok then return end
+
+local L, API = ns.L, ns.API
+local Game, Compare, Stats, Rank = ns.Game, ns.Compare, ns.Stats, ns.Rank
+
+local Advisor = {}
+ns.Advisor = Advisor
+
+Advisor.PAGE = "gloweygear"          -- the page's id in Daylight UI's character window
+Advisor.DUI_KNOWN = { 2, 4, 3 }      -- the Daylight UI the character window's inside parts were read in
+local ICON = "Interface\\AddOns\\GloweyGear\\Media\\icon.png"
+
+-- =============================================================================================
+-- Logic (pure: tested offline)
+-- =============================================================================================
+-- The stats as the Stat Weights page lists them (MyWeights.LIST): their order, unit and name.
+local ORDER, UNIT, NAME = {}, {}, {}
+for i, s in ipairs(ns.MyWeights and ns.MyWeights.LIST or {}) do
+	ORDER[s[1]], UNIT[s[1]], NAME[s[1]] = i, s[3], s[2]
+end
+Advisor.ORDER = ORDER
+
+function Advisor.StatName(stat) return NAME[stat] or tostring(stat) end
+
+local function trim(text)
+	if not text:find("%.") then return text end
+	return (text:gsub("0+$", ""):gsub("%.$", ""))
+end
+
+-- A stat's amount as an item shows it: "+8", "+1.4%" (hit, crit and the other percent stats),
+-- "+12.5" (weapon damage per second). signed: always with its sign.
+function Advisor.Amount(stat, n, signed)
+	n = tonumber(n) or 0
+	local a = math.abs(n)
+	local text
+	if UNIT[stat] == "pct" then
+		text = trim(("%.2f"):format(a)) .. "%"
+	elseif a == math.floor(a) then
+		text = ("%d"):format(a)
+	else
+		text = trim(("%.1f"):format(a))
+	end
+	if n < 0 then return "-" .. text end
+	return signed and ("+" .. text) or text
+end
+
+-- Score points: one decimal, two below 1 ("4.4", "0.35"); signed: with its sign.
+function Advisor.Points(n, signed)
+	n = tonumber(n) or 0
+	local a = math.abs(n)
+	local text = trim((a < 1 and "%.2f" or "%.1f"):format(a))
+	if text == "0" then return "0" end
+	if n < 0 then return "-" .. text end
+	return signed and ("+" .. text) or text
+end
+
+-- A weight as the Stat Weights page shows it: per point, per 1% for the percent stats, and per 100
+-- for armor, health and mana ("0.5 per 100").
+function Advisor.Weight(stat, w)
+	w = tonumber(w) or 0
+	local fmt = ns.MyWeights and ns.MyWeights.Format
+	local function f(x) return fmt and fmt(x) or trim(("%.4f"):format(x)) end
+	if UNIT[stat] == "hundred" then return L["%s per 100"]:format(f(w * 100)) end
+	return f(w)
+end
+
+-- The lines, biggest worth first (gains before losses of the same size), then in the Stat Weights
+-- page's order: the same order every time.
+function Advisor.ByWorth(a, b)
+	local x, y = math.abs(a.value), math.abs(b.value)
+	if x ~= y then return x > y end
+	if (a.value >= 0) ~= (b.value >= 0) then return a.value >= 0 end
+	local oa, ob = ORDER[a.stat] or 999, ORDER[b.stat] or 999
+	if oa ~= ob then return oa < ob end
+	return tostring(a.stat) < tostring(b.stat)
+end
+
+local OFF_KEY = { MH_DPS = "OH_DPS", MH_SPEED = "OH_SPEED" }
+local function into(sum, p)
+	local remap = p.off and p.rec.equipLoc == "INVTYPE_WEAPON"
+	for key, amount in pairs(p.rec.stats or {}) do
+		if remap and OFF_KEY[key] then key = OFF_KEY[key] end
+		sum[key] = (sum[key] or 0) + amount
+	end
+end
+local function same(a, b) return a.rec == b.rec and a.off == b.off end
+local function within(list, p)
+	for _, q in ipairs(list) do if same(p, q) then return true end end
+	return false
+end
+
+-- c = { rec, v (Compare.Evaluate's answer, or a weapon pair's numbers), ins, outs (Compare.Pieces),
+--       weights, level, typical (ctx.typical), price (copper, for sale), kind }
+-- ex = { rec, kind, group, twoHand, offHand, gain, score, base, pct, far, empty, price, perGold,
+--        added (pieces that go on), gone (pieces that come off), kept (on before and after),
+--        lines = { { stat, now, new, delta, weight, value }, ... } biggest worth first,
+--        sum (the lines' worth), cap (the hit cap's share: gain - sum, 0 when none),
+--        top (up to two lines that add the most), lost (lines that take away), floored (the
+--        percent is measured from half a typical piece: what it replaces is worth little) }
+function Advisor.Explain(c)
+	local v = c.v or {}
+	local ex = { rec = c.rec, kind = c.kind, group = v.group, twoHand = v.twoHand, offHand = v.offHand,
+		gain = tonumber(v.gain) or 0, score = tonumber(v.score) or 0, base = tonumber(v.base) or 0,
+		pct = v.pct, far = v.far, empty = v.empty, price = c.price,
+		added = {}, gone = {}, kept = {}, lines = {}, top = {}, lost = {} }
+	local ins, outs = c.ins or {}, c.outs or {}
+	for _, p in ipairs(ins) do
+		if within(outs, p) then ex.kept[#ex.kept + 1] = p else ex.added[#ex.added + 1] = p end
+	end
+	for _, p in ipairs(outs) do
+		if not within(ins, p) then ex.gone[#ex.gone + 1] = p end
+	end
+	local now, new = {}, {}
+	for _, p in ipairs(ex.gone) do into(now, p) end
+	for _, p in ipairs(ex.added) do into(new, p) end
+	local weights = c.weights or {}
+	local seen, sum = {}, 0
+	local function line(key)
+		if seen[key] then return end
+		seen[key] = true
+		local delta = (new[key] or 0) - (now[key] or 0)
+		if delta > -1e-9 and delta < 1e-9 then return end
+		local w = tonumber(weights[key]) or 0
+		-- (A stat nothing weighs and the Stat Weights page does not list: a weapon's speed.)
+		if w == 0 and not ORDER[key] then return end
+		local value = delta * w
+		sum = sum + value
+		ex.lines[#ex.lines + 1] = { stat = key, now = now[key] or 0, new = new[key] or 0, delta = delta, weight = w, value = value }
+	end
+	for key in pairs(new) do line(key) end
+	for key in pairs(now) do line(key) end
+	table.sort(ex.lines, Advisor.ByWorth)
+	ex.sum = sum
+	local cap = ex.gain - sum
+	if math.abs(cap) < 1e-6 * math.max(1, math.abs(ex.gain)) then cap = 0 end
+	ex.cap = cap
+	for _, l in ipairs(ex.lines) do
+		if l.value > 0 and #ex.top < 2 then ex.top[#ex.top + 1] = l end
+		if l.value < 0 then ex.lost[#ex.lost + 1] = l end
+	end
+	local floor = (tonumber(c.typical) or 0) / 2
+	ex.floored = not ex.empty and ex.pct ~= nil and ex.base < floor
+	if tonumber(c.price) and c.price > 0 then ex.perGold = Rank.Value(ex.gain, c.price, c.level) end
+	return ex
+end
+
+-- "A and B", or "A" (two at most).
+local function both(list, f)
+	if #list == 0 then return nil end
+	if #list == 1 then return f(list[1]) end
+	return L["%s and %s"]:format(f(list[1]), f(list[2]))
+end
+local function named(l) return Advisor.Amount(l.stat, l.delta, true) .. " " .. Advisor.StatName(l.stat) end
+local function statOf(l) return Advisor.StatName(l.stat) end
+
+-- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
+-- money(copper) -> text, level, oldLevel (item levels), bind (the game's words for how it binds) }.
+-- ids: summary, lost, why, how, score, percent, cap, price, source, level, bind.
+function Advisor.Words(ex, w)
+	w = w or {}
+	local out = {}
+	local function say(id, text) out[#out + 1] = { id = id, text = text } end
+	local spec, slot = w.spec or "", w.slot or ""
+	local top = both(ex.top, statOf)
+	if ex.empty then
+		say("summary", top and L["It fills your empty %s slot, mostly with %s."]:format(slot, top)
+			or L["It fills your empty %s slot."]:format(slot))
+	elseif ex.gain <= 0 then
+		say("summary", L["It is no upgrade over what you have for %s."]:format(slot))
+	elseif not top then
+		say("summary", L["It is better than what you have for %s."]:format(slot))
+	elseif ex.pct == nil then
+		say("summary", L["It is better than what you have for %s, mostly from %s."]:format(slot, top))
+	elseif ex.far then
+		say("summary", L["It is far better than what you have for %s, mostly from %s."]:format(slot, top))
+	else
+		say("summary", L["It is %s%% better than what you have for %s, mostly from %s."]:format(w.pct or "0", slot, top))
+	end
+	local lost = both(ex.lost, function(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end)
+	if lost and ex.gain > 0 then say("lost", L["You give up %s, but the gains outweigh it."]:format(lost)) end
+	if ex.top[1] then
+		say("why", L["For %s, %s counts the most here: it is worth %s points."]:format(spec, named(ex.top[1]),
+			Advisor.Points(ex.top[1].value)))
+	end
+	say("how", L["Each stat counts as its amount times its weight for %s, and an item's score is the sum."]:format(spec))
+	if ex.empty then
+		say("score", L["Its score is %s, and the empty slot scores nothing."]:format(Advisor.Points(ex.score)))
+	else
+		say("score", L["Its score is %s against %s for what it replaces: %s points better."]:format(Advisor.Points(ex.score),
+			Advisor.Points(ex.base), Advisor.Points(ex.gain)))
+	end
+	if ex.pct and not ex.far and not ex.empty and ex.gain > 0 then
+		if ex.floored then
+			say("percent", L["The %s%% is the gain over half a typical piece of your gear, as what it replaces is worth little to %s."]:format(
+				w.pct or "0", spec))
+		else
+			say("percent", L["The %s%% is the gain over the score of what it replaces."]:format(w.pct or "0"))
+		end
+	end
+	if ex.cap < 0 then
+		say("cap", L["Hit past the cap you need counts for less: %s points of its worth are taken off."]:format(Advisor.Points(-ex.cap)))
+	elseif ex.cap > 0 then
+		say("cap", L["Hit you have more of than you need was worth less: %s points are given back."]:format(Advisor.Points(ex.cap)))
+	end
+	if ex.perGold and w.money then
+		say("price", L["It costs %s on the Auction House: %s points per gold."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
+	end
+	if ex.kind == "bags" then
+		say("source", L["It is in your bags already: equip it."])
+	elseif ex.kind == "quest" then
+		say("source", L["It is a reward of the quest you are turning in: choose it."])
+	end
+	if w.level and w.oldLevel then
+		say("level", L["Item level %d, against %d for yours."]:format(w.level, w.oldLevel))
+	elseif w.level then
+		say("level", L["Item level %d."]:format(w.level))
+	end
+	if w.bind then say("bind", w.bind) end
+	return out
+end
+
+-- The picks in the order the list shows them: slot by slot (Compare.GROUPS, the weapon pair after
+-- the off hand), in a slot what is owned or offered first (the bags, the quest), then what is for
+-- sale; then the bigger gain.
+local GROUP_RANK = {}
+for i, g in ipairs(Compare.GROUPS) do GROUP_RANK[g] = i end
+GROUP_RANK.WEAPONS = (GROUP_RANK.OFFHAND or 14) + 0.5
+local KIND_RANK = { bags = 1, quest = 2, sale = 3, set = 4 }
+local function pickOrder(a, b)
+	local ga, gb = GROUP_RANK[a.group] or 99, GROUP_RANK[b.group] or 99
+	if ga ~= gb then return ga < gb end
+	local ka, kb = KIND_RANK[a.kind] or 9, KIND_RANK[b.kind] or 9
+	if ka ~= kb then return ka < kb end
+	if a.gain ~= b.gain then return (a.gain or 0) > (b.gain or 0) end
+	return tostring(a.key) < tostring(b.key)
+end
+function Advisor.Sort(list)
+	table.sort(list, pickOrder)
+	return list
+end
+
+-- A pick's id in the list: the same item in the same role keeps its row selected across paints.
+function Advisor.Id(e) return tostring(e.kind) .. ":" .. tostring(e.key) end
+
+-- =============================================================================================
+-- What it shows (the game and the engine)
+-- =============================================================================================
+local function slotName(group)
+	if group == "WEAPONS" then return L["Weapons"] end
+	if group == "TWOHAND" then return ns.GameText and ns.GameText("INVTYPE_2HWEAPON", "Two-Hand") or "Two-Hand" end
+	local M = ns.Marks
+	return type(M) == "table" and type(M.SlotName) == "function" and M.SlotName(group) or tostring(group)
+end
+Advisor.SlotName = slotName
+
+local function upgrade(v, minGain)
+	return v and v.usable and (tonumber(v.gain) or 0) > 0 and (v.empty or v.pct == nil or v.pct >= minGain)
+end
+
+local bagBuf = {}
+local function gearID(id)
+	local loc = Game.ItemInstant(id)
+	return loc == nil or Stats.GEAR[loc] ~= nil
+end
+
+-- Every pick, sorted. Each: { kind = "sale" | "set" | "bags" | "quest", group, key, link, name,
+-- quality, gain, pct, far, empty, price (copper; sale and set), replaces (a record), set (a pair) }.
+function Advisor.Collect()
+	local list = {}
+	if ns.Get("enabled") == false then return list end
+	local view, set
+	local W = ns.Window
+	if type(W) == "table" and type(W.Picks) == "function" then view, set = W.Picks() end
+	for _, group in ipairs(Compare.GROUPS) do
+		local rows = view and view.groups and view.groups[group]
+		local row = rows and rows[1]
+		if row and not row.gone then
+			list[#list + 1] = { kind = "sale", group = group, key = row.key, link = row.link, name = row.name,
+				quality = row.quality, gain = row.gain, pct = row.pct, far = row.far, empty = row.empty,
+				price = row.price, replaces = row.replaces }
+		end
+	end
+	if type(set) == "table" and set.main and set.off then
+		list[#list + 1] = { kind = "set", group = "WEAPONS", key = tostring(set.main.key) .. "+" .. tostring(set.off.key),
+			link = set.main.link, name = L["Both Together"], quality = set.main.quality, gain = set.gain, pct = set.pct,
+			far = set.far, empty = set.empty, price = set.price, set = set }
+	end
+	local minGain = tonumber(ns.Get("minGain")) or 0
+	-- What is in the bags already (each its own copy left out of what it is weighed against).
+	for i = #bagBuf, 1, -1 do bagBuf[i] = nil end
+	Game.BagLinks(bagBuf, gearID)
+	local seen = {}
+	for _, link in ipairs(bagBuf) do
+		local key = Stats.Key(link)
+		if key and not seen[key] then
+			seen[key] = true
+			local v = ns.Verdict(link, true)
+			if upgrade(v, minGain) then
+				local rec = Stats.Of(link)
+				list[#list + 1] = { kind = "bags", group = v.group, key = key, link = link, name = rec and rec.name,
+					quality = rec and rec.quality, gain = v.gain, pct = v.pct, far = v.far, empty = v.empty,
+					replaces = v.replaces }
+			end
+		end
+	end
+	-- The best reward of the quest page that is open.
+	local qkey = ns.Quest and ns.Quest.Best and ns.Quest.Best()
+	if type(qkey) == "string" then
+		local link = "item:" .. qkey
+		local v = ns.Verdict(link)
+		if upgrade(v, minGain) then
+			local rec = Stats.Of(link)
+			list[#list + 1] = { kind = "quest", group = v.group, key = qkey, link = rec and rec.link or link,
+				name = rec and rec.name, quality = rec and rec.quality, gain = v.gain, pct = v.pct, far = v.far,
+				empty = v.empty, replaces = v.replaces }
+		end
+	end
+	return Advisor.Sort(list)
+end
+
+-- The explanation of one pick, worked out afresh on what is owned now: ex (Advisor.Explain), or nil
+-- and why ("busy": a fight with nothing kept, "pending": the item is still loading).
+function Advisor.Detail(e)
+	local ctx = ns.Context()
+	if not ctx then return nil, "busy" end
+	local c = { kind = e.kind, price = e.price, weights = ctx.weights, level = ctx.level, typical = ctx.typical }
+	if e.kind == "set" then
+		local s = e.set
+		local m, o = Stats.Of(s.main.link), Stats.Of(s.off.link)
+		if not (m and o) then return nil, "pending" end
+		c.rec = m
+		c.ins = { { rec = m, off = false, new = true }, { rec = o, off = true, new = true } }
+		c.outs = Compare.HandPieces(ctx)
+		c.v = { gain = s.gain, score = s.score, base = s.base, pct = s.pct, far = s.far, empty = s.empty, group = "WEAPONS" }
+	else
+		local rec = Stats.Of(e.link)
+		if not rec then return nil, "pending" end
+		local opts = e.kind == "bags" and { exclude = rec.key } or nil
+		local v = Compare.Evaluate(rec, ctx, opts, {})
+		c.rec, c.v = rec, v
+		c.ins, c.outs = Compare.Pieces(rec, ctx, v, opts)
+	end
+	local ex = Advisor.Explain(c)
+	ex.entry = e
+	return ex
+end
+
+-- The game's own words for how an item binds (already in the player's language).
+local BIND = { [1] = { "ITEM_BIND_ON_PICKUP", "Binds when picked up" }, [2] = { "ITEM_BIND_ON_EQUIP", "Binds when equipped" },
+	[3] = { "ITEM_BIND_ON_USE", "Binds when used" }, [4] = { "ITEM_BIND_QUEST", "Quest Item" } }
+local function bindText(bind)
+	local b = BIND[bind]
+	if not b then return nil end
+	if ns.GameText then return ns.GameText(b[1], b[2]) end
+	return b[2]
+end
+
+local function Percent(pct)
+	local M = ns.Marks
+	if type(M) == "table" and type(M.Percent) == "function" then return M.Percent(pct) end
+	return ("%d"):format(math.floor((tonumber(pct) or 0) + 0.5))
+end
+
+-- The words for one explanation, from the game (the spec's name, the slot's, money, item levels).
+function Advisor.WordsFor(ex)
+	local who = ns.Who()
+	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "", slot = slotName(ex.entry and ex.entry.group or ex.group),
+		pct = ex.pct and Percent(ex.pct) or nil, money = ns.Money or (ns.Text and ns.Text.Money) }
+	local new = ex.added[1]
+	if new then
+		w.level, w.bind = Game.ItemFacts(new.rec.link)
+		w.bind = bindText(w.bind)
+	end
+	local old = ex.gone[1]
+	if old and w.level then w.oldLevel = Game.ItemFacts(old.rec.link) end
+	return Advisor.Words(ex, w), w
+end
+
+-- =============================================================================================
+-- The frames
+-- =============================================================================================
+local S = { list = {}, sel = nil, want = nil, stale = true, mode = nil, painted = nil }
+Advisor.S = S
+local V = {}   -- the view (one set of frames, put in whichever window holds the advisor)
+
+local EDGE, GAP = 14, 12
+local LIST_MIN, LIST_MAX = 230, 330
+local PANEL_W, PANEL_H = 720, 484
+local COMPARE_ROOM = 290
+
+local function HostCall(name, ...)
+	local H = ns.Host
+	local fn = type(H) == "table" and H[name]
+	if type(fn) ~= "function" then return false end
+	return true, fn(...)
+end
+local function Pad() return type(ns.Pad) == "table" and ns.Pad or nil end
+
+local function Colors()
+	local ok, c = pcall(API.Colors)
+	return ok and type(c) == "table" and c or {}
+end
+local function ink(fs, color, fallback)
+	color = color or fallback
+	if color then fs:SetTextColor(color[1], color[2], color[3]) end
+end
+local function QualityColor(quality)
+	local all = ITEM_QUALITY_COLORS
+	local c = type(all) == "table" and all[quality]
+	if type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+	return 1, 1, 1
+end
+local function Icon(link)
+	local get = C_Item and C_Item.GetItemIconByID   -- DOC ItemDocumentation.lua:611
+	local id = Stats.ItemID(link)
+	if not get or not id then return 134400 end
+	local ok, file = pcall(get, id)
+	return ok and file or 134400
+end
+
+-- The window the advisor is in now (for tooltips: beside it, never over it).
+local function HostFrame()
+	if S.mode == "dui" and S.dui and S.dui.window then return S.dui.window end
+	return V.panel
+end
+
+-- An item's tooltip (the game's, so Daylight UI's card), beside the window, with Gear's comparison
+-- beside it when `replaces` (a record) is given.
+local function ItemTip(owner, link, replaces)
+	if type(link) ~= "string" then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+	if not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
+		GameTooltip:Hide()
+		return
+	end
+	GameTooltip:Show()
+	local compare = type(replaces) == "table"
+	if not HostCall("PlaceTip", GameTooltip, owner, { frame = HostFrame(), extra = compare and COMPARE_ROOM or 0 }) then
+		GameTooltip:ClearAllPoints()
+		GameTooltip:SetPoint("TOPLEFT", owner, "TOPRIGHT", 0, 0)
+	end
+	if compare and ns.CompareTip then ns.CompareTip.Show(GameTooltip, { link = link, replaces = replaces }) end
+end
+local function TipLeave()
+	if ns.CompareTip then ns.CompareTip.Hide() end
+	GameTooltip:Hide()
+end
+local function TipUpdate()
+	if GameTooltip:IsShown() and ns.CompareTip then ns.CompareTip.Place(GameTooltip) end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The list's rows
+-- ---------------------------------------------------------------------------------------------
+local rows = {}
+local function RowClick(self)
+	local e = self.entry
+	if not e then return end
+	S.sel = Advisor.Id(e)
+	S.aim = self
+	Advisor.Dirty(true)
+end
+local function RowEnter(self)
+	self.hover:Show()
+	local e = self.entry
+	if not e then return end
+	if e.kind == "set" then
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
+		GameTooltip:SetText(L["Both Together"])
+		GameTooltip:AddLine(L["Buying these two together is a bigger upgrade than either one alone."], 1, 1, 1, true)
+		GameTooltip:Show()
+		HostCall("PlaceTip", GameTooltip, self, { frame = HostFrame() })
+		return
+	end
+	ItemTip(self, e.link, e.replaces)
+end
+local function RowLeave(self)
+	self.hover:Hide()
+	TipLeave()
+end
+
+local function Row(i)
+	local r = rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, V.frame.listChild)
+	r.hover = r:CreateTexture(nil, "BACKGROUND")
+	r.hover:SetAllPoints(r)
+	r.hover:SetColorTexture(1, 1, 1, 0.06)
+	r.hover:Hide()
+	r.pick = r:CreateTexture(nil, "BACKGROUND")
+	r.pick:SetAllPoints(r)
+	r.pick:SetColorTexture(1, 1, 1, 0.04)
+	r.pick:Hide()
+	r.mark = r:CreateTexture(nil, "ARTWORK")
+	r.mark:SetWidth(2)
+	r.mark:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -2)
+	r.mark:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 2)
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	r.icon:SetSize(28, 28)
+	r.name = API.Text(r, "body", "LEFT")
+	r.name:SetWordWrap(true)
+	r.slot = API.Text(r, "small", "LEFT")
+	r.slot:SetWordWrap(true)
+	r.gain = API.Text(r, "body", "RIGHT")
+	r.price = API.Text(r, "small", "RIGHT")
+	r:SetScript("OnClick", RowClick)
+	r:SetScript("OnEnter", RowEnter)
+	r:SetScript("OnLeave", RowLeave)
+	r.UpdateTooltip = TipUpdate
+	rows[i] = r
+	return r
+end
+
+local function SourceText(kind)
+	if kind == "bags" then return L["In Your Bags"] end
+	if kind == "quest" then return L["Quest Reward"] end
+	if kind == "sale" or kind == "set" then return L["For Sale"] end
+	return ""
+end
+
+-- One row at `y` in a list `w` wide; returns its height. Nothing is cut: the right column takes the
+-- width its two texts need, the name and the slot line wrap in what is left.
+local function FillRow(r, e, y, w, C, picked)
+	r.entry = e
+	r.icon:SetTexture(Icon(e.link))
+	local W = ns.Window
+	r.gain:SetText(W and W.GainText and W.GainText(e) or "")
+	ink(r.gain, C.GOOD, { 0.42, 0.86, 0.45 })
+	if e.price then
+		r.price:SetText(ns.Money and ns.Money(e.price) or tostring(e.price))
+		ink(r.price, C.VALUE)
+		r.price:Show()
+	else
+		r.price:SetText("")
+		r.price:Hide()
+	end
+	local right = math.ceil(math.max(r.gain:GetStringWidth() or 0, e.price and (r.price:GetStringWidth() or 0) or 0))
+	local textW = math.max(60, w - 8 - 28 - 8 - 8 - right - 8)
+	r.name:SetWidth(textW)
+	r.name:SetText(e.name or "")
+	r.name:SetTextColor(QualityColor(e.quality))
+	r.slot:SetWidth(textW)
+	r.slot:SetText(L["%s, %s"]:format(slotName(e.group), SourceText(e.kind)))
+	ink(r.slot, C.LABEL)
+	local textH = (r.name:GetStringHeight() or 13) + 2 + (r.slot:GetStringHeight() or 12)
+	local rightH = (r.gain:GetStringHeight() or 13) + (e.price and (2 + (r.price:GetStringHeight() or 12)) or 0)
+	local h = math.ceil(math.max(28, textH, rightH)) + 8
+	r:ClearAllPoints()
+	r:SetPoint("TOPLEFT", V.frame.listChild, "TOPLEFT", 0, -y)
+	r:SetSize(w, h)
+	r.icon:ClearAllPoints()
+	r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 8, -4)
+	r.name:ClearAllPoints()
+	r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
+	r.slot:ClearAllPoints()
+	r.slot:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+	r.gain:ClearAllPoints()
+	r.gain:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -4)
+	r.price:ClearAllPoints()
+	r.price:SetPoint("TOPRIGHT", r.gain, "BOTTOMRIGHT", 0, -2)
+	if picked then
+		r.mark:SetColorTexture(API.Accent())
+		r.mark:Show()
+		r.pick:Show()
+	else
+		r.mark:Hide()
+		r.pick:Hide()
+	end
+	r:Show()
+	return h
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The detail: pooled texts and item buttons, laid out top to bottom
+-- ---------------------------------------------------------------------------------------------
+local pools, used = { small = {}, body = {}, head = {} }, {}
+local function Fs(size, justify)
+	used[size] = (used[size] or 0) + 1
+	local list = pools[size]
+	local fs = list[used[size]]
+	if not fs then
+		fs = API.Text(V.frame.detailChild, size, "LEFT")
+		list[used[size]] = fs
+	end
+	fs:ClearAllPoints()
+	fs:SetJustifyH(justify or "LEFT")
+	fs:SetWordWrap(true)
+	fs:SetText("")
+	fs:Show()
+	return fs
+end
+local items, usedItems = {}, 0
+local function ItemButton(size)
+	usedItems = usedItems + 1
+	local b = items[usedItems]
+	if not b then
+		b = CreateFrame("Button", nil, V.frame.detailChild)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetAllPoints(b)
+		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		b:SetScript("OnEnter", function(self) ItemTip(self, self.link, self.replaces) end)
+		b:SetScript("OnLeave", TipLeave)
+		b.UpdateTooltip = TipUpdate
+		items[usedItems] = b
+	end
+	b:SetSize(size, size)
+	b:ClearAllPoints()
+	b:Show()
+	return b
+end
+local function EndDetail()
+	for size, list in pairs(pools) do
+		for i = (used[size] or 0) + 1, #list do list[i]:Hide() end
+	end
+	for i = usedItems + 1, #items do
+		items[i].link, items[i].replaces = nil, nil
+		items[i]:Hide()
+	end
+	used, usedItems = {}, 0
+end
+
+local function Heading(text, y, w, C)
+	local fs = Fs("small")
+	fs:SetWidth(w)
+	fs:SetText(text)
+	ink(fs, C.LABEL)
+	fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -y)
+	return y + math.ceil(fs:GetStringHeight() or 12) + 4
+end
+local function Paragraph(text, y, w, C, role, size)
+	local fs = Fs(size or "small")
+	fs:SetWidth(w)
+	fs:SetText(text)
+	ink(fs, C[role or "TEXT"])
+	fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -y)
+	return y + math.ceil(fs:GetStringHeight() or 12) + 6
+end
+
+-- A piece with its icon, its name, and under it the hand or slot it is in and where it is
+-- ("Equipped", in the game's word; "In Your Bags"; "For Sale" for a pair's new pieces).
+local function PieceLine(p, y, w, C)
+	local b = ItemButton(24)
+	b.link, b.replaces = p.rec.link, nil
+	b.icon:SetTexture(Icon(p.rec.link))
+	b:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -y)
+	local name = Fs("body")
+	name:SetWidth(w - 32)
+	name:SetText(p.rec.name or "")
+	name:SetTextColor(QualityColor(p.rec.quality))
+	name:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, 0)
+	local where = p.new and SourceText("sale") or (p.slot and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"])
+	local hand = p.off and slotName("OFFHAND") or slotName(Compare.GROUP_OF[p.rec.equipLoc] or "")
+	local line = Fs("small")
+	line:SetWidth(w - 32)
+	line:SetText(L["%s, %s"]:format(hand, where))
+	ink(line, C.LABEL)
+	line:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+	return y + math.ceil(math.max(24, (name:GetStringHeight() or 13) + 2 + (line:GetStringHeight() or 12))) + 4
+end
+
+-- The table of stats: Stat | Yours | New | Change | Weight | Worth, then the total, the hit cap's
+-- share and the gain. Numeric columns are as wide as their widest text; the stat's name wraps in
+-- what is left.
+local COLS = { L["Yours"], L["New"], L["Change"], L["Weight"], L["Worth"] }
+local function StatTable(ex, y, w, C)
+	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
+	local cells = {}
+	for _, l in ipairs(ex.lines) do
+		local tone = l.value > 0 and good or (l.value < 0 and bad or C.OFF)
+		cells[#cells + 1] = { Advisor.StatName(l.stat), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
+			Advisor.Amount(l.stat, l.delta, true), Advisor.Weight(l.stat, l.weight), Advisor.Points(l.value, true),
+			tone = tone, deltaTone = l.delta > 0 and good or bad }
+	end
+	local tail = {}
+	tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tone = C.VALUE }
+	if ex.cap ~= 0 then tail[#tail + 1] = { L["Hit Cap"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
+	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tone = ex.gain > 0 and good or bad }
+	-- (Measured first: each numeric column as wide as its widest text.)
+	local widths = {}
+	local probe = Fs("small")
+	local function width(text)
+		probe:SetText(text)
+		return math.ceil(probe:GetStringWidth() or 0)
+	end
+	for j, head in ipairs(COLS) do
+		local m = width(head)
+		for _, row in ipairs(cells) do m = math.max(m, width(row[j + 1])) end
+		for _, row in ipairs(tail) do m = math.max(m, width(row[j + 1])) end
+		widths[j] = m
+	end
+	probe:Hide()
+	local numeric = 0
+	for j = 1, #COLS do numeric = numeric + widths[j] + GAP end
+	local statW = math.max(70, w - numeric)
+	local function place(texts, rowY, role, tone, deltaTone, header)
+		local h = 0
+		local first = Fs(header and "small" or "body")
+		first:SetWidth(statW)
+		first:SetText(texts[1])
+		ink(first, header and C.LABEL or C[role or "TEXT"])
+		first:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -rowY)
+		h = math.max(h, first:GetStringHeight() or 13)
+		local x = statW
+		for j = 1, #COLS do
+			x = x + GAP
+			local fs = Fs(header and "small" or "body", "RIGHT")
+			fs:SetWordWrap(false)
+			fs:SetWidth(widths[j])
+			fs:SetText(texts[j + 1])
+			if header then
+				ink(fs, C.LABEL)
+			elseif j == 3 and deltaTone then
+				ink(fs, deltaTone)
+			elseif j == 5 and tone then
+				ink(fs, tone)
+			else
+				ink(fs, C.VALUE)
+			end
+			fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", x, -rowY)
+			h = math.max(h, fs:GetStringHeight() or 13)
+			x = x + widths[j]
+		end
+		return rowY + math.ceil(h) + 4
+	end
+	local header = { L["Stat"] }
+	for _, head in ipairs(COLS) do header[#header + 1] = head end
+	y = place(header, y, nil, nil, nil, true)
+	if #cells == 0 then
+		y = Paragraph(L["No stat your spec uses changes."], y, w, C, "OFF")
+	end
+	for _, row in ipairs(cells) do y = place(row, y, "TEXT", row.tone, row.deltaTone) end
+	local rule = V.frame.tableRule
+	rule:ClearAllPoints()
+	rule:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -(y + 1))
+	rule:SetSize(w, 1)
+	rule:Show()
+	y = y + 4
+	for _, row in ipairs(tail) do y = place(row, y, "VALUE", row.tone) end
+	return y + 6
+end
+
+local function PaintDetail(ex, why, w, C)
+	local y = 0
+	local child = V.frame.detailChild
+	if not ex then
+		V.frame.tableRule:Hide()
+		local text = why == "busy" and L["Gear isn't checked during a fight. The list fills in when it ends."]
+			or L["This item is still loading. It shows in a moment."]
+		y = Paragraph(text, y, w, C, "TEXT", "body")
+		EndDetail()
+		return y
+	end
+	local e = ex.entry
+	-- The item (or the pair), large, with what it is.
+	local b = ItemButton(36)
+	b.link, b.replaces = e.link, e.replaces
+	b.icon:SetTexture(Icon(e.link))
+	b:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+	local name = Fs("head")
+	name:SetWidth(w - 46)
+	name:SetText(e.name or "")
+	name:SetTextColor(QualityColor(e.quality))
+	name:SetPoint("TOPLEFT", b, "TOPRIGHT", 10, 0)
+	local sub = Fs("small")
+	sub:SetWidth(w - 46)
+	local W = ns.Window
+	sub:SetText(L["%s, %s"]:format(slotName(e.group), SourceText(e.kind)) .. "   " .. (W and W.GainText and W.GainText(e) or ""))
+	ink(sub, C.LABEL)
+	sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+	y = y + math.ceil(math.max(36, (name:GetStringHeight() or 15) + 3 + (sub:GetStringHeight() or 12))) + 10
+	-- What comes off, what stays, what goes on with it.
+	y = Heading(L["Replaces"], y, w, C)
+	if #ex.gone == 0 then
+		y = Paragraph(L["Empty Slot"], y, w, C, "VALUE", "body")
+	else
+		for _, p in ipairs(ex.gone) do y = PieceLine(p, y, w, C) end
+	end
+	local extra = {}
+	for _, p in ipairs(ex.added) do if not p.new or e.kind == "set" then extra[#extra + 1] = p end end
+	if #extra > 0 then
+		y = Heading(e.kind == "set" and L["Goes On"] or L["Goes On With It"], y + 2, w, C)
+		for _, p in ipairs(extra) do y = PieceLine(p, y, w, C) end
+	end
+	if #ex.kept > 0 then
+		y = Heading(L["Stays On"], y + 2, w, C)
+		for _, p in ipairs(ex.kept) do y = PieceLine(p, y, w, C) end
+	end
+	y = y + 6
+	-- The sentences: the summary first, in the body size.
+	local words = Advisor.WordsFor(ex)
+	local by = {}
+	for _, s in ipairs(words) do by[s.id] = s.text end
+	y = Paragraph(by.summary or "", y, w, C, "VALUE", "body")
+	if by.lost then y = Paragraph(by.lost, y, w, C, "TEXT", "body") end
+	y = y + 4
+	y = Heading(L["What It Changes"], y, w, C)
+	y = StatTable(ex, y, w, C)
+	y = Heading(L["How It's Worked Out"], y, w, C)
+	for _, id in ipairs({ "why", "how", "score", "percent", "cap" }) do
+		if by[id] then y = Paragraph(by[id], y, w, C) end
+	end
+	local facts = {}
+	for _, id in ipairs({ "price", "source", "level", "bind" }) do if by[id] then facts[#facts + 1] = by[id] end end
+	if #facts > 0 then
+		y = Heading(L["Where It Comes From"], y + 2, w, C)
+		for _, text in ipairs(facts) do y = Paragraph(text, y, w, C) end
+	end
+	EndDetail()
+	return y
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Scrolling: the mouse wheel, a thin thumb that can be dragged (Host.Grip), the right stick
+-- ---------------------------------------------------------------------------------------------
+local function Thumb(scroll)
+	local range = scroll.range or 0
+	local h = scroll:GetHeight() or 0
+	local t = scroll.thumb
+	local H = ns.Host
+	if range <= 0 or h <= 0 then
+		t:Hide()
+		if H and H.ScrollArt then H.ScrollArt(t, scroll, 4) end
+		if H and H.Grip then H.Grip(t, scroll, scroll.ctl, -3) end
+		return
+	end
+	local size = math.max(16, h * h / (h + range))
+	local at = math.max(0, math.min(range, scroll:GetVerticalScroll() or 0)) / range * (h - size)
+	t:SetColorTexture(1, 1, 1, 0.18)
+	t:SetHeight(size)
+	t:ClearAllPoints()
+	t:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -1, -at)
+	t:Show()
+	if H and H.ScrollArt and H.ScrollArt(t, scroll, 4) then t:SetAlpha(0) else t:SetAlpha(1) end
+	if H and H.Grip then H.Grip(t, scroll, scroll.ctl, -3) end
+end
+
+local function Scroller(parent)
+	local scroll = CreateFrame("ScrollFrame", nil, parent)
+	local child = CreateFrame("Frame", nil, scroll)
+	child:SetSize(1, 1)
+	scroll:SetScrollChild(child)
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(self, delta)
+		self:SetVerticalScroll(math.max(0, math.min(self.range or 0, (self:GetVerticalScroll() or 0) - delta * 44)))
+		Thumb(self)
+	end)
+	scroll:SetScript("OnVerticalScroll", function(self) Thumb(self) end)
+	scroll.thumb = parent:CreateTexture(nil, "OVERLAY")
+	scroll.thumb:SetWidth(2)
+	scroll.thumb:Hide()
+	scroll.ctl = {
+		range = function() return scroll.range or 0 end,
+		at = function() return scroll:GetVerticalScroll() or 0 end,
+		set = function(v)
+			scroll:SetVerticalScroll(math.max(0, math.min(scroll.range or 0, v)))
+			Thumb(scroll)
+		end,
+	}
+	return scroll, child
+end
+
+local function Fit(scroll, contentH)
+	local h = scroll:GetHeight() or 0
+	local range = math.max(0, contentH - h)
+	scroll.range = range
+	if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
+	Thumb(scroll)
+end
+
+local function BuildView()
+	if V.frame then return V.frame end
+	for _, name in ipairs({ "Text", "Button", "Colors", "Accent" }) do
+		if type(API[name]) ~= "function" then return nil end
+	end
+	local f = CreateFrame("Frame", "GloweyGearAdvisorView", UIParent)
+	f:Hide()
+	f.title = API.Text(f, "head", "LEFT")
+	f.title:SetText(L["Gear Advisor"])
+	f.sub = API.Text(f, "small", "LEFT")
+	f.sub:SetWordWrap(true)
+	f.list, f.listChild = Scroller(f)
+	f.detail, f.detailChild = Scroller(f)
+	f.empty = API.Text(f.listChild, "body", "LEFT")
+	f.empty:SetWordWrap(true)
+	f.rule = f:CreateTexture(nil, "ARTWORK")
+	f.rule:SetColorTexture(1, 1, 1, 0.06)
+	f.rule:SetWidth(1)
+	f.tableRule = f.detailChild:CreateTexture(nil, "ARTWORK")
+	f.tableRule:SetColorTexture(1, 1, 1, 0.1)
+	f.tableRule:Hide()
+	f:SetScript("OnShow", function() Advisor.OnShow() end)
+	-- (Laid out by the client a frame after it is put in a window, and again when that window
+	-- changes size: painted again then, once.)
+	f:SetScript("OnSizeChanged", function() Advisor.Dirty() end)
+	f:SetScript("OnHide", function()
+		TipLeave()
+	end)
+	-- (The right stick scrolls the explanation: Guide.lua's ns.Pad.)
+	local P = Pad()
+	if P and P.Stick then pcall(P.Stick, f, f.detail) end
+	V.frame = f
+	return f
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Painting
+-- ---------------------------------------------------------------------------------------------
+function Advisor.Wants()
+	local f = V.frame
+	return f ~= nil and f:IsVisible() == true
+end
+
+local function Facts()
+	local W = ns.Window
+	return W and W.Facts and W.Facts() or nil
+end
+
+local function PaintNow()
+	local f = V.frame
+	if not f or not f:IsVisible() then return end
+	local W, H = f:GetWidth() or 0, f:GetHeight() or 0
+	-- (Before the client has laid it out, the window it fills gives the size.)
+	if W < 100 or H < 100 then
+		local parent = f:GetParent()
+		if parent then W, H = parent:GetWidth() or 0, parent:GetHeight() or 0 end
+	end
+	if W < 100 or H < 100 then return end
+	S.stale = false
+	local C = Colors()
+	local listW = math.max(LIST_MIN, math.min(LIST_MAX, math.floor(W * 0.36)))
+	-- The header: the title (in our own window only: Daylight UI's tab already says it), and who is
+	-- scored for.
+	local top = 10
+	if S.mode ~= "dui" then
+		f.title:ClearAllPoints()
+		f.title:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
+		f.title:SetWidth(W - 2 * EDGE - 30)
+		ink(f.title, C.TITLE)
+		f.title:Show()
+		top = top + math.ceil(f.title:GetStringHeight() or 15) + 4
+	else
+		f.title:Hide()
+	end
+	local who = ns.Who()
+	f.sub:ClearAllPoints()
+	f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
+	f.sub:SetWidth(W - 2 * EDGE)
+	f.sub:SetText(who and L["Why each pick is an upgrade for %s, level %d. Click one to see what it gains you."]:format(
+		ns.SpecValues[who.spec] or who.spec, who.level) or "")
+	ink(f.sub, C.LABEL)
+	top = top + math.ceil(f.sub:GetStringHeight() or 12) + 10
+
+	-- The list.
+	local list = Advisor.Collect()
+	S.list = list
+	if S.want then
+		local want = S.want
+		S.want = nil
+		for _, e in ipairs(list) do
+			if (want.set and e.kind == "set") or (not want.set and want.key and e.key == want.key)
+				or (not want.set and not want.key and want.group and e.group == want.group) then
+				S.sel = Advisor.Id(e)
+				break
+			end
+		end
+	end
+	local picked
+	for _, e in ipairs(list) do if Advisor.Id(e) == S.sel then picked = e end end
+	if not picked and list[1] then
+		picked = list[1]
+		S.sel = Advisor.Id(picked)
+	end
+	f.list:ClearAllPoints()
+	f.list:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE - 6, -top)
+	f.list:SetSize(listW, H - top - EDGE)
+	f.listChild:SetWidth(listW)
+	local y, first, aimed = 0, nil, nil
+	if #list == 0 then
+		for i = 1, #rows do
+			rows[i].entry = nil
+			rows[i]:Hide()
+		end
+		local facts = Facts()
+		local text
+		if facts and ns.Window and ns.Window.EmptyState then
+			local _
+			_, text = ns.Window.EmptyState(facts)
+		end
+		f.empty:ClearAllPoints()
+		f.empty:SetPoint("TOPLEFT", f.listChild, "TOPLEFT", 6, 0)
+		f.empty:SetWidth(listW - 12)
+		f.empty:SetText(text and (text .. " " .. L["Upgrades in your bags show here too."])
+			or L["No upgrades right now: what you wear and carry is the best Gear knows of."])
+		ink(f.empty, C.TEXT)
+		f.empty:Show()
+		y = math.ceil(f.empty:GetStringHeight() or 13) + 8
+	else
+		f.empty:Hide()
+		for i, e in ipairs(list) do
+			local r = Row(i)
+			y = y + FillRow(r, e, y, listW, C, e == picked)
+			first = first or r
+			if e == picked then aimed = r end
+		end
+		for i = #list + 1, #rows do
+			rows[i].entry = nil
+			rows[i]:Hide()
+		end
+	end
+	f.listChild:SetHeight(math.max(1, y))
+	Fit(f.list, y)
+	f.first = first
+
+	-- The rule between, and the detail.
+	f.rule:ClearAllPoints()
+	f.rule:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE + listW, -top)
+	f.rule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE + listW, EDGE)
+	local dx = EDGE + listW + GAP
+	local dw = W - dx - EDGE - 6
+	f.detail:ClearAllPoints()
+	f.detail:SetPoint("TOPLEFT", f, "TOPLEFT", dx, -top)
+	f.detail:SetSize(dw + 6, H - top - EDGE)
+	f.detailChild:SetWidth(dw)
+	local dh = 0
+	if picked then
+		local ex, why = Advisor.Detail(picked)
+		if S.shownId ~= S.sel then
+			S.shownId = S.sel
+			f.detail:SetVerticalScroll(0)
+		end
+		dh = PaintDetail(ex, why, dw, C)
+		f.detail:Show()
+	else
+		for _, list2 in pairs(pools) do for _, fs in ipairs(list2) do fs:Hide() end end
+		for _, b in ipairs(items) do b:Hide() end
+		f.tableRule:Hide()
+		f.detail:Hide()
+	end
+	f.detailChild:SetHeight(math.max(1, dh))
+	Fit(f.detail, dh)
+
+	-- A controller: the game finds the rows again when they changed, the cursor on the row picked.
+	local shape = #list .. ":" .. tostring(S.sel)
+	if shape ~= S.shape then
+		S.shape = shape
+		local P = Pad()
+		if P and P.On and P.On() and P.Settle then P.Settle(S.aim or aimed) end
+	end
+	S.aim = nil
+end
+
+local painting, soon = false, false
+local function Paint()
+	if painting then return end
+	painting = true
+	local ok, err = pcall(PaintNow)
+	painting = false
+	if not ok then geterrorhandler()(err) end
+end
+Advisor.Paint = Paint
+
+-- Paints again on the next frame (once however many asked), and only while it is on screen;
+-- otherwise when it shows. now: at once (a click).
+function Advisor.Dirty(now)
+	S.stale = true
+	if not Advisor.Wants() then return end
+	if now then return Paint() end
+	if soon then return end
+	soon = true
+	C_Timer.After(0, function()
+		soon = false
+		if S.stale and Advisor.Wants() then Paint() end
+	end)
+end
+
+function Advisor.OnShow()
+	-- (The list is Window.lua's: scored now that something shows it.)
+	local W = ns.Window
+	if W and W.Wake then W.Wake(false) end
+	Paint()
+end
+
+ns.On("UpgradesChanged", function() Advisor.Dirty() end)
+ns.On("OwnedChanged", function() Advisor.Dirty() end)
+ns.On("WhoChanged", function() Advisor.Dirty() end)
+ns.On("QuestChanged", function() Advisor.Dirty() end)
+ns.On("ItemsArrived", function() if Advisor.Wants() then Advisor.Dirty() end end)
+
+-- =============================================================================================
+-- Where it is
+-- =============================================================================================
+-- Whether the advisor gets a tab of its own on the character window (the option, and Gear Advice on).
+function Advisor.TabWanted()
+	return ns.Get("advisorTab") ~= false and ns.Get("enabled") ~= false
+end
+
+-- Daylight UI's version from its .toc as numbers; true when it is at least `want` (a copy from
+-- source, with no numbers, counts as the newest).
+local function DuiAtLeast(want)
+	local get = C_AddOns and C_AddOns.GetAddOnMetadata
+	if type(get) ~= "function" then return false end
+	local ok, version = pcall(get, "DaylightUI", "Version")
+	if not ok or type(version) ~= "string" then return false end
+	local have = {}
+	for n in version:gmatch("%d+") do have[#have + 1] = tonumber(n) end
+	if #have == 0 then return true end
+	for i = 1, #want do
+		local h = have[i] or 0
+		if h ~= want[i] then return h > want[i] end
+	end
+	return true
+end
+Advisor.DuiAtLeast = DuiAtLeast
+
+-- Daylight UI's character window, when it is the one in use and reads as it did in 2.4.3: its
+-- namespace and the core, else nil. (Read only; every call through it is pcall'd.)
+local function DuiChar()
+	if ns.standalone then return nil end
+	local D = rawget(_G, "DaylightUI")
+	if type(D) ~= "table" then return nil end
+	local C = rawget(D, "Char")
+	if type(C) ~= "table" then return nil end
+	local Wn, F, f = C.Window, C.Follow, C.window
+	if type(Wn) ~= "table" or type(F) ~= "table" or type(f) ~= "table" then return nil end
+	for _, k in ipairs({ "Register", "PageInfo", "ShowPage", "LayoutTabs", "PaintTabs", "IsOpen" }) do
+		if type(Wn[k]) ~= "function" then return nil end
+	end
+	for _, k in ipairs({ "Select", "OpenAlone", "Ready", "Want" }) do
+		if type(F[k]) ~= "function" then return nil end
+	end
+	if type(Wn.PAGES) ~= "table" or type(f.tabs) ~= "table" or type(f.host) ~= "table" then return nil end
+	-- (The player picked the game's own window with the swap icon: that one is in use.)
+	if F.given == true then return nil end
+	local W = type(D.Widgets) == "table" and D.Widgets or nil
+	if not W or type(W.Tab) ~= "function" then return nil end
+	if not DuiAtLeast(Advisor.DUI_KNOWN) then return nil end
+	return C, D
+end
+Advisor.DuiChar = DuiChar
+
+-- (Window.PAGES is made again on a language change: the entry goes back in whenever it is missing.)
+local function PageEntry(C)
+	for _, p in ipairs(C.Window.PAGES) do if p.id == Advisor.PAGE then return end end
+	table.insert(C.Window.PAGES, { id = Advisor.PAGE, label = L["Gear Advisor"] })
+end
+
+-- The view in a frame that holds it (Daylight UI's page, or our own window): its whole area.
+local function Hold(parent, inset)
+	local f = BuildView()
+	if not f then return nil end
+	if f:GetParent() ~= parent then f:SetParent(parent) end
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", parent, "TOPLEFT", inset and inset.l or 0, -(inset and inset.t or 0))
+	f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -(inset and inset.r or 0), inset and inset.b or 0)
+	f:SetFrameLevel((parent:GetFrameLevel() or 0) + 1)
+	f:Show()
+	return f
+end
+
+-- Daylight UI's page: built on first use, the view put in it whenever it opens.
+local PAGE = {
+	Build = function(page) page.gloweyGear = true end,
+	Place = function() Advisor.Dirty() end,
+	Open = function(page)
+		S.mode = "dui"
+		if V.panel and V.panel:IsShown() then Advisor.Close() end
+		-- (Coming on screen runs the view's OnShow: Advisor.OnShow. Already there: painted again.)
+		Hold(page)
+		Advisor.Dirty(true)
+	end,
+	Refresh = function() Advisor.Dirty() end,
+	Available = function() return Advisor.TabWanted() end,
+}
+Advisor.PAGE_DEF = PAGE
+
+-- Puts the tab in Daylight UI's character window (once per window); true when it is there.
+function Advisor.AttachDui()
+	local C, D = DuiChar()
+	if not C then return false end
+	local f = C.window
+	if S.duiWindow == f then
+		pcall(PageEntry, C)
+		return true
+	end
+	local ok = pcall(function()
+		C.Window.Register(Advisor.PAGE, PAGE)
+		PageEntry(C)
+		local size = type(D.Win) == "table" and D.Win.TAB_SIZE or nil
+		local b = D.Widgets.Tab(f, L["Gear Advisor"], { size = size, paintLine = function(t)
+			if type(C.Colors) == "table" and type(C.Colors.Tab) == "function" then C.Colors.Tab(t, 1) end
+		end })
+		b.id = Advisor.PAGE
+		b:SetScript("OnClick", function(self)
+			PageEntry(C)
+			C.Follow.Select(self.id)
+		end)
+		f.tabs[#f.tabs + 1] = b
+		C.Window.LayoutTabs()
+		C.Window.PaintTabs()
+	end)
+	if not ok then return false end
+	S.duiWindow, S.dui = f, C
+	return true
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Our own window: docked against the game's character window, or on its own
+-- ---------------------------------------------------------------------------------------------
+local function GameChar()
+	local cf = rawget(_G, "CharacterFrame")
+	if type(cf) ~= "table" or type(cf.HookScript) ~= "function" or type(cf.IsVisible) ~= "function" then return nil end
+	return cf
+end
+Advisor.GameChar = GameChar
+
+local function BuildPanel()
+	if V.panel then return V.panel end
+	if type(API.Skin) ~= "function" or type(API.Close) ~= "function" then return nil end
+	local p = CreateFrame("Frame", "GloweyGearAdvisor", UIParent)
+	p:SetSize(PANEL_W, PANEL_H)
+	p:SetFrameStrata("MEDIUM")
+	p:SetToplevel(true)
+	p:SetClampedToScreen(true)
+	p:EnableMouse(true)
+	p:SetMovable(true)
+	p:RegisterForDrag("LeftButton")
+	p:Hide()
+	API.Skin(p, { window = true })
+	p.close = API.Close(p, function() Advisor.Close() end)
+	p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -8, -8)
+	-- (Blizzard Style without Daylight UI: a titled window, the X up in its title bar.)
+	if ns.Host and ns.Host.Chrome then ns.Host.Chrome(p, { title = "Glowey's Gear", close = p.close }) end
+	p:SetScript("OnDragStart", function(self) if S.mode == "free" then self:StartMoving() end end)
+	p:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		HostCall("Moved", self)
+	end)
+	p:SetScript("OnHide", function() Advisor.PaintSideTab() end)
+	-- A controller (Daylight UI's, through Guide.lua's ns.Pad; mouse only without it): the D-pad walks
+	-- the rows and the items, A picks a row, B closes.
+	p.padFirst = function() return V.frame and V.frame.first or p.close end
+	local P = Pad()
+	if P and P.Follow then P.Follow(p, function() Advisor.Close() end) end
+	-- Escape, the open and close sounds and fade, and on its own Daylight UI's window room; docked it
+	-- takes the character window's scale and no part in the room.
+	HostCall("Window", p, { close = function() Advisor.Close() end, room = function() return S.mode == "free" end })
+	HostCall("Scaled", p, { own = function() return S.dockK or 1 end, docked = function() return S.dockK ~= nil end })
+	V.panel = p
+	return p
+end
+
+-- Our window flush against the right of the game's tab column, tops level, as tall as the window.
+local function Dock(p, cf)
+	local k = (cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+	S.dockK = k
+	if not HostCall("Rescale", p) then p:SetScale(k) end
+	local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
+	local reach = tabs and tabs.GetWidth and tabs:GetWidth() or 64
+	local ol, ot = 0, 0
+	if ns.Host and ns.Host.Outset then
+		local l, _, t = ns.Host.Outset(p)
+		ol, ot = l or 0, t or 0
+	end
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", cf, "TOPRIGHT", reach + ol, -ot)
+	local h = cf:GetHeight()
+	p:SetHeight(type(h) == "number" and h > 200 and h or PANEL_H)
+	p:SetWidth(PANEL_W)
+end
+
+local function ShowPanel(mode)
+	local p = BuildPanel()
+	if not p then return false end
+	local cf = GameChar()
+	S.mode = mode
+	if mode == "game" and cf then
+		Dock(p, cf)
+	else
+		S.mode, S.dockK = "free", nil
+		if not HostCall("Rescale", p) then p:SetScale(1) end
+		if not p:IsShown() then
+			p:ClearAllPoints()
+			p:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+			p:SetSize(PANEL_W, PANEL_H)
+		end
+	end
+	Hold(p)
+	if not HostCall("Open", p) then p:Show() end
+	Advisor.PaintSideTab()
+	Advisor.Dirty(true)
+	return true
+end
+
+function Advisor.Close()
+	local p = V.panel
+	if p and not HostCall("Close", p) then p:Hide() end
+	Advisor.PaintSideTab()
+end
+
+-- The side tab on the game's character window: shown while that window is (and the option is on),
+-- under the game's last shown mode tab, lit while the advisor is open beside it.
+function Advisor.PaintSideTab()
+	local tab, cf = V.sideTab, GameChar()
+	if not tab then return end
+	local on = cf ~= nil and cf:IsVisible() == true and Advisor.TabWanted() and not DuiChar()
+	if not on then
+		tab:Hide()
+		return
+	end
+	local list = type(cf.ModeTabs) == "table" and cf.ModeTabs.Tabs or nil
+	local last
+	for _, t in ipairs(type(list) == "table" and list or {}) do
+		if type(t) == "table" and t.IsShown and t:IsShown() then last = t end
+	end
+	tab:ClearAllPoints()
+	if last then
+		tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
+	else
+		tab:SetPoint("TOPLEFT", cf, "TOPRIGHT", 0, -30)
+	end
+	tab:SetScale((cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
+	tab:SetFrameStrata(cf:GetFrameStrata() or "MEDIUM")
+	tab:SetFrameLevel((cf:GetFrameLevel() or 0) + 10)
+	local open = S.mode == "game" and V.panel ~= nil and V.panel:IsShown() == true
+	if tab.SetChecked then pcall(tab.SetChecked, tab, open) end
+	tab:Show()
+end
+
+local function SideTabClick()
+	if S.mode == "game" and V.panel and V.panel:IsShown() then return Advisor.Close() end
+	ShowPanel("game")
+end
+
+-- Our tab on the game's window and the hooks that follow it; true when it is there.
+function Advisor.AttachGame()
+	if V.sideTab then return true end
+	local cf = GameChar()
+	if not cf then return false end
+	local ok, tab = pcall(CreateFrame, "Frame", "GloweyGearAdvisorSideTab", UIParent, "LargeSideTabButtonTemplate")
+	if ok and tab and type(tab.SetCustomOnMouseUpHandler) == "function" and type(tab.Icon) == "table" then
+		tab.tooltipText = L["Gear Advisor"]
+		tab.Icon:SetTexture(ICON)
+		if type(tab.SetFillToInterior) == "function" then pcall(tab.SetFillToInterior, tab, true) end
+		tab:SetCustomOnMouseUpHandler(function(_, button, inside)
+			if button == "LeftButton" and inside then SideTabClick() end
+		end)
+	else
+		-- (A client without the template: a plain square button with the same icon and tooltip.)
+		tab = CreateFrame("Button", "GloweyGearAdvisorSideTab", UIParent)
+		tab:SetSize(44, 44)
+		tab.Icon = tab:CreateTexture(nil, "ARTWORK")
+		tab.Icon:SetAllPoints(tab)
+		tab.Icon:SetTexture(ICON)
+		tab:SetScript("OnClick", SideTabClick)
+		tab:SetScript("OnEnter", function(self)
+			if HostCall("Tip", self, L["Gear Advisor"], nil, nil, "ANCHOR_RIGHT") then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(L["Gear Advisor"])
+			GameTooltip:Show()
+		end)
+		tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+	tab:Hide()
+	V.sideTab = tab
+	cf:HookScript("OnShow", function() Advisor.GameShown() end)
+	cf:HookScript("OnHide", function() Advisor.GameHidden() end)
+	local hook = rawget(_G, "hooksecurefunc")
+	if hook and type(cf.UpdateTabLayout) == "function" then
+		pcall(hook, cf, "UpdateTabLayout", function() pcall(Advisor.PaintSideTab) end)
+	end
+	if cf:IsVisible() then Advisor.GameShown() end
+	return true
+end
+
+-- The game's character window came on screen: our tab with it, and the advisor beside it again if it
+-- was open there when the window closed.
+function Advisor.GameShown()
+	Advisor.PaintSideTab()
+	if (S.reopen or S.openOnGame) and Advisor.TabWanted() and not DuiChar() then
+		S.reopen, S.openOnGame = false, false
+		ShowPanel("game")
+	end
+end
+function Advisor.GameHidden()
+	if V.sideTab then V.sideTab:Hide() end
+	if S.mode == "game" and V.panel and V.panel:IsShown() then
+		S.reopen = true
+		Advisor.Close()
+	end
+end
+
+-- Whether the game's controller UI is on (opening the game's window from addon code then taints it).
+local function GamepadUI()
+	local IU = rawget(_G, "InputUtil")
+	if type(IU) ~= "table" or type(IU.IsGamepadUIEnabled) ~= "function" then return false end
+	local ok, on = pcall(IU.IsGamepadUIEnabled)
+	return ok and on == true
+end
+
+-- Where the advisor opens now: "dui" (a tab in Daylight UI's character window), "game" (beside the
+-- game's) or "free" (our own window on its own).
+function Advisor.Mode()
+	if not Advisor.TabWanted() then return "free" end
+	if Advisor.AttachDui() then return "dui" end
+	if Advisor.AttachGame() then return "game" end
+	return "free"
+end
+
+-- The character window on the Gear Advisor tab. pick (optional) = { group, key, set }: that item is
+-- selected. True when it opened.
+function Advisor.Open(pick)
+	if type(pick) == "table" then S.want = pick end
+	local mode = Advisor.Mode()
+	if mode == "dui" then
+		local C = S.dui
+		local ok = pcall(function()
+			PageEntry(C)
+			if C.Window.IsOpen() then
+				C.Window.ShowPage(Advisor.PAGE)
+			elseif Game.InCombat() then
+				-- (In a fight the game refuses to open its window from addon code: Daylight UI's opens
+				-- now and the game's after the fight, Follow.ToggleInFight; our page a moment later, as it
+				-- opens on the page the game's window was on.)
+				if type(C.Follow.ToggleInFight) ~= "function" or not C.Follow.ToggleInFight() then error("no") end
+				C_Timer.After(0.1, function()
+					if C.Window.IsOpen() then pcall(C.Window.ShowPage, Advisor.PAGE) end
+				end)
+			elseif not (C.Follow.Ready() and C.Follow.OpenAlone(Advisor.PAGE)) then
+				error("no")
+			end
+		end)
+		if ok then
+			if S.mode == "dui" and Advisor.Wants() then Advisor.Dirty(true) end
+			return true
+		end
+		return ShowPanel("free")
+	end
+	if mode == "game" then
+		local cf = GameChar()
+		if cf:IsVisible() then return ShowPanel("game") end
+		if not Game.InCombat() and not GamepadUI() and type(ToggleCharacter) == "function" then
+			S.openOnGame = true
+			pcall(ToggleCharacter, "PaperDollFrame")
+			if cf:IsVisible() then
+				if V.panel and V.panel:IsShown() and S.mode == "game" then return true end
+				return ShowPanel("game")
+			end
+			S.openOnGame = false
+		end
+		return ShowPanel("free")
+	end
+	return ShowPanel("free")
+end
+
+-- A setting of ours: the tab comes or goes (Daylight UI lays its tabs out again; a page that is no
+-- longer wanted goes back to Character), and what is shown follows.
+local function TabChanged()
+	local C = S.dui
+	if C and S.duiWindow then
+		pcall(function()
+			C.Window.LayoutTabs()
+			if not Advisor.TabWanted() and C.window.current == Advisor.PAGE then C.Window.ShowPage("character") end
+		end)
+	end
+	if not Advisor.TabWanted() and S.mode == "game" then Advisor.Close() end
+	Advisor.PaintSideTab()
+end
+ns.On("Setting", function(path)
+	if path == "advisorTab" or path == "enabled" then TabChanged() end
+	Advisor.Dirty()
+end)
+
+-- At login, the tab goes in wherever the character window is; again a frame after Daylight UI's
+-- character window is switched on or off (its swap icon, its options), which builds or lets go of it.
+local function Attach()
+	if not Advisor.AttachDui() then Advisor.AttachGame() end
+	Advisor.PaintSideTab()
+end
+ns.me.On("Login", function()
+	local ok, err = pcall(Attach)
+	if not ok then geterrorhandler()(err) end
+end)
+pcall(ns.me.On, "SettingChanged", function(scope, path)
+	if scope == "Character" and path == "enabled" then
+		C_Timer.After(0, function() pcall(Attach) end)
+	end
+end)
+pcall(ns.me.On, "StyleChanged", function() Advisor.Dirty() end)

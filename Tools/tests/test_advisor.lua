@@ -1,0 +1,633 @@
+-- Advisor.lua, the Gear Advisor: the explanation builder (stat deltas, each stat's weight and worth,
+-- empty slots, a two-hander against a pair, one hand and the other kept, rings and trinkets, the
+-- order of the lines and of the picks, the hit cap's share, the sentences), and its wiring: a tab
+-- in a stand-in of Daylight UI's character window, a side tab and a docked window beside a stand-in
+-- of the game's CharacterFrame, the Upgrades for Sale window's Gear Advisor button and right-click,
+-- the option that hides the tab, and the list scored while only the advisor shows it.
+-- luacheck: read globals UISpecialFrames UIParent CreateFrame
+
+local w = T.world()
+w.load("Market.lua")
+w.load("Sweep.lua")
+local screen = w.widget()
+screen.width = 1920
+rawset(_G, "UIParent", screen)
+local tip = w.widget()
+tip.shown = false
+rawset(_G, "GameTooltip", tip)
+rawset(_G, "C_Item", {})
+rawset(_G, "ITEM_QUALITY_COLORS", {})
+rawset(_G, "GetMoneyString", function(copper) return copper .. "c" end)
+rawset(_G, "UISpecialFrames", {})
+rawset(_G, "DaylightUIAuctionHouse", false)
+rawset(_G, "CharacterFrame", false)
+rawset(_G, "ToggleCharacter", false)
+rawset(_G, "InputUtil", false)
+rawset(_G, "EQUIPPED", "Equipped")
+-- (Daylight UI's version, from its .toc.)
+w.duiVersion = "2.4.3"
+rawget(_G, "C_AddOns").GetAddOnMetadata = function(addon, field)
+	if addon == "DaylightUI" and field == "Version" then return w.duiVersion end
+end
+
+-- The widgets Window.lua and Advisor.lua are built from (Daylight UI's API), on stand-in frames.
+local A = w.DUI.API
+A.Skin = function() end
+A.Text = function(parent)
+	local t = w.widget(parent)
+	t.GetStringWidth = function(self) return #(self.words or "") * 6 end
+	t.GetStringHeight = function() return 13 end
+	return t
+end
+A.Button = function(parent, text)
+	local b = w.widget(parent)
+	b.text = w.widget(b)
+	b.text:SetText(text)
+	b.FitWidth = function(min) b:SetWidth(math.max(min or 90, #(b.text.words or "") * 6 + 16)) end
+	return b
+end
+A.Input = function(parent, opts)
+	local e = w.widget(parent)
+	e.HasFocus = function() return false end
+	e.hint = A.Text(e)
+	e.hint:SetText(opts and opts.hint or "")
+	return e
+end
+A.Close = function(parent, onClick)
+	local b = w.widget(parent)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+A.Colors = function() return { TITLE = { 1, 1, 1 }, VALUE = { 1, 1, 1 }, TEXT = { 1, 1, 1 }, LABEL = { 1, 1, 1 },
+	GOOD = { 0, 1, 0 }, BAD = { 1, 0, 0 }, OFF = { 0.5, 0.5, 0.5 } } end
+A.Accent = function() return 0.3, 0.8, 0.5 end
+A.Media = function(file) return "media/" .. file end
+
+-- Frames that keep HookScript and a parent chain for IsVisible.
+local function frame(parent)
+	local f = w.widget(parent)
+	f.hooks = {}
+	function f:HookScript(name, fn)
+		local old = self.scripts[name]
+		self.scripts[name] = function(...)
+			if old then old(...) end
+			fn(...)
+		end
+	end
+	function f:SetParent(p) self.parent = p end
+	function f:IsVisible()
+		local at = self
+		while at do
+			if at.shown == false then return false end
+			at = at.parent
+		end
+		return true
+	end
+	return f
+end
+
+w.load("CompareTip.lua")
+w.load("Window.lua")
+w.load("MyWeights.lua")
+w.load("Advisor.lua")
+local Window, Advisor, Stats, Compare, Market = NS.Window, NS.Advisor, NS.Stats, NS.Compare, NS.Market
+local ah = w.ah
+
+-- The view's frames: IsVisible follows the parent chain.
+local makeFrame = CreateFrame
+rawset(_G, "CreateFrame", function(kind, name, parent, template)
+	local f = makeFrame(kind, name, parent, template)
+	local real = frame(parent)
+	for k, v in pairs(real) do if f[k] == nil or k == "IsVisible" or k == "SetParent" or k == "HookScript" then f[k] = v end end
+	f.template = template
+	return f
+end)
+w.dui("Login")
+
+local function gear(def)
+	def.equipLoc = def.equipLoc or "INVTYPE_CHEST"
+	def.subclassID = def.subclassID or 4
+	return T.item(def)
+end
+local function str(n) return { ITEM_MOD_STRENGTH_SHORT = n } end
+
+-- =============================================================================================
+-- The explanation, on the engine's own numbers
+-- =============================================================================================
+local W = { STR = 1, STA = 0.5, AGI = 0.8, MH_DPS = 2, OH_DPS = 1, ARMOR = 0.01 }
+local function ctx(worn, carried, class, weights)
+	return Compare.Context({ class = class or "WARRIOR", level = 60, weights = weights or W }, worn, carried, {})
+end
+local function explain(link, c, opts, price)
+	local rec = Stats.Of(link)
+	local v = Compare.Evaluate(rec, c, opts, {})
+	local ins, outs = Compare.Pieces(rec, c, v, opts)
+	return Advisor.Explain({ rec = rec, v = v, ins = ins, outs = outs, weights = c.weights, level = 60,
+		typical = c.typical, price = price, kind = price and "sale" or "bags" }), v
+end
+local function lineOf(ex, stat)
+	for _, l in ipairs(ex.lines) do if l.stat == stat then return l end end
+	return nil
+end
+local function total(ex)
+	local s = 0
+	for _, l in ipairs(ex.lines) do s = s + l.value end
+	return s
+end
+
+T.case("stat deltas: what changes, each stat's weight and worth, biggest worth first", function()
+	T.reset()
+	local worn = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8, ITEM_MOD_AGILITY_SHORT = 2 } })
+	local cand = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 14, ITEM_MOD_STAMINA_SHORT = 4, ITEM_MOD_INTELLECT_SHORT = 6,
+		ITEM_MOD_AGILITY_SHORT = 2 } })
+	local c = ctx({ [5] = worn }, {})
+	local ex, v = explain(cand, c, nil, 30000)
+	T.eq(#ex.lines, 3, "three stats change (Agility is the same on both)")
+	local s, sta, int = lineOf(ex, "STR"), lineOf(ex, "STA"), lineOf(ex, "INT")
+	T.eq(s.now, 10, "yours"); T.eq(s.new, 14, "new"); T.eq(s.delta, 4, "change"); T.eq(s.weight, 1, "weight"); T.near(s.value, 4, "worth")
+	T.eq(sta.delta, -4, "a loss"); T.near(sta.value, -2, "worth less")
+	T.eq(int.weight, 0, "Intellect has no weight for this spec"); T.eq(int.value, 0, "and is worth nothing")
+	T.eq(ex.lines[1].stat, "STR", "the biggest gain first"); T.eq(ex.lines[2].stat, "STA", "then the loss")
+	T.eq(ex.lines[3].stat, "INT", "what is worth nothing last")
+	T.near(ex.sum, v.gain, "the lines add up to the gain"); T.eq(ex.cap, 0, "no hit cap in play")
+	T.eq(#ex.top, 1, "one stat adds"); T.eq(ex.top[1].stat, "STR", "Strength")
+	T.eq(#ex.lost, 1, "one takes away"); T.eq(ex.lost[1].stat, "STA", "Stamina")
+	T.eq(#ex.gone, 1, "it replaces the worn piece"); T.eq(ex.gone[1].slot, 5, "worn in the chest")
+	T.eq(#ex.added, 1, "the candidate goes on"); T.eq(ex.added[1].new, true, "and is the new piece")
+	T.near(ex.perGold, v.gain / 3, "points per gold: the gain over 3 gold")
+	T.eq(ex.empty, false, "not an empty slot")
+end)
+
+T.case("an empty slot: everything is new, nothing comes off", function()
+	T.reset()
+	local helm = gear({ equipLoc = "INVTYPE_HEAD", raw = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
+	local ex, v = explain(helm, ctx({ [5] = gear({ raw = str(10) }) }, {}))
+	T.eq(ex.empty, true, "empty"); T.eq(#ex.gone, 0, "nothing replaced")
+	T.eq(lineOf(ex, "STR").now, 0, "nothing worn"); T.near(total(ex), v.gain, "the whole score is the gain")
+	local words = Advisor.Words(ex, { spec = "Arms", slot = "Head" })
+	T.check(words[1].id == "summary" and words[1].text:find("empty Head slot", 1, true), "says it fills the empty slot: " .. words[1].text)
+	local ids = {}
+	for _, s in ipairs(words) do ids[s.id] = s.text end
+	T.check(ids.score and ids.score:find("empty slot scores nothing", 1, true), "the score sentence says so")
+	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in your bags already: equip it.", "from the bags")
+end)
+
+T.case("weapons: a two-hander against a pair, and a one-hander with the other hand kept", function()
+	T.reset()
+	local function arm(loc, dps, more)
+		local def = { equipLoc = loc, classID = 2, subclassID = loc == "INVTYPE_2HWEAPON" and 8 or 7,
+			raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps } }
+		for k, x in pairs(more or {}) do def[k] = x end
+		return T.item(def)
+	end
+	local main, shield = arm("INVTYPE_WEAPON", 20), gear({ equipLoc = "INVTYPE_SHIELD", subclassID = 6, raw = str(6) })
+	local c = ctx({ [16] = main, [17] = shield }, {}, "PALADIN")
+	local two = arm("INVTYPE_2HWEAPON", 25, { raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 25, ITEM_MOD_STRENGTH_SHORT = 4 } })
+	local ex, v = explain(two, c)
+	T.eq(#ex.gone, 2, "both hands come off"); T.eq(ex.gone[2].off, true, "the shield is the off hand")
+	T.eq(lineOf(ex, "MH_DPS").delta, 5, "25 against 20 damage per second"); T.near(lineOf(ex, "MH_DPS").value, 10, "times 2")
+	T.eq(lineOf(ex, "STR").delta, -2, "4 Strength against the shield's 6")
+	T.near(ex.sum, v.gain, "adds up to the gain")
+	-- a rogue's one-hander in the off hand: its damage counts with the off-hand weight
+	local m, o = arm("INVTYPE_WEAPON", 28), arm("INVTYPE_WEAPON", 18)
+	c = ctx({ [16] = m, [17] = o }, {}, "ROGUE")
+	ex, v = explain(arm("INVTYPE_WEAPON", 26), c)
+	T.eq(v.offHand, true, "an off-hand upgrade")
+	T.eq(#ex.kept, 1, "the main hand stays on"); T.eq(ex.kept[1].rec.key, Stats.Key(m), "the worn main hand")
+	T.eq(#ex.gone, 1, "only the off hand comes off"); T.eq(lineOf(ex, "MH_DPS"), nil, "no main-hand damage changes")
+	T.eq(lineOf(ex, "OH_DPS").delta, 8, "off-hand damage: 26 against 18"); T.eq(lineOf(ex, "OH_DPS").weight, 1, "the off-hand weight")
+	T.near(ex.sum, v.gain, "adds up")
+	-- a bigger one goes in the main hand, the old main hand moves to the off hand
+	ex, v = explain(arm("INVTYPE_WEAPON", 40), c)
+	T.eq(v.offHand, false, "in the main hand"); T.eq(#ex.kept, 0, "nothing stays where it was")
+	T.eq(#ex.added, 2, "the new sword and the old main hand in the off hand go on"); T.near(ex.sum, v.gain, "adds up")
+end)
+
+T.case("rings and trinkets: the weaker of the two comes off", function()
+	T.reset()
+	local r1, r2 = gear({ equipLoc = "INVTYPE_FINGER", raw = str(10) }), gear({ equipLoc = "INVTYPE_FINGER", raw = str(4) })
+	local c = ctx({ [11] = r1, [12] = r2 }, {})
+	local ex, v = explain(gear({ equipLoc = "INVTYPE_FINGER", raw = str(9) }), c)
+	T.eq(ex.gone[1].rec.key, Stats.Key(r2), "the weaker ring"); T.eq(lineOf(ex, "STR").delta, 5, "9 against 4")
+	T.near(ex.sum, v.gain, "adds up")
+	local t1, t2 = gear({ equipLoc = "INVTYPE_TRINKET", raw = str(7) }), gear({ equipLoc = "INVTYPE_TRINKET", raw = str(3) })
+	ex = explain(gear({ equipLoc = "INVTYPE_TRINKET", raw = str(5) }), ctx({ [13] = t1, [14] = t2 }, {}))
+	T.eq(ex.gone[1].rec.key, Stats.Key(t2), "the weaker trinket")
+end)
+
+T.case("the hit cap's share is its own line, so the table adds up to the gain", function()
+	T.reset()
+	local HW = { STR = 1, HIT = 10 }
+	local worn = gear({ raw = { ITEM_MOD_HIT_RATING_SHORT = 40 } })   -- 4% hit
+	local c = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 3, spell = 0 } },
+		{ [5] = worn }, {}, {})
+	local cand = gear({ raw = { ITEM_MOD_HIT_RATING_SHORT = 80, ITEM_MOD_STRENGTH_SHORT = 5 } })   -- 8%: past the 8% cap
+	local ex, v = explain(cand, c)
+	T.near(lineOf(ex, "HIT").delta, 4, "4% more hit"); T.near(lineOf(ex, "HIT").value, 40, "worth 40 by its weight")
+	T.check(ex.cap < 0, "past the cap, part of it counts for nothing (" .. ex.cap .. ")")
+	T.near(ex.sum + ex.cap, v.gain, "the lines and the cap add up to the gain")
+	local ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
+	T.check(ids.cap and ids.cap:find("counts for less", 1, true), "the sentence for it: " .. tostring(ids.cap))
+end)
+
+T.case("the sentences: summary, what is lost, why, how, score, percent, price, level, bind", function()
+	T.reset()
+	local worn = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8 } })
+	local cand = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 16, ITEM_MOD_AGILITY_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
+	local ex = explain(cand, ctx({ [5] = worn }, {}), nil, 25000)
+	local words = Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57", money = function(c) return c .. "c" end,
+		level = 24, oldLevel = 20, bind = "Binds when equipped" })
+	local ids, order = {}, {}
+	for _, s in ipairs(words) do ids[s.id] = s.text; order[#order + 1] = s.id end
+	T.eq(order[1], "summary", "the summary first")
+	T.eq(ids.summary, "It is 57% better than what you have for Chest, mostly from Strength and Agility.", "names the two stats that add the most")
+	T.eq(ids.lost, "You give up 2 Stamina, but the gains outweigh it.", "says what is lost")
+	T.eq(ids.why, "For Arms, +6 Strength counts the most here: it is worth 6 points.", "the biggest line, in words")
+	T.check(ids.how:find("amount times its weight for Arms", 1, true), "how a score is made")
+	T.check(ids.score:find("against", 1, true), "the score against what it replaces")
+	T.eq(ids.percent, "The 57% is the gain over the score of what it replaces.", "how the percent is made")
+	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points per gold", 1, true), "the price and points per gold")
+	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
+	T.eq(ids.source, nil, "for sale: the price says where")
+	-- far better, and a near-worthless piece replaced (the percent's floor)
+	ex.far = true
+	T.check(Advisor.Words(ex, { slot = "Chest" })[1].text:find("far better", 1, true), "far better in words")
+	ex.far, ex.floored = false, true
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do
+		if s.id == "percent" then T.check(s.text:find("half a typical piece", 1, true), "the floor is said: " .. s.text) end
+	end
+	ex.kind = "quest"
+	local quest
+	for _, s in ipairs(Advisor.Words(ex, {})) do if s.id == "source" then quest = s.text end end
+	T.eq(quest, "It is a reward of the quest you are turning in: choose it.", "a quest reward")
+	for _, s in ipairs(words) do T.check(s.text:match("[%.!]$") or s.id == "bind", "a whole sentence: " .. s.text) end
+end)
+
+T.case("amounts, points and weights as they are written", function()
+	T.eq(Advisor.Amount("STR", 8, true), "+8", "a whole number"); T.eq(Advisor.Amount("STR", -3, true), "-3", "a loss")
+	T.eq(Advisor.Amount("HIT", 1.4, true), "+1.4%", "a percent stat"); T.eq(Advisor.Amount("CRIT", 2, false), "2%", "unsigned")
+	T.eq(Advisor.Amount("MH_DPS", 12.55, true), "+12.6", "damage per second, one decimal")
+	T.eq(Advisor.Points(4.44), "4.4", "points"); T.eq(Advisor.Points(0.354), "0.35", "under one: two decimals")
+	T.eq(Advisor.Points(2, true), "+2", "signed"); T.eq(Advisor.Points(0), "0", "nothing")
+	T.eq(Advisor.Weight("ARMOR", 0.005), "0.5 per 100", "armor per 100"); T.eq(Advisor.Weight("STR", 1), "1", "per point")
+	T.eq(Advisor.StatName("STR"), "Strength", "the Stat Weights page's names"); T.eq(Advisor.StatName("XYZ"), "XYZ", "else the key")
+end)
+
+T.case("the picks' order: slot by slot, owned before for sale, then the bigger gain", function()
+	local list = Advisor.Sort({
+		{ kind = "sale", group = "FEET", key = "f", gain = 2 },
+		{ kind = "sale", group = "HEAD", key = "h1", gain = 3 },
+		{ kind = "bags", group = "HEAD", key = "h2", gain = 1 },
+		{ kind = "set", group = "WEAPONS", key = "w", gain = 9 },
+		{ kind = "sale", group = "OFFHAND", key = "o", gain = 1 },
+		{ kind = "sale", group = "RANGED", key = "r", gain = 1 },
+		{ kind = "quest", group = "HEAD", key = "h3", gain = 5 },
+	})
+	local keys = {}
+	for _, e in ipairs(list) do keys[#keys + 1] = e.key end
+	T.eq(table.concat(keys, ","), "h2,h3,h1,f,o,w,r", "head: bags, quest, sale; the pair after the off hand")
+	T.eq(Advisor.Id(list[1]), "bags:h2", "a pick's id")
+	local lines = { { stat = "STA", value = -2 }, { stat = "STR", value = 2 }, { stat = "AGI", value = 5 }, { stat = "INT", value = 0 } }
+	table.sort(lines, Advisor.ByWorth)
+	T.eq(lines[1].stat, "AGI", "the biggest"); T.eq(lines[2].stat, "STR", "a gain before a loss of the same size")
+	T.eq(lines[3].stat, "STA", "then the loss"); T.eq(lines[4].stat, "INT", "nothing last")
+end)
+
+T.case("a footer gold box is as wide as its whole hint", function()
+	T.eq(Window.BoxWidth(20), 64, "six digits at the least"); T.eq(Window.BoxWidth(80.2), 105, "the hint and the insets")
+	T.eq(Window.BoxWidth(nil), 64, "nothing measured")
+end)
+
+-- =============================================================================================
+-- The wiring
+-- =============================================================================================
+-- A stand-in of Daylight UI 2.4.3's character window (Character\Window.lua and Follow.lua): pages,
+-- tabs, and opening on a page.
+local function fakeDui()
+	local C = { Window = {}, Follow = {}, Colors = { Tab = function() end } }
+	local Wn = C.Window
+	local seen = { laid = 0, alone = {} }
+	C.seen = seen
+	local function pagesList()
+		return { { id = "character", label = "Character", frame = "PaperDollFrame" }, { id = "statistics", label = "Statistics",
+			frame = "StatisticsFrame" } }
+	end
+	Wn.PAGES, Wn.pages = pagesList(), {}
+	C.Reload = function() Wn.PAGES = pagesList() end
+	function Wn.Register(id, def) Wn.pages[id] = def end
+	function Wn.PageInfo(id) for _, p in ipairs(Wn.PAGES) do if p.id == id then return p end end end
+	local f = frame(UIParent)
+	f.shown = false
+	f.host = frame(f)
+	f.host.width, f.host.height = 1000, 524
+	f.pages = {}
+	local function tab(id)
+		local b = frame(f)
+		b.id = id
+		function b.Pick() end
+		return b
+	end
+	f.tabs = { tab("character"), tab("statistics") }
+	C.window = f
+	function Wn.LayoutTabs()
+		seen.laid = seen.laid + 1
+		for _, b in ipairs(f.tabs) do
+			local def = Wn.pages[b.id]
+			b.tabShown = not (def and def.Available) or def.Available() == true
+		end
+	end
+	function Wn.PaintTabs() end
+	function Wn.IsOpen() return f.shown end
+	function Wn.ShowPage(id)
+		if not Wn.pages[id] then id = "character" end
+		local def = Wn.pages[id]
+		local page = f.pages[id]
+		if not page then
+			page = frame(f.host)
+			page.shown = false
+			page.width, page.height = f.host.width, f.host.height
+			f.pages[id] = page
+			if def and def.Build then def.Build(page) end
+		end
+		for other, p in pairs(f.pages) do if other ~= id then p:Hide() end end
+		f.current = id
+		page:Show()
+		if def and def.Open then def.Open(page) end
+		if def and def.Refresh then def.Refresh(page) end
+	end
+	function C.Follow.Select(id)
+		if not Wn.PageInfo(id) then return end
+		Wn.ShowPage(id)
+	end
+	function C.Follow.Ready() return true end
+	function C.Follow.Want() return f.shown end
+	function C.Follow.OpenAlone(page)
+		if WORLD.combat then return false end
+		seen.alone[#seen.alone + 1] = page
+		f:Show()
+		Wn.ShowPage(page or "character")
+		return true
+	end
+	function C.Follow.ToggleInFight()
+		seen.inFight = true
+		f:Show()
+		return true
+	end
+	w.DUI.Char = C
+	w.DUI.Widgets = { Tab = function(parent, text, opts)
+		local b = frame(parent)
+		b.text = text
+		b.opts = opts
+		function b.Pick() end
+		return b
+	end }
+	w.DUI.Win = { TAB_SIZE = 13 }
+	return C
+end
+
+local function setupList(rowsFor)
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	WORLD.trees = { { name = "Arms", spent = 31 }, { name = "Fury", spent = 20 }, { name = "Protection", spent = 0 } }
+	w.settings.GloweyGear = {}
+	w.dui("SettingChanged", "GloweyGear", "maxPrice")
+	w.dui("Login")
+	ah.rows = {}
+	for _, r in ipairs(rowsFor) do
+		ah.rows[#ah.rows + 1] = { itemID = Stats.ItemID(r[1]), link = r[1], buyout = r[2], count = 1 }
+	end
+	ah.open = true
+	w.fire("AUCTION_HOUSE_SHOW")
+	w.fire("REPLICATE_ITEM_LIST_UPDATE")
+	for _ = 1, 60 do
+		if not Market.Looking() then break end
+		w.frames(1)
+	end
+	for _ = 1, 400 do
+		w.frames(1)
+		local list = Market.List()
+		if Market.State() == "ready" and list and list.rows == #rowsFor then break end
+	end
+	ah.open = false
+	w.fire("AUCTION_HOUSE_CLOSED")
+	w.frames(2)
+end
+local function settle(n)
+	for _ = 1, n or 200 do
+		w.frames(1)
+		if not Window.S.running and not Window.S.stale then break end
+	end
+	w.frames(2)
+end
+
+T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the list scored for it", function()
+	T.reset()
+	local worn = gear({ raw = str(10) })
+	local a = gear({ name = "Better Chest", raw = { ITEM_MOD_STRENGTH_SHORT = 14 } })
+	local bagHelm = gear({ name = "Bag Helm", equipLoc = "INVTYPE_HEAD", raw = str(4) })
+	setupList({ { a, 20000 } })
+	WORLD.worn = { [5] = worn }
+	WORLD.bags = { bagHelm }
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	local C = fakeDui()
+	local f = C.window
+	T.eq(Advisor.AttachDui(), true, "the tab goes in")
+	T.eq(#f.tabs, 3, "a tab after Statistics"); T.eq(f.tabs[3].id, Advisor.PAGE, "with the page's id")
+	T.eq(f.tabs[3].text, "Gear Advisor", "named Gear Advisor"); T.eq(f.tabs[3].opts.size, 13, "in the tab row's size")
+	T.check(C.Window.pages[Advisor.PAGE] ~= nil, "the page is registered")
+	T.check(C.Window.PageInfo(Advisor.PAGE) ~= nil, "and listed where Follow.Select looks")
+	T.eq(f.tabs[3].tabShown, true, "laid out and shown")
+	T.eq(Advisor.AttachDui(), true, "a second attach does nothing more"); T.eq(#f.tabs, 3, "still three tabs")
+	T.eq(Advisor.Mode(), "dui", "the advisor lives in Daylight UI's window")
+
+	-- opened from the Upgrades for Sale window's button: Daylight UI's window on the page, the game's left shut
+	Window.failed = nil
+	T.check(Window.frame ~= nil, "the Upgrades for Sale window was built")
+	T.check(Window.frame.advisor ~= nil, "with a Gear Advisor button")
+	Window.frame.advisor:Click()
+	T.eq(C.seen.alone[1], Advisor.PAGE, "opened alone on the Gear Advisor page")
+	T.eq(f.current, Advisor.PAGE, "the page shows")
+	T.eq(Advisor.Wants(), true, "the advisor is on screen"); T.eq(Window.Wanted(), true, "so the list is scored for it")
+	settle()
+	T.check(Window.S.job ~= nil, "a job ran with the Upgrades window closed"); T.eq(Window.IsShown(), false, "which stays closed")
+	local list = Advisor.S.list
+	local kinds = {}
+	for _, e in ipairs(list) do kinds[#kinds + 1] = e.kind .. ":" .. tostring(e.name) end
+	T.eq(table.concat(kinds, ","), "bags:Bag Helm,sale:Better Chest", "the bag upgrade and the one for sale, slot by slot")
+	T.eq(Advisor.S.sel, Advisor.Id(list[1]), "the first is picked")
+	local ex = Advisor.Detail(list[2])
+	T.check(ex and ex.gain > 0 and #ex.lines == 1, "the detail of the one for sale works out")
+	T.eq(ex.price, 20000, "with its price")
+
+	-- a right-click on a row of the Upgrades window opens the advisor on that item
+	Advisor.S.sel = nil
+	T.eq(Window.Advise({ group = "CHEST", row = { key = Stats.Key(a) } }), true, "Advise opens it")
+	w.frames(2)
+	T.eq(Advisor.S.sel, "sale:" .. Stats.Key(a), "with that item picked")
+
+	-- the option hides the tab; the page in view goes back to Character
+	w.set("advisorTab", false)
+	w.frames(2)
+	T.eq(f.tabs[3].tabShown, false, "the tab is hidden"); T.eq(f.current, "character", "and the window goes back to Character")
+	T.eq(Advisor.Mode(), "free", "the advisor opens in a window of its own")
+	T.eq(Advisor.Open(), true, "it still opens")
+	T.check(Advisor.S.mode == "free" and NS.Advisor.S ~= nil, "on its own")
+	Advisor.Close()
+	w.set("advisorTab", true)
+	w.frames(2)
+	T.eq(f.tabs[3].tabShown, true, "back on")
+
+	-- a language change makes Window.PAGES anew: the entry is put back
+	C.Reload()
+	T.eq(C.Window.PageInfo(Advisor.PAGE), nil, "gone from the list")
+	f:Hide()
+	Advisor.Open()
+	T.check(C.Window.PageInfo(Advisor.PAGE) ~= nil, "and back as the advisor opens")
+	T.eq(f.current, Advisor.PAGE, "on its page")
+
+	-- in a fight Daylight UI's window opens through ToggleInFight, the page a moment later
+	f:Hide()
+	WORLD.combat = true
+	Advisor.Open()
+	T.eq(C.seen.inFight, true, "Daylight UI's own way in a fight")
+	f.current = "character"
+	w.advance(0.2)
+	T.eq(f.current, Advisor.PAGE, "and our page a moment later")
+	WORLD.combat = false
+end)
+
+T.case("Daylight UI's window is not used when it is older, given away, or changed", function()
+	local C = fakeDui()
+	w.duiVersion = "2.4.2"
+	T.eq(Advisor.DuiChar(), nil, "older than 2.4.3: not used")
+	w.duiVersion = "2.5.0"
+	T.check(Advisor.DuiChar() ~= nil, "a newer one is")
+	C.Follow.given = true
+	T.eq(Advisor.DuiChar(), nil, "the game's own window picked with the swap icon")
+	C.Follow.given = nil
+	C.Window.LayoutTabs = nil
+	T.eq(Advisor.DuiChar(), nil, "a piece missing")
+	w.DUI.Char = nil
+	T.eq(Advisor.DuiChar(), nil, "no character window")
+	w.duiVersion = "2.4.3"
+end)
+
+T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor docked flush beside it", function()
+	T.reset()
+	w.DUI.Char = nil
+	Advisor.S.mode = nil
+	-- the game's window: plain frame, six mode tabs in a 64-wide column at its TOPRIGHT
+	local cf = frame(UIParent)
+	cf.shown = false
+	cf.height = 484
+	cf.ModeTabs = frame(cf)
+	cf.ModeTabs.width = 64
+	cf.ModeTabs.Tabs = {}
+	for i = 1, 6 do cf.ModeTabs.Tabs[i] = frame(cf.ModeTabs) end
+	cf.ModeTabs.Tabs[5].shown = false   -- (no currency: its tab is hidden)
+	local layouts = 0
+	cf.UpdateTabLayout = function() layouts = layouts + 1 end
+	rawset(_G, "CharacterFrame", cf)
+	local toggled = 0
+	rawset(_G, "ToggleCharacter", function(frameName)
+		toggled = toggled + 1
+		T.eq(frameName, "PaperDollFrame", "opened on the paper doll")
+		cf:Show()
+	end)
+	-- (The side tab: the game's template, its mouse-up handler kept.)
+	local handler
+	local make = CreateFrame
+	rawset(_G, "CreateFrame", function(kind, name, parent, template)
+		local f = make(kind, name, parent, template)
+		if template == "LargeSideTabButtonTemplate" then
+			f.Icon = w.widget(f)
+			f.SetCustomOnMouseUpHandler = function(_, fn) handler = fn end
+			f.SetChecked = function(self, on) self.checked = on end
+		end
+		return f
+	end)
+	T.eq(Advisor.AttachGame(), true, "the side tab is made")
+	rawset(_G, "CreateFrame", make)
+	T.eq(Advisor.Mode(), "game", "the advisor goes beside the game's window")
+	cf:Show()
+	local side
+	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorSideTab" then side = f end end
+	T.check(side ~= nil, "found the side tab")
+	T.eq(side.template, "LargeSideTabButtonTemplate", "of the game's own side tab kind")
+	T.eq(side:IsShown(), true, "shown with the window")
+	T.eq(side.points[1][2], cf.ModeTabs.Tabs[6], "under the last shown mode tab"); T.eq(side.points[1][3], "BOTTOMLEFT", "below it")
+	T.eq(side.tooltipText, "Gear Advisor", "its tooltip")
+	cf.UpdateTabLayout()
+	T.eq(layouts, 1, "the game's layout still runs (a secure hook only follows it)")
+	T.check(handler ~= nil, "clicking it is heard")
+	handler(side, "LeftButton", true)
+	local panel
+	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisor" then panel = f end end
+	T.check(panel ~= nil and panel:IsShown(), "the advisor opens")
+	T.eq(panel.points[1][1], "TOPLEFT", "its top left"); T.eq(panel.points[1][2], cf, "against the character window")
+	T.eq(panel.points[1][3], "TOPRIGHT", "at its top right"); T.eq(panel.points[1][4], 64, "past the 64-wide tab column")
+	T.eq(panel.points[1][5], 0, "tops level"); T.eq(panel.height, 484, "as tall as the window")
+	T.eq(side.checked, true, "the tab is lit"); T.eq(Advisor.Wants(), true, "on screen")
+	-- the window closes: so does the advisor, and it comes back with it
+	cf:Hide()
+	T.eq(panel:IsShown(), false, "closed with the window"); T.eq(side:IsShown(), false, "the tab too")
+	cf:Show()
+	T.eq(panel:IsShown(), true, "back when the window opens again")
+	handler(side, "LeftButton", true)
+	T.eq(panel:IsShown(), false, "a second click closes it")
+	-- opened from elsewhere with the window shut: the game's window first, out of a fight
+	cf:Hide()
+	T.eq(Advisor.Open(), true, "opens")
+	T.eq(toggled, 1, "through ToggleCharacter"); T.eq(cf:IsShown(), true, "the game's window")
+	T.eq(panel:IsShown(), true, "with the advisor beside it"); T.eq(Advisor.S.mode, "game", "docked")
+	Advisor.Close()
+	cf:Hide()
+	-- in a fight, or with the controller UI on, the game's window is not opened from here
+	WORLD.combat = true
+	Advisor.Open()
+	T.eq(toggled, 1, "not in a fight"); T.eq(Advisor.S.mode, "free", "the advisor on its own")
+	Advisor.Close()
+	WORLD.combat = false
+	rawset(_G, "InputUtil", { IsGamepadUIEnabled = function() return true end })
+	Advisor.Open()
+	T.eq(toggled, 1, "not with the controller UI on"); T.eq(Advisor.S.mode, "free", "on its own")
+	Advisor.Close()
+	rawset(_G, "InputUtil", false)
+	-- the option off: no side tab
+	cf:Show()
+	w.set("advisorTab", false)
+	w.frames(2)
+	T.eq(side:IsShown(), false, "no tab with the option off")
+	w.set("advisorTab", true)
+	w.frames(2)
+	T.eq(side:IsShown(), true, "back on")
+	cf:Hide()
+end)
+
+T.case("the option is registered and shown on Gear's first page", function()
+	-- (Core.lua's pages, as Daylight UI and Host.lua draw them.)
+	T.eq(NS.DEFAULTS.advisorTab, true, "on by default")
+	local found
+	for _, page in ipairs(NS.OptionsPages or {}) do
+		for _, g in ipairs(page.groups or {}) do
+			for _, item in ipairs(g.items or {}) do if item.key == "advisorTab" then found = item end end
+		end
+	end
+	T.check(found and found.type == "toggle" and found.label == "Gear Advisor Tab", "a toggle named Gear Advisor Tab")
+	T.check(found and found.hidden == nil, "never hidden")
+	T.check(found and type(found.desc) == "string" and #found.desc > 20, "with a description")
+end)
+
+T.case("nothing runs while the advisor is not on screen", function()
+	local before = Advisor.S.stale
+	Advisor.S.stale = false
+	NS.Fire("UpgradesChanged")
+	T.eq(Advisor.Wants(), false, "not on screen")
+	T.eq(Advisor.S.stale, true, "marked to paint when it shows")
+	local timers = #w.timers
+	NS.Fire("OwnedChanged")
+	T.check(#w.timers <= timers + 2, "no paint is queued (" .. (#w.timers - timers) .. " timers, Core's own)")
+	Advisor.S.stale = before
+end)
+
+return T.done()

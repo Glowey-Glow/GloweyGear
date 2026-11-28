@@ -25,6 +25,9 @@ local BAGS = L["A green plus on bag and bank slots that hold an upgrade."]
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.4.0", lines = {
+		L["Gear Advisor: a tab on your character window that explains why each upgrade is one. Click an item to see what it changes, stat by stat, with your spec's weights and what each gold buys."],
+	} },
 	{ version = "1.2.0", lines = {
 		L["Comparison tooltips: hover an item in Upgrades for Sale and the piece it replaces shows beside it, with the stat changes."],
 		L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and ForeverForge Auction's full scans fill the list, and Gear's own scan is back beside Auctionator, TSM and Oribos Exchange."],

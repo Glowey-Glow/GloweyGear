@@ -170,7 +170,12 @@ function Quest.Look()
 	if n < 2 or page.said == signature then return end
 	page.said = signature
 	local pick = Quest.Choose(buf, ns.Get("minGain"), ns.Get("questSell") == true)
-	page.best = pick and pick.kind == "upgrade" and Stats.Key(pick.link) or nil
+	local best = pick and pick.kind == "upgrade" and Stats.Key(pick.link) or nil
+	if best ~= page.best then
+		page.best = best
+		-- (The Gear Advisor lists the best reward while the page is open.)
+		ns.Fire("QuestChanged")
+	end
 	if not pick then return end
 	-- (The same rewards as a moment ago: the page was closed and opened again.)
 	local now = Game.Time() or 0
@@ -183,7 +188,9 @@ local frame = CreateFrame("Frame")
 for _, event in ipairs({ "QUEST_COMPLETE", "QUEST_ITEM_UPDATE", "QUEST_FINISHED" }) do pcall(frame.RegisterEvent, frame, event) end
 frame:SetScript("OnEvent", function(_, event)
 	if event == "QUEST_FINISHED" then
+		local had = page and page.best
 		page = nil
+		if had then ns.Fire("QuestChanged") end
 	elseif event == "QUEST_COMPLETE" then
 		page = { tries = 0 }
 		-- (A moment later: the choices can arrive just after the page.)

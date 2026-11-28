@@ -152,6 +152,7 @@ local DEFAULTS = {
 	alert = true,           -- (stage 2) one chat line when a scan finds a better buy for a slot
 	yieldBags = false,      -- (stage 2) another addon marks bag upgrades and ours stands down
 	yieldTips = false,      -- (stage 2) the same for the tooltip row
+	advisorTab = true,      -- a Gear Advisor tab on the character window (Advisor.lua); off: its own window
 	spots = {},             -- saved window spots (Host.Spot: "window" = the Upgrades window, free)
 }
 ns.DEFAULTS = DEFAULTS
@@ -667,6 +668,7 @@ end
 local function Command(rest)
 	rest = type(rest) == "string" and rest:lower():match("^%s*(%S*)") or ""
 	if rest == "debug" then return Debug() end
+	if rest == "advisor" and ns.Advisor then return ns.Advisor.Open() end
 	if type(ns.OpenWindow) == "function" then return ns.OpenWindow() end
 	Status()
 end
@@ -758,6 +760,9 @@ local pages = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],
 			  desc = L["One row on a gear tooltip says whether the item is better than yours, and by how much."],
 			  disabled = function(get) return get("enabled") == false or NoTooltips() end },
+			{ type = "toggle", key = "advisorTab", label = L["Gear Advisor Tab"],
+			  desc = L["A Gear Advisor tab on your character window explains why each upgrade is one: click an item to see what it gains you. Off: the Gear Advisor button in Upgrades for Sale opens it in a window of its own."],
+			  disabled = Off },
 			{ type = "toggle", key = "bagMarks", label = L["Bag Slots"],
 			  desc = L["A small mark on bag and bank slots that hold an upgrade."],
 			  hidden = NoDaylight,
@@ -784,6 +789,8 @@ local pages = {
 		} },
 	  } },
 }
+
+ns.OptionsPages = pages   -- (read by the tests: every option is registered and shown)
 
 -- Stat Weights: the player's own, and the way back to Glowey's recommendation (MyWeights.lua).
 if ns.MyWeights then table.insert(pages, ns.MyWeights.Page()) end
