@@ -601,6 +601,26 @@ T.case("a pair's detail is weighed afresh, and a hand that scores nothing is not
 	T.eq(ex.empty, true, "nothing in the hands: empty")
 end)
 
+T.case("an item still loading is waited for, and painted when it comes", function()
+	T.reset()
+	setupList({})
+	WORLD.worn = { [5] = gear({ raw = str(10) }) }
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	local late = gear({ equipLoc = "INVTYPE_HEAD", loaded = false, raw = str(6) })
+	local id = Stats.ItemID(late)
+	local e = { kind = "sale", group = "HEAD", key = Stats.Key(late), link = late, price = 5000 }
+	local ex, why = Advisor.Detail(e)
+	T.eq(ex, nil, "not yet"); T.eq(why, "pending", "still loading")
+	T.eq(NS.Items.Waiting(id, "GloweyGearAdvisor"), true, "its data is waited for")
+	Advisor.S.stale = false
+	T.load(late)
+	w.fire("GET_ITEM_INFO_RECEIVED", id, true)
+	T.eq(NS.Items.Waiting(id, "GloweyGearAdvisor"), false, "the wait is over")
+	T.eq(Advisor.S.stale, true, "the advisor paints again (now, or when it shows)")
+	ex = Advisor.Detail(e)
+	T.check(ex and ex.gain > 0, "and the detail works out")
+end)
+
 T.case("a right-click on any row of Upgrades for Sale shows that item, or says it can't", function()
 	T.reset()
 	local worn = gear({ raw = str(10) })

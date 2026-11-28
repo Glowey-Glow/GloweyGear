@@ -67,7 +67,8 @@
 -- NOTHING POLLS. It paints when it opens, when Gear's picks change (Window.lua fires "UpgradesChanged"
 -- as it remodels), when what is worn or carried, the spec or the weights change ("OwnedChanged",
 -- "WhoChanged"), a quest's reward page opens or closes ("QuestChanged"), a setting of ours changes,
--- or item data it waited for comes ("ItemsArrived"): each at most once a frame, and only while it is
+-- or item data it waited for comes (Advisor.Await: a wait of its own on each item the detail found
+-- still loading, and "ItemsArrived"): each at most once a frame, and only while it is
 -- on screen (else it is marked stale and paints when it shows).
 --
 -- luacheck: read globals CreateFrame UIParent C_Timer C_Item GameTooltip ITEM_QUALITY_COLORS geterrorhandler
@@ -490,6 +491,22 @@ function Advisor.PairVerdict(ctx, m, o, empty)
 	return v
 end
 
+-- An item still loading: its data is waited for (GloweyLib's Items.lua, one wait per item, the game
+-- asked to load it) and the advisor paints again when it comes (only while on screen: else stale).
+local WAIT = "GloweyGearAdvisor"
+local function Arrived() Advisor.Dirty() end
+function Advisor.Await(link)
+	local I, id = ns.Items, link and Stats.ItemID(link)
+	if not id or type(I) ~= "table" or type(I.Want) ~= "function" then return false end
+	I.Want(id, WAIT, Arrived)
+	return true
+end
+local function Of(link)
+	local rec, why = Stats.Of(link)
+	if not rec and why == "pending" then Advisor.Await(link) end
+	return rec
+end
+
 -- The explanation of one pick, worked out afresh on what is owned now: ex (Advisor.Explain), or nil
 -- and why ("busy": a fight with nothing kept, "pending": the item is still loading).
 function Advisor.Detail(e)
@@ -498,7 +515,7 @@ function Advisor.Detail(e)
 	local c = { kind = e.kind, price = e.price, weights = ctx.weights, level = ctx.level, typical = ctx.typical, ctx = ctx }
 	if e.kind == "set" then
 		local s = e.set
-		local m, o = Stats.Of(s.main.link), Stats.Of(s.off.link)
+		local m, o = Of(s.main.link), Of(s.off.link)
 		if not (m and o) then return nil, "pending" end
 		c.rec = m
 		c.ins = { { rec = m, off = false, new = true }, { rec = o, off = true, new = true } }
@@ -506,7 +523,7 @@ function Advisor.Detail(e)
 		c.v = Advisor.PairVerdict(ctx, m, o, #c.outs == 0) or { gain = s.gain, score = s.score, base = s.base, pct = s.pct,
 			far = s.far, empty = #c.outs == 0, group = "WEAPONS" }
 	else
-		local rec = Stats.Of(e.link)
+		local rec = Of(e.link)
 		if not rec then return nil, "pending" end
 		local opts = e.kind == "bags" and { exclude = rec.key } or nil
 		local v = Compare.Evaluate(rec, ctx, opts, {})
