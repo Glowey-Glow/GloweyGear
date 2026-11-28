@@ -1,6 +1,13 @@
 # Glowey's Gear
 
-## 1.3.3
+## 1.4.0
+- Gear Advisor: a new tab on your character window that explains why each upgrade is one. The list holds Gear's picks: the best upgrade for sale for each slot (the same as Upgrades for Sale), a main hand and off hand that are better bought together, upgrades already in your bags, and the best reward of a quest you're turning in. Click one to see what it replaces (or that it fills an empty slot), every stat that changes with your spec's weight for it and what the change is worth, how the score and the percent are worked out, what it costs and the points each gold buys, its item level against yours, and how it binds. Hover an item for its tooltip with Gear's comparison beside it.
+- With Daylight UI the tab sits in its character window's header after Statistics; with the game's own character window it's a side tab under the game's, and the advisor opens docked flush beside the window. It works with a controller (A picks a row, LB / RB reach the tab, the right stick scrolls).
+- Upgrades for Sale has a Gear Advisor button, and a right-click on a row (X on a controller) opens the advisor on that item. /gear advisor opens it too.
+- New option, Gear Advisor Tab (Gear Advice page, Shows On): off, the advisor opens in a window of its own instead of a tab.
+- The Max Spend for All Slots and Max Price per Item boxes are now as wide as their "No Limit" text in every language, so it's never cut short.
+- The Upgrades for Sale list is scored while the Gear Advisor shows it, so the advisor's picks fill in with that window closed. Nothing runs while neither is on screen.
+- Translations: the Gear Advisor in all six languages.
 - The Upgrades for Sale window says Prices Outdated (in the warning color, under the list's age) once the Auction House list saved for this house is 24 hours old or more, so you know to scan again. It's checked when the window opens or refreshes and when a scan is saved, never on a timer. This replaces the old "Stale:" in front of the list's age.
 - Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
 - With Daylight UI, the comparison beside an upgrade (in the Upgrades for Sale list, and on Glowey's Recipes' item tooltips) is now in the game's own comparison tooltips, so it has Daylight UI's tooltip look (Rich or Simple) instead of a plain box. When the game's own comparison (Shift) shows the same piece, only one shows; when it shows a different piece, Gear's goes on the other side.

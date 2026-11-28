@@ -43,6 +43,7 @@ Load order is the `.toc`'s.
 | `Market.lua` | Gear for sale: reads the replicate list, saves it per house | 811 | `test_market.lua` |
 | `Check.lua` | What a search says since the scan: corrected prices, "none left", the player's purchases, Check Prices | 450 | `test_check.lua` |
 | `Window.lua` | Upgrades for Sale window, docking, controller, hand-off | 1121 | `test_window.lua` |
+| `Advisor.lua` | The Gear Advisor: why each upgrade is one, stat by stat (section 7.4) | 1560 | `test_advisor.lua` |
 | `Quest.lua` | Stage 2: the best reward of a quest with a choice, one chat line | 148 | `test_stage2.lua` |
 | `Alert.lua` | Stage 2: one chat line for a new best buy per slot | 95 | `test_stage2.lua` |
 | `Overlap.lua` | Stage 2: other gear addons, one question per surface, Polestar hand-over | 368 | `test_stage2.lua` |
@@ -90,7 +91,12 @@ ns.Marks     Kind(verdict, minGain)  Text(verdict, minGain)  Advice(verdict, min
 ns.Market    List()  Feed(job)  Age()  State()  CanScan()  Scan()  House()  IsOpen()  Debug()  DuiAH()  TUNE
              fires "MarketChanged", "MarketProgress"
 
+ns.Advisor   Open(pick) Close() Wants() Dirty(now) Mode() Collect() Detail(entry)
+             Explain(c) Words(ex, w) Sort(list) Amount(stat, n, signed) Points(n) Weight(stat, w)
+             fires nothing; hears "UpgradesChanged", "OwnedChanged", "WhoChanged", "QuestChanged", "Setting"
+
 ns.Window    Open() Close() Toggle() Refresh(force) Rearrange() Dirty(force)
+             Wanted() Wake(paint) Picks() Advise(entry) BoxWidth(hintWidth); fires "UpgradesChanged"
              Model(view, selected)  EmptyState(facts)  Mode(...)  DockSide(...)  StepPrice(gold, dir)
              SearchText(row)  AgeText(seconds)  Outdated(seconds)  GainText(row)  Uncounted(row)  Over(view)
 ```
@@ -276,6 +282,21 @@ A compact list (340 wide): one row per slot group with the best pick for sale, i
 - Bag mark: the Baganator-style calls Daylight UI's bags answer (`DUI:DaylightUI_Bags\Plugins.lua:172-195`; its stand-in marks itself `DaylightUI = true`, `:206-207`; details `:85-88`). A green plus in the corner picked (default bottom right: Daylight UI's own overlays use the other three, `DUI:DaylightUI_Bags\Items.lua:499-500`, `:686-696`). One widget is registered per corner and only the picked one answers true, because the calls cannot move or drop a widget; that is three idle frames per slot, taken knowingly so Bag Corner works without a reload.
 - Overlap with Pawn, Forever Leveling BiS, Polestar and CheapUpgrades (study section 4.3) is stage 2.
 
+### 7.4 `Advisor.lua`: the Gear Advisor
+
+**What it is.** A page that explains, for each of Gear's picks, why it is an upgrade. On the left the picks: the best upgrade for sale per slot (the Upgrades for Sale window's own rows, `Window.Picks`, so the same Max Price, Max Spend and Smallest Gain to Show), the main hand and off hand bought together (`Rank.Set`), the upgrades already in the bags (`ns.Verdict(link, true)` on each carried piece of gear) and, while a quest's reward page is open, its best reward (`Quest.Best`). Clicking one shows: the item (its tooltip on hover, with Gear's comparison beside it, placed by `Host.PlaceTip`), what it replaces (or Empty Slot) and what stays on or goes on with it (the other hand), a table of every stat that changes (yours, new, change, the spec's weight, worth = change x weight), the total, the hit cap's share and the gain, and sentences: the summary ("It is 12% better than what you have for Chest, mostly from Strength and Agility."), what is given up, the stat that counts most, how a score and the percent are made, the price and points per gold, the item level against yours, the binding (the game's own words).
+
+**The numbers are the engine's.** `Compare.Pieces(rec, ctx, v, opts)` returns the pieces `Compare.Evaluate` weighed (ins: the candidate and, for a weapon in one hand, the best owned item set beside it; outs: the piece replaced, or the whole set held today for the hands); `Compare.HandPieces(ctx)` the hands held today, for a pair bought together. The stats of ins less outs, each times `ctx.weights` (a one-hander in the off hand with the off-hand damage weight, as `offScore`), add up to the verdict's gain exactly; the hit cap values the outfit's total hit, so its share is its own line (`ex.cap = gain - sum of the lines`) and the table always adds up. `test_advisor.lua` and `test_compare.lua` prove it for one-slot places, an empty slot, rings and trinkets (the weaker of two; a unique copy), a two-hander against a pair, a one-hander beside a carried shield, a dual wielder's off hand and main hand.
+
+**Where it is.**
+- Daylight UI's character window (its Character module on and not given to the game's window with its swap icon, 2.4.3 or later): a "Gear Advisor" tab after Statistics. 2.4.3 has no public call for a plugin page there (API.md has none), so one guarded adapter, `DuiChar()`, does what that window does for its own pages (2.4.3 line numbers): `Window.Register(id, def)` (`DUI:DaylightUI\Character\Window.lua:49`), an entry in `Window.PAGES` (`:27-37`; `Follow.Select` and `Window.PageInfo` read it, `Follow.lua:153-159`, `Window.lua:53-55`; made again by `DUI.WithLanguage` on a language change, so the entry is put back whenever it is missing), a header tab made as `tabButton` makes them (`DaylightUI.Widgets.Tab` with `Win.TAB_SIZE` and `Colors.Tab`, `Window.lua:89-95`) appended to `window.tabs` (`LayoutTabs` lays them out from the X and shows only those whose `def.Available()` holds, `:111-130`; LB / RB step through `window.tabs`, `Pad.lua:25-26`), and `Window.ShowPage` / `Follow.OpenAlone` (`:166-184`, `Follow.lua:174-187`; in a fight `Follow.ToggleInFight`, `:166-172`, and the page a moment later). Every read is type-checked, the version is read from the `.toc` (`Advisor.DUI_KNOWN`), calls are pcall'd, and anything not as read falls to the next host. The character window does not use `Win.Tabs` (`Windows\Frame.lua:249`, the one with `opts.onReorder`): its tabs are its own.
+- The game's own CharacterFrame (no Daylight UI, its Character module off, or the game's window picked): a side tab of the game's kind (`LargeSideTabButtonTemplate`, which CharacterFrame's mode tabs inherit: `FX:Blizzard_UIPanels_Game\Camelot\CharacterFrame.xml:394-401`, `:568-604`; `FX:Blizzard_SharedXML\Mainline\SharedUIPanelTemplates.xml:1008-1066`, `.lua:309-430`) under the last shown mode tab, and the advisor in a window of our own flush against the right of the 64-wide tab column (`ModeTabs` at CharacterFrame's TOPRIGHT, `CharacterFrame.xml:568-572`), tops level, as tall as the window. Nothing of the game's is changed: the tab is our frame (parent UIParent, anchored to theirs), never in `ModeTabs.Tabs`, `UpdateTabLayout` or the gamepad tab indicators (`CharacterFrame.lua:154-230`, `:639-643`); CharacterFrame is a plain frame, so this is allowed in a fight. Its OnShow / OnHide are hooked with `HookScript`, `UpdateTabLayout` with `hooksecurefunc`. `ToggleCharacter` is called only out of a fight and never with the controller UI on (`InputUtil.IsGamepadUIEnabled`; Daylight UI's `Follow.lua:144-151` explains the taint).
+- Otherwise (the Gear Advisor Tab option off, no character window, a fight with the game's window shut, the controller UI on): the same window on its own.
+
+**Opened by** its tab, the Gear Advisor button in the Upgrades for Sale window's footer, a right-click on a row there (X on a controller), and `/gear advisor`.
+
+**Nothing polls.** It paints when it shows, on "UpgradesChanged" (Window.lua fires it as it remodels: at most once a second while a job runs), "OwnedChanged", "WhoChanged", "QuestChanged" (Quest.lua, as a reward page's best changes or the page closes), "Setting", "ItemsArrived" and its own OnSizeChanged: each at most once a frame and only while it is on screen. While it is on screen the Upgrades for Sale list is scored as if the window were (`Window.Wanted`, `Window.Wake`), so its picks fill in with the window closed; painting stays the window's own.
+
 ## 8. Where Daylight UI is touched
 
 Public API: `DUI:RegisterPlugin`, `DUI:RegisterModule`, `API.For`, `API.GetSetting` (`DUI:DaylightUI\API.lua:892`), `API.IsModuleEnabled` (`:897`), `me.On`, `me.RegisterCommand` (`:1802`), `me.AddTooltipLines` (`:1619`), `API.Skin` (`:957`), `API.Text`, `API.Button`, `API.Colors`, `API.Accent`, `API.Media`.
@@ -291,6 +312,7 @@ Internals, each behind exactly one adapter function that answers nil or false wh
 | `Dui()`, `Buying()` (`Check.lua`) | the module's `ns.Search.Item(itemID, onDone)` (`Search.lua:413`; gear goes through the sell search with level and suffix cleared: `:39-42`, `:331`, `:367`; one at a time on its request line, counted toward the 100 a minute: `:48`); `ns.Buy.Pending()` (`Buy.lua:101`) | no Check Prices and no search on a row click; results the player's own searches bring are still learned from |
 | `Host()` (`Window.lua`) | global `DaylightUIAuctionHouse` (`Window.lua:33`, `:487`) | a window of its own |
 | `Money()`, `SetSetting()` (`Window.lua`, through GloweyLib's `Text.Money` and `Settings.Set`) | `DaylightUI.MoneyString` (`DaylightUI\Core.lua:97`); `DaylightUI:Set` (`:889`) | the game's `GetMoneyString`; the control does nothing |
+| `DuiChar()` (`Advisor.lua`, read in 2.4.3) | `DaylightUI.Char`: `Window.Register`, `.PAGES`, `PageInfo`, `ShowPage`, `LayoutTabs`, `PaintTabs`, `IsOpen`; `.window.tabs`, `.window.host`; `Follow.Select`, `OpenAlone`, `Ready`, `Want`, `ToggleInFight`, `.given`; `DaylightUI.Widgets.Tab`, `Win.TAB_SIZE` (section 7.4) | the game's CharacterFrame with our side tab, else a window of its own |
 | `ns.Pad.*` (`Libs/GloweyLib/Guide.lua`, shared) | `DaylightUI.Pad` (`DaylightUI\Pad.lua:72`; `Follow` `:1085`, `Settle` `:1169`, `Popup` `:1192`) | mouse only |
 | `BagShim()` (`Marks.lua`) | `_G.Baganator.API.RegisterCornerWidget` / `RequestItemButtonsRefresh` (`DaylightUI_Bags\Plugins.lua:172`, `:195`, stand-in at `:206-207`) | no bag mark |
 
@@ -310,6 +332,7 @@ An item with a count above 0 is marked: the tooltip gets one more line, "Gear Ad
 
 - The options page: Daylight UI's own, already controller-ready.
 - The window: `ns.Pad.Follow(window, close)`; rows are plain buttons the D-pad walks, `padFirst` starts on the first row; A on a slot row opens its alternatives, A on an alternative searches it; LB / RB switch Best Pick (`padTabs`); Max Price is two buttons (D-pad), never a typed field; the fold tab is a D-pad stop; the list scrolls with the right stick. The welcome and the tour work with a controller through the shared `Guide.lua`.
+- The Gear Advisor: in Daylight UI's character window that window's own controller handling (it is followed already); its rows and item icons are plain buttons the D-pad walks, A picks a row, LB / RB reach its tab among the window's, the right stick scrolls the explanation, and the cursor goes to the row picked when the list changes (`Pad.Settle`). In its own window the same, with `padFirst` on the first row and B closing it. X on a row of Upgrades for Sale opens it on that item (`padKeys`).
 - No keybind and no picker of its own in stage 1; `/gear`, `/dui gear` and a button beside the Auction House window open it.
 - The kit does not announce a window in a fight (`DUI:DaylightUI\Pad.lua:4-6`); the window can open in one and gets the cursor when it ends.
 
@@ -378,7 +401,7 @@ Low findings: fixed L1 (every value guarded), L5 (item data no longer rebuilds w
 ```
 python -I ~/tools/compile51.py .            Lua 5.1 compile of every file
 ~/tools/luacheck/luacheck.exe .             lint (config in .luacheckrc)
-python -I Tools/tests/run.py                eleven test files
+python -I Tools/tests/run.py                every test file (eighteen)
 python -I Tools/locales.py                  six languages against the code
 python -I Tools/data/check.py Data/Weights.lua    the data's own checks
 python -I Tools/client_facts.py             re-reads the stat names and the ratings table from the game
