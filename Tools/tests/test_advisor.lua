@@ -321,6 +321,18 @@ T.case("points per gold use the real price, even under the pocket floor", functi
 	end
 end)
 
+T.case("a pair's item levels: both hands, against what they replace", function()
+	local ex = { kind = "set", gain = 5, score = 9, base = 4, pct = 50, top = {}, lost = {}, lines = {}, cap = 0, dual = 0,
+		added = {}, gone = {}, kept = {} }
+	local function level(words)
+		for _, s in ipairs(Advisor.Words(ex, words)) do if s.id == "level" then return s.text end end
+	end
+	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55 } }), "Item levels 60 and 58, against 55 for yours.", "one replaced")
+	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55, 50 } }), "Item levels 60 and 58, against 55 and 50 for yours.", "two replaced")
+	T.eq(level({ levels = { 60, 58 }, oldLevels = {} }), "Item levels 60 and 58.", "nothing in the hands")
+	T.eq(level({ level = 60, oldLevel = 55 }), "Item level 60, against 55 for yours.", "one item as before")
+end)
+
 T.case("amounts, points and weights as they are written", function()
 	T.eq(Advisor.Amount("STR", 8, true), "+8", "a whole number"); T.eq(Advisor.Amount("STR", -3, true), "-3", "a loss")
 	T.eq(Advisor.Amount("HIT", 1.4, true), "+1.4%", "a percent stat"); T.eq(Advisor.Amount("CRIT", 2, false), "2%", "unsigned")

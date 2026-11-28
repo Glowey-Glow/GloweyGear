@@ -280,7 +280,8 @@ local function named(l) return Advisor.Amount(l.stat, l.delta, true) .. " " .. A
 local function statOf(l) return Advisor.StatName(l.stat) end
 
 -- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
--- money(copper) -> text, level, oldLevel (item levels), bind (the game's words for how it binds) }.
+-- money(copper) -> text, level, oldLevel (item levels), levels, oldLevels (a pair's: two new, one
+-- or two replaced), bind (the game's words for how it binds) }.
 -- ids: summary, lost, why, how, score, percent, cap, dual, price, source, level, bind.
 function Advisor.Words(ex, w)
 	w = w or {}
@@ -339,7 +340,14 @@ function Advisor.Words(ex, w)
 	elseif ex.kind == "quest" then
 		say("source", L["It is a reward of the quest you are turning in: choose it."])
 	end
-	if w.level and w.oldLevel then
+	-- (A pair: both new pieces' levels, against the one or two they replace.)
+	local pair = type(w.levels) == "table" and #w.levels >= 2 and w.levels or nil
+	local mine = type(w.oldLevels) == "table" and both(w.oldLevels, tostring) or nil
+	if pair and mine then
+		say("level", L["Item levels %d and %d, against %s for yours."]:format(pair[1], pair[2], mine))
+	elseif pair then
+		say("level", L["Item levels %d and %d."]:format(pair[1], pair[2]))
+	elseif w.level and w.oldLevel then
 		say("level", L["Item level %d, against %d for yours."]:format(w.level, w.oldLevel))
 	elseif w.level then
 		say("level", L["Item level %d."]:format(w.level))
@@ -568,6 +576,18 @@ function Advisor.WordsFor(ex)
 	end
 	local old = ex.gone[1]
 	if old and w.level then w.oldLevel = Game.ItemFacts(old.rec.link) end
+	-- (A pair bought together: both hands' levels, and their binding when it is the same.)
+	if ex.kind == "set" and ex.added[2] then
+		local second, bind2 = Game.ItemFacts(ex.added[2].rec.link)
+		if w.level and second then
+			w.levels, w.oldLevels = { w.level, second }, {}
+			for i = 1, math.min(2, #ex.gone) do
+				local lv = Game.ItemFacts(ex.gone[i].rec.link)
+				if lv then w.oldLevels[#w.oldLevels + 1] = lv end
+			end
+		end
+		if bindText(bind2) ~= w.bind then w.bind = nil end
+	end
 	return Advisor.Words(ex, w), w
 end
 
@@ -1036,7 +1056,7 @@ local function PaintDetail(ex, why, w, C)
 	local facts = {}
 	for _, id in ipairs({ "price", "source", "level", "bind" }) do if by[id] then facts[#facts + 1] = by[id] end end
 	if #facts > 0 then
-		y = Heading(L["Where It Comes From"], y + 2, w, C)
+		y = Heading(e.kind == "set" and L["About These Items"] or L["About This Item"], y + 2, w, C)
 		for _, text in ipairs(facts) do y = Paragraph(text, y, w, C) end
 	end
 	EndDetail()
