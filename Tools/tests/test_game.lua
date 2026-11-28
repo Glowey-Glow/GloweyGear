@@ -322,4 +322,30 @@ T.case("a quest's choices: count, link and stack size, as the game's own frame a
 	GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo = nil, nil, nil
 end)
 
+T.case("item level and bind type (the Gear Advisor's facts)", function()
+	local SECRET = {}
+	C_Item = {
+		GetDetailedItemLevelInfo = function(link) if link == "item:1" then return 24, false, 20 end end,
+		GetItemInfo = function(link)
+			if link == "item:3" then return nil end
+			return "Hat", "link", 2, 20, 15, "Armor", "Cloth", 1, "INVTYPE_HEAD", 133, 250, 4, 1, link == "item:4" and SECRET or 2
+		end,
+	}
+	issecretvalue = function(v) return v == SECRET end
+	local G = load()
+	local level, bind = G.ItemFacts("item:1")
+	T.eq(level, 24, "the actual level first"); T.eq(bind, 2, "binds when equipped")
+	level, bind = G.ItemFacts("item:2")
+	T.eq(level, 20, "else GetItemInfo's level"); T.eq(bind, 2, "and its bind type")
+	level, bind = G.ItemFacts("item:3")
+	T.eq(level, nil, "not cached: no level"); T.eq(bind, nil, "no bind type")
+	level, bind = G.ItemFacts("item:4")
+	T.eq(bind, nil, "a secret bind type is not used")
+	C_Item = { GetDetailedItemLevelInfo = function() error("boom") end, GetItemInfo = function() error("boom") end }
+	G = load()
+	T.eq(G.ItemFacts("item:1"), nil, "calls that raise are swallowed")
+	C_Item, issecretvalue = nil, nil
+	T.eq(load().ItemFacts("item:1"), nil, "no C_Item at all")
+end)
+
 return T.done()

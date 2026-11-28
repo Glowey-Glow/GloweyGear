@@ -23,6 +23,9 @@
 --                 replaces (a record or nil), twoHand, offHand,
 --                 needLine, needRank, needName (reason "profession": the skill line it asks
 --                 for, the rank, the profession's name or nil) }
+--   Compare.Pieces(rec, ctx, v, opts)         -> ins, outs: the pieces Evaluate weighed (what
+--                                                goes on, what comes off), for the Gear Advisor
+--   Compare.HandPieces(ctx)                   -> the hands held today, as outs (a weapon pair)
 --   Compare.GROUPS                            -> the slot groups in display order
 --   Compare.FAR                               -> the percent above which "far" is set
 --
@@ -610,4 +613,79 @@ function Compare.Evaluate(rec, ctx, opts, out)
 		out.far = out.pct > Compare.FAR
 	end
 	return out
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The pieces a verdict weighed (the Gear Advisor's "what comes off, what goes on")
+-- ---------------------------------------------------------------------------------------------
+-- Compare.Pieces(rec, ctx, v, opts) -> ins, outs, for the verdict `v` that Compare.Evaluate gave
+-- for `rec` under the same ctx and opts. Each is a list of { rec, off, slot, new }: `off` when the
+-- piece is held in the off hand (a one-hander there counts its damage with the off-hand weights),
+-- `slot` the worn slot of an owned piece (nil: in the bags), `new` for the candidate itself.
+--   outs  what the outfit loses: the piece replaced, or for the hands the whole set held today
+--         (the two-hander, or the main hand and the off hand)
+--   ins   what it gains: the candidate, and for a weapon in one hand the best owned item for the
+--         other hand that is set beside it (the same entries Evaluate chose)
+-- A piece that is in both (the off hand kept beside a new main hand) is the same entry twice;
+-- the stats of ins minus outs, each counted by ctx.weights, add up to v.gain apart from the hit
+-- cap (THE HIT CAP above), which values the whole outfit's hit instead.
+local function piece(list, e, off, new)
+	if e then list[#list + 1] = { rec = e.rec or e, off = off and true or false, slot = e.slot, new = new or nil } end
+end
+
+-- The hands as they are held today, as outs: the two-hander, or the pair's main and off hand.
+local function handsOut(ctx, wornOnly, gone)
+	local outs = {}
+	local _, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, gone)
+	if usingTwo then
+		piece(outs, two, false)
+	else
+		piece(outs, pairMain, false)
+		piece(outs, pairOff, true)
+	end
+	return outs
+end
+
+function Compare.Pieces(rec, ctx, v, opts)
+	local ins, outs = {}, {}
+	local group = rec and GROUP_OF[rec.equipLoc]
+	if not group or type(v) ~= "table" then return ins, outs end
+	local exclude, wornOnly = opts and opts.exclude, opts and opts.wornOnly
+	if PAIR[group] then
+		local first = nth(ctx, group, 1, exclude, wornOnly)
+		local second = nth(ctx, group, 2, exclude, wornOnly)
+		local replaces = second
+		if rec.unique then
+			if first and first.rec.id == rec.id then
+				replaces = first
+			elseif second and second.rec.id == rec.id then
+				replaces = second
+			end
+		end
+		piece(ins, rec, false, true)
+		piece(outs, replaces, false)
+	elseif WEAPONS[group] then
+		local gone = excludedItem(ctx, exclude)
+		outs = handsOut(ctx, wornOnly, gone)
+		local notID = rec.unique and rec.id or nil
+		if group == "TWOHAND" then
+			piece(ins, rec, false, true)
+		elseif v.offHand then
+			piece(ins, nth(ctx, "MAINHAND", 1, nil, wornOnly, gone, notID), false)
+			piece(ins, rec, true, true)
+		else
+			piece(ins, rec, false, true)
+			piece(ins, nth(ctx, "OFFHAND", 1, nil, wornOnly, gone, notID), true)
+		end
+	else
+		piece(ins, rec, false, true)
+		piece(outs, nth(ctx, group, 1, exclude, wornOnly), false)
+	end
+	return ins, outs
+end
+
+-- The hands held today, as Compare.Pieces' outs: what a main hand and an off hand bought
+-- together (Rank.Set) take the place of.
+function Compare.HandPieces(ctx)
+	return handsOut(ctx)
 end

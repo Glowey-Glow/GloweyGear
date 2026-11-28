@@ -74,6 +74,29 @@ function Game.ItemInfo(link)
 	return nil
 end
 
+-- What the Gear Advisor says about an item besides its stats: its item level and how it binds
+-- (Enum.ItemBind: 0 none, 1 on pickup, 2 on equip, 3 on use, 4 quest; DOC
+-- ItemConstantsDocumentation.lua:249-266). The level is C_Item.GetDetailedItemLevelInfo's actual
+-- level (DOC ItemDocumentation.lua:354-369), else GetItemInfo's 4th return; the bind type is
+-- GetItemInfo's 14th (DOC ItemDocumentation.lua:626-655). nil for what the game cannot say yet.
+function Game.ItemFacts(link)
+	local level, bind
+	local detailed = C_Item and C_Item.GetDetailedItemLevelInfo
+	if detailed then
+		local ok, actual = pcall(detailed, link)
+		if ok then level = Plain(actual) end
+	end
+	local f = C_Item and C_Item.GetItemInfo
+	if f then
+		local ok, name, _, _, itemLevel, _, _, _, _, _, _, _, _, _, bindType = pcall(f, link)
+		if ok and Plain(name) then
+			if type(level) ~= "number" then level = Plain(itemLevel) end
+			bind = Plain(bindType)
+		end
+	end
+	return type(level) == "number" and level or nil, type(bind) == "number" and bind or nil
+end
+
 -- A weapon's swing time in seconds. No call gives it without reading the tooltip's text
 -- (design/data-format.md, 3.6), so stage 1 answers nil and the speed weights count for nothing.
 function Game.ItemSpeed(_link)

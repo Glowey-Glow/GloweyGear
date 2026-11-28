@@ -92,6 +92,13 @@ function Game.ItemStats(link)
 	return it.raw
 end
 
+-- (Item level and bind type: def.ilvl and def.bind on T.item.)
+function Game.ItemFacts(link)
+	local it = item(link)
+	if not it or it.loaded == false then return nil end
+	return it.ilvl, it.bind
+end
+
 function Game.ItemSpeed(link)
 	local id = ident(link)
 	return id and WORLD.speed[id] or nil
@@ -195,7 +202,7 @@ function T.item(def)
 		name = def.name or ("Item " .. id), quality = def.quality or 2, minLevel = def.minLevel or 0,
 		equipLoc = def.equipLoc or "INVTYPE_CHEST", classID = def.classID or 4,
 		subclassID = def.subclassID == nil and 0 or def.subclassID, sellPrice = def.sellPrice or 0,
-		raw = def.raw or {}, unique = def.unique, loaded = def.loaded,
+		raw = def.raw or {}, unique = def.unique, loaded = def.loaded, ilvl = def.ilvl, bind = def.bind,
 	}
 	if def.effects then WORLD.effects[id .. ":" .. which] = def.effects end
 	return T.link(id, roll, def.name, def.linkLevel, def.enchant, def)

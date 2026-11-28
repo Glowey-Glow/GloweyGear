@@ -620,4 +620,111 @@ T.case("L5: a dual wielder's hit past the special-attack cap counts in part, up 
 	T.eq(caps.HIT, 5, "5%"); T.eq(caps.DUAL, 24, "24%"); T.eq(caps.SPELL_HIT, 4, "4%")
 end)
 
+-- Compare.Pieces: what a verdict weighed, for the Gear Advisor. The stats of what goes on less
+-- what comes off, each counted by the weights (a one-hander in the off hand with the off-hand
+-- weights), add up to the verdict's gain whenever no hit cap is in play.
+local OFF_KEY = { MH_DPS = "OH_DPS", MH_SPEED = "OH_SPEED" }
+local function worth(list, weights)
+	local sum = 0
+	for _, p in ipairs(list) do
+		for key, amount in pairs(p.rec.stats) do
+			if p.off and p.rec.equipLoc == "INVTYPE_WEAPON" and OFF_KEY[key] then key = OFF_KEY[key] end
+			sum = sum + amount * (weights[key] or 0)
+		end
+	end
+	return sum
+end
+local function pieces(link, c, opts)
+	local rec = Stats.Of(link)
+	local v = Compare.Evaluate(rec, c, opts, {})
+	local ins, outs = Compare.Pieces(rec, c, v, opts)
+	return v, ins, outs
+end
+local function keys(list)
+	local out = {}
+	for _, p in ipairs(list) do out[#out + 1] = p.rec.key .. (p.off and "/off" or "") .. (p.new and "/new" or "") end
+	return table.concat(out, ",")
+end
+
+T.case("Pieces: a one-slot place, an empty one, and a carried item", function()
+	T.reset()
+	local worn, bag = piece("INVTYPE_HEAD", 10), piece("INVTYPE_HEAD", 12)
+	local c = ctx({ [1] = worn }, { bag })
+	local cand = piece("INVTYPE_HEAD", 15)
+	local v, ins, outs = pieces(cand, c)
+	T.eq(keys(ins), Stats.Key(cand) .. "/new", "the candidate goes on")
+	T.eq(keys(outs), Stats.Key(bag), "the best owned comes off (the carried 12 beats the worn 10)")
+	T.eq(outs[1].slot, nil, "and it is in the bags"); T.near(worth(ins, W) - worth(outs, W), v.gain, "the stats add up to the gain")
+	v, ins, outs = pieces(bag, c, { exclude = Stats.Key(bag) })
+	T.eq(keys(outs), Stats.Key(worn), "a carried item's own copy is left out: the worn helm comes off")
+	T.eq(outs[1].slot, 1, "worn in slot 1"); T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
+	v, ins, outs = pieces(piece("INVTYPE_FEET", 7), c)
+	T.eq(#outs, 0, "an empty slot: nothing comes off"); T.eq(#ins, 1, "only the candidate goes on")
+	T.near(worth(ins, W), v.gain, "the whole score is the gain")
+	T.eq(#select(1, Compare.Pieces(nil, c, v)), 0, "no record, no pieces")
+end)
+
+T.case("Pieces: rings and trinkets replace the weaker of the two", function()
+	T.reset()
+	local r1, r2 = piece("INVTYPE_FINGER", 10), piece("INVTYPE_FINGER", 4)
+	local c = ctx({ [11] = r1, [12] = r2 }, {})
+	local cand = piece("INVTYPE_FINGER", 9)
+	local v, ins, outs = pieces(cand, c)
+	T.eq(keys(outs), Stats.Key(r2), "the weaker ring comes off"); T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
+	local t1, t2 = piece("INVTYPE_TRINKET", 6, { unique = true }), piece("INVTYPE_TRINKET", 2)
+	c = ctx({ [13] = t1, [14] = t2 }, {})
+	v, ins, outs = pieces(piece("INVTYPE_TRINKET", 5), c)
+	T.eq(keys(outs), Stats.Key(t2), "a trinket for the weaker trinket"); T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
+	-- a unique-equipped copy can only take its own copy's place
+	local again = T.link(Stats.ItemID(t1), nil, "Copy")
+	v, ins, outs = pieces(again, c)
+	T.eq(outs[1] and outs[1].rec.id, Stats.ItemID(t1), "a second copy of a unique trinket replaces the first")
+end)
+
+T.case("Pieces: a two-hander against main hand plus off hand, and the other way", function()
+	T.reset()
+	local main, shield = arm("INVTYPE_WEAPON", 20), piece("INVTYPE_SHIELD", 6, { subclassID = 6 })
+	local c = ctx({ [16] = main, [17] = shield }, {}, nil, PALADIN)
+	local two = arm("INVTYPE_2HWEAPON", 25)
+	local v, ins, outs = pieces(two, c)
+	T.eq(keys(ins), Stats.Key(two) .. "/new", "the two-hander goes on alone")
+	T.eq(keys(outs), Stats.Key(main) .. "," .. Stats.Key(shield) .. "/off", "both hands come off")
+	T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
+	-- holding a two-hander, a one-hander with a shield from the bags beside it
+	local held, bagShield = arm("INVTYPE_2HWEAPON", 30), piece("INVTYPE_SHIELD", 9, { subclassID = 6 })
+	c = ctx({ [16] = held }, { bagShield }, nil, PALADIN)
+	local one = arm("INVTYPE_WEAPON", 28)
+	v, ins, outs = pieces(one, c)
+	T.eq(keys(outs), Stats.Key(held), "the two-hander comes off")
+	T.eq(keys(ins), Stats.Key(one) .. "/new," .. Stats.Key(bagShield) .. "/off", "the one-hander and the carried shield go on")
+	T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up (56 + 9 - 60)")
+end)
+
+T.case("Pieces: a dual wielder's one-hander in the off hand, and the partner kept", function()
+	T.reset()
+	local main, off = arm("INVTYPE_WEAPON", 28), arm("INVTYPE_WEAPON", 18)
+	local c = ctx({ [16] = main, [17] = off }, {}, nil, ROGUE)
+	local cand = arm("INVTYPE_WEAPON", 26)
+	local v, ins, outs = pieces(cand, c)
+	T.eq(v.offHand, true, "it goes in the off hand")
+	T.eq(keys(ins), Stats.Key(main) .. "," .. Stats.Key(cand) .. "/off/new", "the main hand is kept beside it")
+	T.eq(keys(outs), Stats.Key(main) .. "," .. Stats.Key(off) .. "/off", "the set held today comes off")
+	T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up: the off hand's damage by the off-hand weight")
+	cand = arm("INVTYPE_WEAPON", 40)
+	v, ins, outs = pieces(cand, c)
+	T.eq(v.offHand, false, "a big one goes in the main hand")
+	T.eq(keys(ins), Stats.Key(cand) .. "/new," .. Stats.Key(main) .. "/off", "the old main hand moves to the off hand")
+	T.near(worth(ins, W) - worth(outs, W), v.gain, "adds up")
+end)
+
+T.case("HandPieces: the hands held today", function()
+	T.reset()
+	local main, shield = arm("INVTYPE_WEAPON", 20), piece("INVTYPE_SHIELD", 6, { subclassID = 6 })
+	T.eq(keys(Compare.HandPieces(ctx({ [16] = main, [17] = shield }, {}, nil, PALADIN))),
+		Stats.Key(main) .. "," .. Stats.Key(shield) .. "/off", "a pair")
+	local two = arm("INVTYPE_2HWEAPON", 30)
+	T.eq(keys(Compare.HandPieces(ctx({ [16] = two }, {}, nil, PALADIN))), Stats.Key(two), "a two-hander")
+	T.eq(#Compare.HandPieces(ctx({}, {}, nil, PALADIN)), 0, "bare hands")
+end)
+
 return T.done()
