@@ -316,6 +316,16 @@ end
 -- A pick's id in the list: the same item in the same role keeps its row selected across paints.
 function Advisor.Id(e) return tostring(e.kind) .. ":" .. tostring(e.key) end
 
+-- Whether pick e is the one asked for: want = { set } (the weapon pair), { key, kind } (that item in
+-- that role: a copy in the bags is not the one for sale) or { group } (that slot's first).
+function Advisor.Wanted(e, want)
+	if want.set then return e.kind == "set" end
+	if want.key then return e.key == want.key and (want.kind == nil or e.kind == want.kind) end
+	return want.group ~= nil and e.group == want.group
+end
+-- The selection when what was asked for is not in the list (the detail says so).
+Advisor.MISSING = "missing"
+
 -- =============================================================================================
 -- What it shows (the game and the engine)
 -- =============================================================================================
@@ -337,21 +347,40 @@ local function gearID(id)
 	return loc == nil or Stats.GEAR[loc] ~= nil
 end
 
+local function saleEntry(group, row)
+	return { kind = "sale", group = group, key = row.key, link = row.link, name = row.name,
+		quality = row.quality, gain = row.gain, pct = row.pct, far = row.far, empty = row.empty,
+		price = row.price, replaces = row.replaces }
+end
+
 -- Every pick, sorted. Each: { kind = "sale" | "set" | "bags" | "quest", group, key, link, name,
 -- quality, gain, pct, far, empty, price (copper; sale and set), replaces (a record), set (a pair) }.
-function Advisor.Collect()
+-- extra (optional) = { group, key }: a row of the Upgrades for Sale list that is not its slot's
+-- pick (one of the alternatives a right-click asked for), listed too while it is for sale there.
+-- Returns the list and whether extra is in it.
+function Advisor.Collect(extra)
 	local list = {}
-	if ns.Get("enabled") == false then return list end
+	if ns.Get("enabled") == false then return list, false end
 	local view, set
 	local W = ns.Window
 	if type(W) == "table" and type(W.Picks) == "function" then view, set = W.Picks() end
+	local found = false
 	for _, group in ipairs(Compare.GROUPS) do
 		local rows = view and view.groups and view.groups[group]
 		local row = rows and rows[1]
 		if row and not row.gone then
-			list[#list + 1] = { kind = "sale", group = group, key = row.key, link = row.link, name = row.name,
-				quality = row.quality, gain = row.gain, pct = row.pct, far = row.far, empty = row.empty,
-				price = row.price, replaces = row.replaces }
+			list[#list + 1] = saleEntry(group, row)
+			if extra and extra.key == row.key then found = true end
+		end
+		if extra and not found and extra.group == group then
+			for i = 2, rows and #rows or 0 do
+				local alt = rows[i]
+				if alt.key == extra.key and not alt.gone then
+					list[#list + 1] = saleEntry(group, alt)
+					found = true
+					break
+				end
+			end
 		end
 	end
 	if type(set) == "table" and set.main and set.off then
@@ -389,7 +418,7 @@ function Advisor.Collect()
 				empty = v.empty, replaces = v.replaces }
 		end
 	end
-	return Advisor.Sort(list)
+	return Advisor.Sort(list), found
 end
 
 -- The explanation of one pick, worked out afresh on what is owned now: ex (Advisor.Explain), or nil
@@ -531,6 +560,8 @@ local function RowClick(self)
 	local e = self.entry
 	if not e then return end
 	S.sel = Advisor.Id(e)
+	-- (Another row picked: an alternative asked for earlier leaves the list.)
+	if S.extra and not (e.kind == "sale" and e.key == S.extra.key) then S.extra = nil end
 	S.aim = self
 	Advisor.Dirty(true)
 end
@@ -823,6 +854,7 @@ local function PaintDetail(ex, why, w, C)
 	if not ex then
 		V.frame.tableRule:Hide()
 		local text = why == "busy" and L["Gear isn't checked during a fight. The list fills in when it ends."]
+			or why == "missing" and L["That item isn't on the list of upgrades for sale anymore. Pick another one."]
 			or L["This item is still loading. It shows in a moment."]
 		y = Paragraph(text, y, w, C, "TEXT", "body")
 		EndDetail()
@@ -1032,14 +1064,18 @@ local function PaintNow()
 	top = top + math.ceil(f.sub:GetStringHeight() or 12) + 10
 
 	-- The list.
-	local list = Advisor.Collect()
+	-- (A row of the Upgrades for Sale list asked for that is not its slot's pick is listed too,
+	-- while it is for sale there.)
+	local want = S.want
+	S.want = nil
+	if want and want.key and not want.set and want.kind == "sale" then S.extra = { group = want.group, key = want.key } end
+	local list, found = Advisor.Collect(S.extra)
+	if not found then S.extra = nil end
 	S.list = list
-	if S.want then
-		local want = S.want
-		S.want = nil
+	if want then
+		S.sel = Advisor.MISSING
 		for _, e in ipairs(list) do
-			if (want.set and e.kind == "set") or (not want.set and want.key and e.key == want.key)
-				or (not want.set and not want.key and want.group and e.group == want.group) then
+			if Advisor.Wanted(e, want) then
 				S.sel = Advisor.Id(e)
 				break
 			end
@@ -1047,7 +1083,8 @@ local function PaintNow()
 	end
 	local picked
 	for _, e in ipairs(list) do if Advisor.Id(e) == S.sel then picked = e end end
-	if not picked and list[1] then
+	-- (What was asked for is not there to show: said so, never another item in its place.)
+	if not picked and list[1] and S.sel ~= Advisor.MISSING then
 		picked = list[1]
 		S.sel = Advisor.Id(picked)
 	end
@@ -1102,8 +1139,9 @@ local function PaintNow()
 	f.detail:SetSize(dw + 6, H - top - EDGE)
 	f.detailChild:SetWidth(dw)
 	local dh = 0
-	if picked then
-		local ex, why = Advisor.Detail(picked)
+	if picked or S.sel == Advisor.MISSING then
+		local ex, why
+		if picked then ex, why = Advisor.Detail(picked) else why = "missing" end
 		if S.shownId ~= S.sel then
 			S.shownId = S.sel
 			f.detail:SetVerticalScroll(0)

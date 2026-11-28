@@ -379,3 +379,4 @@ L["You already have all the Hit you need, so more Hit doesn't help much: %s poin
 L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."] = "你失去的是本来就用不上的命中，所以几乎没影响：加回%s分。"
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "它在拍卖行卖%s。相当于每花一金币得%s分。"
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "在单独的窗口中打开装备顾问：逐项属性说明每个推荐为何是提升。"
+L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "该物品已不在出售的提升列表中。请选择另一件。"

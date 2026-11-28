@@ -379,3 +379,4 @@ L["You already have all the Hit you need, so more Hit doesn't help much: %s poin
 L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."] = "필요 없던 적중을 잃는 것이라 손해가 거의 없습니다: %s점 돌려받습니다."
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "경매장에서 %s입니다. 금화 1개당 %s점입니다."
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "장비 조언을 별도 창에서 엽니다: 각 추천이 왜 상위 장비인지 능력치별로 보여 줍니다."
+L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "그 아이템은 이제 판매 중인 상위 장비 목록에 없습니다. 다른 것을 고르세요."

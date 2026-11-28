@@ -379,3 +379,4 @@ L["You already have all the Hit you need, so more Hit doesn't help much: %s poin
 L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."] = "Pierdes golpe que no necesitabas, así que apenas importa: se devuelven %s puntos."
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "Cuesta %s en la casa de subastas. Son %s puntos por cada oro que gastas."
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "Abre el Asesor de equipo en su propia ventana: por qué cada sugerencia es una mejora, atributo por atributo."
+L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "Ese objeto ya no está en la lista de mejoras a la venta. Elige otro."

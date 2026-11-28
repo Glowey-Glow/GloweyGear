@@ -524,6 +524,51 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	WORLD.combat = false
 end)
 
+T.case("a right-click on any row of Upgrades for Sale shows that item, or says it can't", function()
+	T.reset()
+	local worn = gear({ raw = str(10) })
+	local a = gear({ name = "Best Chest", raw = str(20) })
+	local b = gear({ name = "Second Chest", raw = str(14) })
+	local helm = gear({ name = "Sale Helm", equipLoc = "INVTYPE_HEAD", raw = str(5) })
+	setupList({ { a, 20000 }, { b, 9000 }, { helm, 5000 } })
+	WORLD.worn = { [5] = worn }
+	WORLD.bags = {}
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	fakeDui()
+	Advisor.AttachDui()
+	Window.Advise()
+	settle()
+	local view = Window.Picks()
+	T.eq(#view.groups.CHEST, 2, "two chests in the Upgrades list")
+	-- the second chest's row (an alternative: not the slot's pick)
+	Advisor.S.sel = "sale:" .. Stats.Key(helm)
+	T.eq(Window.Advise({ kind = "alt", group = "CHEST", row = view.groups.CHEST[2] }), true, "opens")
+	w.frames(2)
+	T.eq(Advisor.S.sel, "sale:" .. Stats.Key(b), "that item is picked (not the helm that was)")
+	local listed
+	for _, e in ipairs(Advisor.S.list) do if Advisor.Id(e) == Advisor.S.sel then listed = e end end
+	T.check(listed and listed.price == 9000 and listed.name == "Second Chest", "and listed with its price")
+	local ex = Advisor.Detail(listed)
+	T.check(ex and ex.gain > 0 and ex.price == 9000, "its detail works out")
+	-- it stays picked when the list paints again
+	NS.Fire("UpgradesChanged")
+	w.frames(2)
+	T.eq(Advisor.S.sel, "sale:" .. Stats.Key(b), "still picked after a repaint")
+	-- a row a search found gone: no hint, no X, nothing opens
+	local gone = { key = "999", link = "item:999", gone = true }
+	T.eq(Window.CanAdvise({ kind = "alt", group = "CHEST", row = gone }), false, "a gone row can't be shown")
+	T.eq(Window.Advise({ kind = "alt", group = "CHEST", row = gone }), false, "and does not open")
+	-- something asked for that is no longer listed: said so, no other item in its place
+	Advisor.Open({ group = "CHEST", key = "12345", kind = "sale" })
+	w.frames(2)
+	T.eq(Advisor.S.sel, Advisor.MISSING, "nothing else picked")
+	-- the pair's hand rows open on the pair
+	T.eq(Window.CanAdvise({ kind = "alt", group = "WEAPONS", row = { key = "1" } }), false, "no pair: a hand row can't be shown")
+	T.eq(Advisor.Wanted({ kind = "bags", key = "7" }, { key = "7", kind = "sale" }), false, "a bag copy is not the one for sale")
+	T.eq(Advisor.Wanted({ kind = "set", key = "1+2" }, { set = true }), true, "the pair")
+	Advisor.S.extra = nil
+end)
+
 T.case("Daylight UI's window is not used when it is older, given away, or changed", function()
 	local C = fakeDui()
 	w.duiVersion = "2.4.2"

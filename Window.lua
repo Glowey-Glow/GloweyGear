@@ -1075,7 +1075,7 @@ local function RowEnter(self)
 		local r, g, b = API.Accent()
 		GameTooltip:AddLine(L["Click: search for it in the Auction House"], r, g, b, true)
 	end
-	if ns.Advisor then GameTooltip:AddLine(L["Right-click: why it's an upgrade"], lr, lg, lb, true) end
+	if Window.CanAdvise(e) then GameTooltip:AddLine(L["Right-click: why it's an upgrade"], lr, lg, lb, true) end
 	GameTooltip:Show()
 	PlaceRowTip(self, type(e.row.replaces) == "table")
 	-- (Beside it, on the side away from the window, the piece it replaces: CompareTip.lua.)
@@ -1094,14 +1094,25 @@ local function RowUpdateTooltip()
 	if GameTooltip:IsShown() then ns.CompareTip.Place(GameTooltip) end
 end
 
--- The Gear Advisor (Advisor.lua) on a row's pick, or on its own; true when it opened.
+-- Whether the Gear Advisor can show a row's item: any row still for sale (a slot's pick, one of its
+-- alternatives, the pair and its two hands, which it shows as the pair), not one a search found gone.
+function Window.CanAdvise(e)
+	if type(ns.Advisor) ~= "table" or type(e) ~= "table" or type(e.row) ~= "table" then return false end
+	if e.group == "WEAPONS" then return S.set ~= nil end
+	return not e.row.gone
+end
+
+-- The Gear Advisor (Advisor.lua) on a row's pick, or on its own; true when it opened. A hand row
+-- under Both Together opens on the pair (the pair is what is weighed: each hand alone is not).
 function Window.Advise(e)
 	local A = ns.Advisor
 	if type(A) ~= "table" or type(A.Open) ~= "function" then return false end
 	GameTooltip:Hide()
 	if ns.CompareTip then ns.CompareTip.Hide() end
 	if type(e) ~= "table" or type(e.row) ~= "table" then return A.Open() end
-	return A.Open({ group = e.group, key = e.row.key, set = e.row.isSet == true })
+	if not Window.CanAdvise(e) then return false end
+	if e.group == "WEAPONS" then return A.Open({ group = "WEAPONS", set = true }) end
+	return A.Open({ group = e.group, key = e.row.key, kind = "sale" })
 end
 
 local function RowClick(self, button)
@@ -1891,7 +1902,7 @@ local function Build()
 	-- (X on a row: the Gear Advisor on its item.)
 	f.padKeys = { { key = "X", label = L["Why It's an Upgrade"],
 		run = function(stop) if type(stop) == "table" and stop.entry then Window.Advise(stop.entry) end end,
-		when = function(stop) return ns.Advisor ~= nil and type(stop) == "table" and stop.entry ~= nil end } }
+		when = function(stop) return type(stop) == "table" and Window.CanAdvise(stop.entry) end } }
 	f.padSelect = function(stop)
 		if type(stop) == "table" and stop.entry and (DuiHost() or GameHost()) then return L["Search"] end
 		return nil
