@@ -123,8 +123,11 @@ verdict found loading is waited for, by its ID)
                                           -> counted; what is owned is read again only when some
                                              owned item was still waiting for its data; otherwise
                                              one "ItemsArrived" a second at most (Marks, Quest)
-GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT (Window.lua's own frame, registered only while
-its job has items parked)                 -> job:Arrived(itemID, ok): one table lookup
+GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT (GloweyLib's Items.lua, its one frame registered
+only while anything waits: Items.Wait per item Window.lua's job parks and per item a row of
+Market.lua's read waits for, nothing asked by Items; the asks stay the job's and the read's own,
+20 a frame)                               -> job:Arrived(itemID, ok) / the read's rows again: one
+                                             table lookup for anything else
 Daylight UI "SettingChanged" (ours)       -> settings cache dropped (GloweyLib's Settings.lua), "Setting" (path)
 ```
 

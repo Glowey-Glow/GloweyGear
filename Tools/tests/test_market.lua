@@ -821,4 +821,49 @@ T.case("rows given up are asked for again after the list is saved, and join it",
 	ah.rows = {}
 end)
 
+
+T.case("rows without a link wait through GloweyLib's Items: only while they wait, the asks our own", function()
+	fresh()
+	local function heard(event)
+		local n = 0
+		for _, f in ipairs(w.frames_) do if f.events[event] then n = n + 1 end end
+		return n
+	end
+	local libAsked = 0
+	rawget(_G, "C_Item").RequestLoadItemDataByID = function() libAsked = libAsked + 1 end
+	local now, later, refused = gear(), gear(), gear()
+	row(now, 10)
+	local r1 = row(later, 20, { late = true })
+	row(refused, 40, { late = true })
+	T.eq(heard("GET_ITEM_INFO_RECEIVED") + heard("ITEM_DATA_LOAD_RESULT"), 0, "no read: neither event heard")
+	open(); listArrives(); w.frames(3)
+	T.eq(Market.State(), "reading", "waits for the items")
+	T.eq(heard("GET_ITEM_INFO_RECEIVED"), 1, "heard while rows wait"); T.eq(heard("ITEM_DATA_LOAD_RESULT"), 1, "both events")
+	T.check(NS.Items.Waiting(Stats.ItemID(later), "GloweyGear.Market"), "one wait per item")
+	T.eq(WORLD.calls.RequestItem, 2, "asked for by the pump, once each")
+	T.eq(libAsked, 0, "Items asked for nothing")
+	r1.late = nil
+	w.fire("GET_ITEM_INFO_RECEIVED", Stats.ItemID(later), true)
+	w.fire("ITEM_DATA_LOAD_RESULT", Stats.ItemID(refused), false)
+	T.check(settle(20), "read")
+	T.eq(priceOf(later), 20, "the late row"); T.eq(priceOf(refused), nil, "the refused one left out")
+	T.eq(heard("GET_ITEM_INFO_RECEIVED") + heard("ITEM_DATA_LOAD_RESULT"), 0, "saved: neither event heard")
+	-- Item events with no read: nothing.
+	for _ = 1, 500 do w.fire("GET_ITEM_INFO_RECEIVED", Stats.ItemID(later), true) end
+	T.eq(changed, 1, "nothing more saved")
+	rawget(_G, "C_Item").RequestLoadItemDataByID = nil
+end)
+
+T.case("the read given up (the Auction House closed) lets its waits go", function()
+	fresh()
+	local late = gear()
+	row(gear(), 10)
+	row(late, 20, { late = true })
+	open(); listArrives(); w.frames(3)
+	T.check(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Market"), "waiting")
+	close(true); w.frames(3); settle(20)
+	T.eq(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Market"), false, "let go")
+	ah.rows = {}
+end)
+
 return T.done()

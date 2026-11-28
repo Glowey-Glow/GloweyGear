@@ -824,4 +824,60 @@ T.case("a row's gain in words: far better, better, empty; and the mark for an ef
 	T.eq(Window.Uncounted({ link = "item:999999" }), false, "an item not loaded says nothing")
 end)
 
+
+T.case("parked items: waited for through GloweyLib's Items (both events, only while parked), asked at the job's pace", function()
+	T.reset()
+	show(false)
+	local function heard(event)
+		local n = 0
+		for _, f in ipairs(w.frames_) do if f.events[event] then n = n + 1 end end
+		return n
+	end
+	local libAsked = 0
+	rawget(_G, "C_Item").RequestLoadItemDataByID = function() libAsked = libAsked + 1 end
+	local late, refused = gear({ name = "Late", raw = str(50) }), gear({ name = "Refused", raw = str(60) })
+	setup({ { late, 100 }, { refused, 100 }, { gear({ raw = str(1) }), 100 } })
+	WORLD.items[T_ident(late)].loaded = false
+	WORLD.items[T_ident(refused)].loaded = false
+	Stats.Forget()
+	T.eq(heard("GET_ITEM_INFO_RECEIVED") + heard("ITEM_DATA_LOAD_RESULT"), 0, "nothing parked: neither event heard")
+	show(true)
+	w.frames(6)
+	local job = Window.S.job
+	T.eq(job.nParked, 2, "two parked")
+	T.eq(heard("GET_ITEM_INFO_RECEIVED"), 1, "GET_ITEM_INFO_RECEIVED heard on one frame")
+	T.eq(heard("ITEM_DATA_LOAD_RESULT"), 1, "ITEM_DATA_LOAD_RESULT too")
+	T.check(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Window"), "a wait per parked item")
+	T.eq(libAsked, 0, "Items asked the game for nothing: the asks are the job's own")
+	T.eq(#WORLD.requested, 2, "Pump asked for each once")
+	-- A failed load gives its row up; the other loads.
+	w.fire("ITEM_DATA_LOAD_RESULT", Stats.ItemID(refused), false)
+	T.eq(job.nParked, 1, "the refused one let go"); T.eq(job.gaveUp, 1, "and given up")
+	T.load(late)
+	w.fire("ITEM_DATA_LOAD_RESULT", Stats.ItemID(late), true)
+	w.fire("GET_ITEM_INFO_RECEIVED", Stats.ItemID(late), true)
+	T.check(scored(), "the job ends")
+	T.eq(job.seen, 4, "the late item scored once (three listings and its second look)")
+	T.eq(Window.S.view.groups.CHEST[1].name, "Late", "and it is the pick")
+	T.eq(heard("GET_ITEM_INFO_RECEIVED") + heard("ITEM_DATA_LOAD_RESULT"), 0, "done: neither event heard")
+	T.eq(libAsked, 0, "still nothing asked by Items")
+	rawget(_G, "C_Item").RequestLoadItemDataByID = nil
+end)
+
+T.case("switched off, the job lets its waits go", function()
+	T.reset()
+	show(false)
+	local late = gear({ name = "Late", raw = str(50) })
+	setup({ { late, 100 } })
+	WORLD.items[T_ident(late)].loaded = false
+	Stats.Forget()
+	show(true)
+	w.frames(6)
+	T.check(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Window"), "parked and waited for")
+	w.set("enabled", false)
+	Window.Refresh(true)
+	T.eq(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Window"), false, "switched off: let go")
+	w.set("enabled", true)
+end)
+
 return T.done()

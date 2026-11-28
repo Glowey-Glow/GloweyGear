@@ -386,24 +386,22 @@ end
 --     asks the game for a few items it has not got, and scores queued items one at a time until
 --     SLICE_MS is used. There is no batch size to get wrong: an item that turns out dear ends
 --     the tick after that one item.
---   * ITEM DATA: the job parks what the game has not got and hears about it by item ID (the
---     two events below, registered only while something is parked). An event for anything else
---     is one table lookup. Nothing is retried wholesale.
+--   * ITEM DATA: the job parks what the game has not got and hears about it by item ID (a wait
+--     on GloweyLib's Items.lua per parked item, whose two events are registered only while
+--     anything waits; the asks are the job's own, LOADS_A_FRAME at a time). An event for
+--     anything else is one table lookup. Nothing is retried wholesale.
 --   * A JOB ENDS. An item asked for twice with no answer is given up and counted; the window
 --     says how many could not be read.
 --   * PAINTING: while a job runs, at most once a second and only when what is shown changed
 --     (the job keeps the best per slot as it goes: Rank.Live). The full arrangement runs once
 --     at the end and when a control changes. Dressing the window (API.Skin) only when its
 --     height changed.
-local items = CreateFrame("Frame")   -- item-data events, only while a job has items parked
-local listening = false
-local function Listen(on)
-	if on == listening then return end
-	listening = on
-	for _, event in ipairs({ "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
-		if on then pcall(items.RegisterEvent, items, event) else pcall(items.UnregisterEvent, items, event) end
-	end
-end
+-- (Items.lua's owner key for the parked items' waits: one per item, set as it is parked (Rank's
+-- job.onPark) whether the game holds it or not, and nothing asked: Pump asks at its own pace.)
+local ITEM_WAIT = "GloweyGear.Window"
+local Arrived
+local function Park(itemID) ns.Items.Wait(itemID, ITEM_WAIT, Arrived) end
+local function Unpark() ns.Items.Drop(ITEM_WAIT) end
 
 -- Whether the window is on screen: the one test everything that costs time asks first.
 function Window.IsShown()
@@ -524,7 +522,6 @@ Step = function()
 	if S.feedAt then S.feedAt = ns.Market.Feed(job, S.feedAt, over) end
 	-- 2. Ask the game for a few parked items, and hear about them.
 	if job.nParked > 0 then
-		Listen(true)
 		job:Pump(LOADS_A_FRAME, t0, LOADS_OUT)
 		if t0 - (S.expired or 0) >= 1000 then
 			S.expired = t0
@@ -537,7 +534,7 @@ Step = function()
 	ns.Perf.Time("scoring", Game.Clock() - t0)
 
 	if not S.feedAt and job:Done() then
-		Listen(false)
+		Unpark()
 		S.ending = true
 		return Tick(0)
 	end
@@ -551,11 +548,11 @@ local function Run()
 	Tick(0)
 end
 
-items:SetScript("OnEvent", function(_, _, itemID, ok)
+Arrived = function(itemID, ok)
 	local job = S.job
-	if not job or job.nParked == 0 then return Listen(false) end
+	if not job or job.nParked == 0 then return Unpark() end
 	if job:Arrived(itemID, ok) > 0 and S.running then Tick(0) end
-end)
+end
 
 function Window.Refresh(force)
 	if not Shown() then
@@ -567,7 +564,7 @@ function Window.Refresh(force)
 	local who = ns.Who()
 	if ns.Get("enabled") == false or not who then
 		S.job, S.sig, S.list, S.running, S.feedAt = nil, nil, nil, false, nil
-		Listen(false)
+		Unpark()
 		return Window.Rearrange()
 	end
 	-- The list is being read: one job when it is saved, none now.
@@ -592,12 +589,15 @@ function Window.Refresh(force)
 	ns.Perf.Count("job")
 	-- (A new job is arranged under the controls as they are now: nothing is left to rearrange.)
 	S.rearrange = nil
+	-- (The last job's waits go with it: this one's are set as it parks.)
+	Unpark()
 	S.job, S.sig, S.list = Rank.Job(ctx, ns.RankOptions(ctx.level)), sig, list
+	S.job.onPark = Park
 	S.view, S.model, S.ending = nil, {}, nil
 	S.feedAt = list and 1 or nil
 	if not list then
 		S.running = false
-		Listen(false)
+		Unpark()
 		return Window.Rearrange()
 	end
 	-- (Reading what is owned was this frame's work. The first tick paints "Scoring ...", on a

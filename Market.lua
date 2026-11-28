@@ -612,7 +612,10 @@ end
 -- Reading the list
 -- ---------------------------------------------------------------------------------------------
 local frame = CreateFrame("Frame")
-local ITEM_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
+-- (Items.lua's owner key for the rows waiting for their item: one wait per item, set as its
+-- first row waits, the asks our own (pump, ASKS_A_FRAME a frame); let go with the read.)
+local ITEM_WAIT = "GloweyGear.Market"
+local itemArrived
 local open = false     -- the Auction House is open
 local job              -- the read in progress
 local asking           -- our own ask is out: { at = clock }
@@ -668,16 +671,10 @@ local function tell(done, total)
 	ns.Fire("MarketProgress", done, total)
 end
 
-local function itemEvents(on)
-	for _, event in ipairs(ITEM_EVENTS) do
-		if on then pcall(frame.RegisterEvent, frame, event) else pcall(frame.UnregisterEvent, frame, event) end
-	end
-end
-
 local function stop(j, why)
 	if job ~= j then return end
 	job = nil
-	itemEvents(false)
+	ns.Items.Drop(ITEM_WAIT)
 	dbg.run.ended, dbg.run.ms = why, Game.Clock() - j.began
 end
 
@@ -711,7 +708,6 @@ local function newJob(by)
 		probes = {},
 	}
 	run.total = job.total
-	itemEvents(true)
 	schedule(job, 0)
 	tell(0, job.total)
 	return job
@@ -750,6 +746,8 @@ local function wait(j, itemID, index)
 	j.nWaiting = j.nWaiting + 1
 	j.askTail = j.askTail + 1
 	j.toAsk[j.askTail] = itemID
+	-- (Whatever the cache says: a row without its link waits for the item's next event.)
+	ns.Items.Wait(itemID, ITEM_WAIT, itemArrived)
 end
 
 -- Whether a link names a roll ("... of the Bear") only in its text, with nothing in its fields
@@ -920,6 +918,7 @@ local function giveUpWaiting(j, why)
 	end
 	j.nWaiting = 0
 	j.toAsk, j.askHead, j.askTail = {}, 1, 0
+	ns.Items.Drop(ITEM_WAIT)
 end
 
 local pumpNow
@@ -1221,7 +1220,7 @@ end
 -- Whether a look at the list is due (an event came and has not been looked at yet).
 function Market.Looking() return looking end
 
-local function itemArrived(itemID, success)
+itemArrived = function(itemID, success)
 	local j = job
 	if not j then return end
 	local entry = j.waiting[itemID]
@@ -1275,7 +1274,7 @@ local function onShown()
 	Market.Hook()
 end
 
-frame:SetScript("OnEvent", function(_, event, a, b)
+frame:SetScript("OnEvent", function(_, event)
 	if event == "REPLICATE_ITEM_LIST_UPDATE" then
 		ns.Perf.Count("listEvents")
 		onListEvent()
@@ -1283,8 +1282,6 @@ frame:SetScript("OnEvent", function(_, event, a, b)
 		onShown()
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		onClosed()
-	else
-		itemArrived(a, b)
 	end
 end)
 -- (Counted for /gear debug where the event is cheapest to count: Core's own frame.)

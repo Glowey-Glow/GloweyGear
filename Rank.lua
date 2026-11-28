@@ -26,6 +26,8 @@
 --   job.rows                                        every usable upgrade found so far
 --   job.seen, job.nParked, job.gaveUp, job.filtered = { class, level, notgear }, job.later
 --   job.live                                        Rank.Live: the best per slot, kept as rows come
+--   job.onPark(itemID)                              optional: called as an item is first parked (Window
+--                                                   waits for it there, GloweyLib's Items.Wait)
 --   Rank.Arrange(rows, opts)       -> view
 --        opts = { mode = "perGold" | "biggest", maxPrice = copper (0 or nil: no limit),
 --                 minPct = number, level = number, alternatives = 10 }
@@ -565,6 +567,8 @@ local function park(self, itemID, link, price)
 			self.askTail = self.askTail + 1
 			self.toAsk[self.askTail] = itemID
 		end
+		-- (The window hears about it from here: a wait on the item, Window.lua.)
+		if self.onPark then self.onPark(itemID) end
 	end
 	entry[#entry + 1] = link
 	entry[#entry + 1] = price
