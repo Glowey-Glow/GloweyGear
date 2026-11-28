@@ -43,8 +43,13 @@
 --   (DaylightUI.Widgets.Tab with Win.TAB_SIZE and Colors.Tab: Window.lua:103-109) appended to
 --   window.tabs (LayoutTabs lays them out right to left from the X and shows only those whose
 --   def.Available() holds: :129-148; the controller's LB / RB step through window.tabs, Pad.lua:25-26)
---   and Window.ShowPage / Follow.OpenAlone to open on it (:187-205, Follow.lua:156-167: the game's
---   window left shut, as Daylight UI does for the controller). Every read is type-checked, the version
+--   and to open on it: with a mouse the game's window opened as Follow.Select opens it
+--   (ToggleCharacter("PaperDollFrame"), Follow.lua:119-125), so Escape and the character key close it
+--   as always, and our page once Daylight UI's Window.Open runs a frame later (Follow.Tick; a one-shot
+--   flag on a hook put in once, OpenSoon); with the controller UI on Follow.OpenAlone (:156-167: the
+--   game's window left shut, as Daylight UI does for the controller); in a fight Follow.ToggleInFight
+--   with a mouse and our own window with the controller UI (ToggleInFight calls ToggleCharacter
+--   after the fight). Window.ShowPage when it is open already (:187-205). Every read is type-checked, the version
 --   is checked (DUI_KNOWN), the calls are pcall'd, and anything not as read falls back to the next.
 --   Window.PAGES is made again on a language change (DUI.WithLanguage): the entry is put back
 --   whenever it is missing.
@@ -1638,6 +1643,34 @@ function Advisor.Mode()
 	return "free"
 end
 
+-- (The game's window shown already, out of sight or closing: ToggleCharacter would shut it.)
+local function GameShownNow()
+	local cf = GameChar()
+	return cf ~= nil and type(cf.IsShown) == "function" and cf:IsShown() == true
+end
+
+-- Our page shown as Daylight UI's character window opens next (its Window.Open, a frame after the
+-- game's window opens: Follow.Tick), once: a one-shot flag on a hook put in once, let go after half
+-- a second if the window never opened. False when there is no Window.Open to follow.
+local function OpenSoon(C)
+	local Wn = C.Window
+	if S.openHooked ~= Wn then
+		local hook = rawget(_G, "hooksecurefunc")
+		if type(Wn.Open) ~= "function" or type(hook) ~= "function" then return false end
+		if not pcall(hook, Wn, "Open", function()
+			if not S.openPage then return end
+			S.openPage = nil
+			pcall(Wn.ShowPage, Advisor.PAGE)
+		end) then return false end
+		S.openHooked = Wn
+	end
+	S.openPage = true
+	S.openAsk = (S.openAsk or 0) + 1
+	local ask = S.openAsk
+	C_Timer.After(0.5, function() if S.openAsk == ask then S.openPage = nil end end)
+	return true
+end
+
 -- The character window on the Gear Advisor tab. pick (optional) = { group, key, set }: that item is
 -- selected. True when it opened.
 function Advisor.Open(pick)
@@ -1645,19 +1678,39 @@ function Advisor.Open(pick)
 	local mode = Advisor.Mode()
 	if mode == "dui" then
 		local C = S.dui
+		local pad, fight = GamepadUI(), Game.InCombat()
 		local ok = pcall(function()
 			PageEntry(C)
 			if C.Window.IsOpen() then
 				C.Window.ShowPage(Advisor.PAGE)
-			elseif Game.InCombat() then
+			elseif fight then
 				-- (In a fight the game refuses to open its window from addon code: Daylight UI's opens
-				-- now and the game's after the fight, Follow.ToggleInFight; our page a moment later, as it
-				-- opens on the page the game's window was on.)
-				if type(C.Follow.ToggleInFight) ~= "function" or not C.Follow.ToggleInFight() then error("no") end
-				C_Timer.After(0.1, function()
-					if C.Window.IsOpen() then pcall(C.Window.ShowPage, Advisor.PAGE) end
-				end)
+				-- now and the game's after the fight, Follow.ToggleInFight, which calls ToggleCharacter
+				-- then; with the controller UI on that taints the game's gamepad code, so our own
+				-- window instead. Our page as Daylight UI's opens: OpenSoon.)
+				if pad or type(C.Follow.ToggleInFight) ~= "function" then error("no") end
+				local hooked = OpenSoon(C)
+				if not C.Follow.ToggleInFight() then
+					S.openPage = nil
+					error("no")
+				end
+				if not hooked then
+					C_Timer.After(0.1, function()
+						if C.Window.IsOpen() then pcall(C.Window.ShowPage, Advisor.PAGE) end
+					end)
+				end
+			elseif not pad and type(ToggleCharacter) == "function" and C.Follow.Ready() and not GameShownNow() and OpenSoon(C) then
+				-- (With a mouse: the game's window opened as the game opens it, ToggleCharacter as
+				-- Follow.Select calls it, so Escape and the character key close it as always; Daylight
+				-- UI's window follows it a frame later, and our page with it.)
+				ToggleCharacter("PaperDollFrame")
+				if C.Window.IsOpen() and S.openPage then
+					S.openPage = nil
+					C.Window.ShowPage(Advisor.PAGE)
+				end
 			elseif not (C.Follow.Ready() and C.Follow.OpenAlone(Advisor.PAGE)) then
+				-- (The controller UI: Daylight UI's window alone, the game's left shut, as Daylight UI
+				-- does itself for the controller.)
 				error("no")
 			end
 		end)
@@ -1665,6 +1718,7 @@ function Advisor.Open(pick)
 			if S.mode == "dui" and Advisor.Wants() then Advisor.Dirty(true) end
 			return true
 		end
+		S.openPage = nil
 		return ShowPanel("free")
 	end
 	if mode == "game" then

@@ -4,7 +4,7 @@
 -- in a stand-in of Daylight UI's character window, a side tab and a docked window beside a stand-in
 -- of the game's CharacterFrame, the Upgrades for Sale window's Gear Advisor button and right-click,
 -- the option that hides the tab, and the list scored while only the advisor shows it.
--- luacheck: read globals UISpecialFrames UIParent CreateFrame
+-- luacheck: read globals UISpecialFrames UIParent CreateFrame ToggleCharacter C_Timer
 
 local w = T.world()
 w.load("Market.lua")
@@ -680,6 +680,80 @@ T.case("Daylight UI's window is not used when it is older, given away, or change
 	w.DUI.Char = nil
 	T.eq(Advisor.DuiChar(), nil, "no character window")
 	w.duiVersion = "2.4.3"
+end)
+
+T.case("Daylight UI's window: opened through the game's with a mouse, alone with the controller UI", function()
+	T.reset()
+	local C = fakeDui()
+	local f = C.window
+	-- (Follow.lua: the game's window parked out of sight; Daylight UI's opens a frame after it does.)
+	local hidden = frame(UIParent)
+	hidden.shown = false
+	local cf = frame(hidden)
+	cf.shown = false
+	rawset(_G, "CharacterFrame", cf)
+	C.Follow.parked = true
+	function C.Window.Open(id)
+		f:Show()
+		C.Window.ShowPage(id)
+	end
+	local toggled = {}
+	rawset(_G, "ToggleCharacter", function(name)
+		toggled[#toggled + 1] = name
+		if cf.shown ~= false then
+			cf:Hide()
+			C_Timer.After(0, function() f:Hide() end)
+		else
+			cf:Show()
+			C_Timer.After(0, function() C.Window.Open("character") end)   -- Follow.Tick
+		end
+	end)
+	T.eq(Advisor.AttachDui(), true, "the tab is in")
+	T.eq(Advisor.Open(), true, "opens")
+	T.eq(toggled[1], "PaperDollFrame", "through the game's own window, as Follow.Select does")
+	T.eq(#C.seen.alone, 0, "not alone: Escape and the character key close it as always")
+	w.frames(2)
+	T.eq(f.current, Advisor.PAGE, "on the Gear Advisor page once Daylight UI's window opened")
+	T.eq(Advisor.Wants(), true, "on screen")
+	-- the character key later: Daylight UI's window on its own page, not ours again
+	ToggleCharacter("PaperDollFrame")
+	w.frames(2)
+	w.advance(1)
+	ToggleCharacter("PaperDollFrame")
+	w.frames(2)
+	T.eq(f.current, "character", "the next opening is the game's page (the one-shot is spent)")
+	ToggleCharacter("PaperDollFrame")
+	w.frames(2)
+	-- the controller UI: alone, the game's window left shut
+	rawset(_G, "InputUtil", { IsGamepadUIEnabled = function() return true end })
+	local n = #toggled
+	Advisor.Open()
+	T.eq(#toggled, n, "no ToggleCharacter with the controller UI on"); T.eq(C.seen.alone[1], Advisor.PAGE, "opened alone")
+	f:Hide()
+	-- in a fight with the controller UI on: nothing queued for after it, our own window
+	WORLD.combat = true
+	Advisor.Open()
+	T.eq(C.seen.inFight, nil, "Daylight UI's fight path not used (it calls ToggleCharacter after the fight)")
+	T.eq(Advisor.S.mode, "free", "the advisor on its own"); T.eq(#toggled, n, "and no ToggleCharacter")
+	Advisor.Close()
+	-- in a fight with a mouse: Daylight UI's own way, our page as its window opens
+	rawset(_G, "InputUtil", false)
+	f:Hide()
+	f.current = "character"
+	C.Follow.ToggleInFight = function()
+		C.seen.inFight = true
+		C_Timer.After(0, function() C.Window.Open("character") end)
+		return true
+	end
+	Advisor.Open()
+	T.eq(C.seen.inFight, true, "Follow.ToggleInFight")
+	w.frames(2)
+	T.eq(f.current, Advisor.PAGE, "and our page")
+	WORLD.combat = false
+	f:Hide()
+	cf.shown = false
+	rawset(_G, "CharacterFrame", false); rawset(_G, "ToggleCharacter", false)
+	w.DUI.Char = nil
 end)
 
 T.case("an older Daylight UI keeps the game's window out of sight: the advisor opens on its own", function()
