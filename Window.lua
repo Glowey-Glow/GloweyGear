@@ -2139,8 +2139,22 @@ end
 -- back to whoever called SetPoint or SetAlpha and cut its work short, so it is caught.)
 local function SafeWatch() pcall(Watch) end
 
+-- (A protected frame can't be hooked in a fight: UIParent is one, every secure button is in it, and
+-- the first /gear in a fight after a reload hooked it there: "Interface action failed because of an
+-- AddOn", 2026-11-28. Such a frame is hooked once the fight is over; UIParent at login.)
+local function Locked(f)
+	if not Game.InCombat() then return false end
+	if type(f.IsProtected) ~= "function" then return true end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	if not ok then return true end
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(p) or secret(explicit)) then return true end
+	return p == true or explicit == true
+end
+
 local function HookHost(f)
 	if type(f) ~= "table" or hostHooked[f] then return end
+	if Locked(f) then return end
 	hostHooked[f] = true
 	local hook = rawget(_G, "hooksecurefunc")
 	if hook then
@@ -2180,6 +2194,8 @@ watch:SetScript("OnEvent", function(_, event)
 		-- (After the windows' own handlers have run: Market's flag, the close.)
 		C_Timer.After(0, Watch)
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		-- (Hosts that couldn't be hooked in the fight: now.)
+		if watching then HookHosts() end
 		if S.stale and Shown() then Window.Refresh(S.force) end
 	end
 end)
@@ -2233,6 +2249,8 @@ ns.me.On("Login", function()
 		Window.failed = true
 		geterrorhandler()(err)
 	end
+	-- (UIParent hooked now, out of a fight, not at the first /gear: that may come in one.)
+	HookHost(UIParent)
 end)
 pcall(ns.me.On, "StyleChanged", function()
 	if Window.frame then
