@@ -682,6 +682,41 @@ T.case("Daylight UI's window is not used when it is older, given away, or change
 	w.duiVersion = "2.4.3"
 end)
 
+T.case("an older Daylight UI keeps the game's window out of sight: the advisor opens on its own", function()
+	T.reset()
+	local C = fakeDui()
+	w.duiVersion = "2.4.2"
+	local hidden = frame(UIParent)
+	hidden.shown = false   -- (Follow.hidden: the game's window is parked under it)
+	local cf = frame(hidden)
+	cf.shown, cf.height = false, 484
+	cf.ModeTabs = frame(cf); cf.ModeTabs.width = 64; cf.ModeTabs.Tabs = {}
+	cf.parent = hidden
+	cf.GetParent = function(self) return self.parent end
+	rawset(_G, "CharacterFrame", cf)
+	local toggled = 0
+	rawset(_G, "ToggleCharacter", function() toggled = toggled + 1; cf:Show(); C.window:Show() end)
+	Advisor.S.mode = nil
+	T.eq(Advisor.GameCovered(), true, "parked under a hidden frame")
+	T.eq(Advisor.Mode(), "free", "not beside a window nobody sees")
+	Advisor.Open()
+	T.eq(toggled, 0, "the game's window is not opened (that would open Daylight UI's)")
+	T.eq(Advisor.S.mode, "free", "on its own"); T.eq(Advisor.Wants(), true, "on screen")
+	Advisor.Close()
+	-- Daylight UI's own word for it, whatever the parent
+	cf.parent = UIParent
+	T.eq(Advisor.GameCovered(), false, "back on UIParent")
+	C.Follow.parked = true
+	T.eq(Advisor.GameCovered(), true, "Follow.parked")
+	C.Follow.parked = nil
+	C.Follow.Covers = function() return true end
+	T.eq(Advisor.GameCovered(), true, "Follow.Covers")
+	C.Follow.Covers = nil
+	w.duiVersion = "2.4.3"
+	w.DUI.Char = nil
+	rawset(_G, "CharacterFrame", false); rawset(_G, "ToggleCharacter", false)
+end)
+
 T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor docked flush beside it", function()
 	T.reset()
 	w.DUI.Char = nil

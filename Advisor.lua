@@ -1422,6 +1422,27 @@ local function GameChar()
 end
 Advisor.GameChar = GameChar
 
+-- Whether the game's CharacterFrame is out of sight under someone's window: Daylight UI's character
+-- window parks it under a hidden frame (Follow.lua: Follow.parked, Follow.Covers) whatever its
+-- version, and any other addon that does the same leaves it under a parent that is not shown. Then
+-- opening the game's window opens theirs, and ours can't dock beside it.
+local function GameCovered()
+	local D = rawget(_G, "DaylightUI")
+	local C = type(D) == "table" and rawget(D, "Char") or nil
+	local F = type(C) == "table" and C.Follow or nil
+	if type(F) == "table" then
+		if type(F.Covers) == "function" then
+			local ok, on = pcall(F.Covers, F)
+			if ok and on == true then return true end
+		end
+		if F.parked == true and F.given ~= true then return true end
+	end
+	local cf = GameChar()
+	local parent = cf and type(cf.GetParent) == "function" and cf:GetParent() or nil
+	return parent ~= nil and parent ~= UIParent and type(parent.IsShown) == "function" and parent:IsShown() ~= true
+end
+Advisor.GameCovered = GameCovered
+
 local function BuildPanel()
 	if V.panel then return V.panel end
 	if type(API.Skin) ~= "function" or type(API.Close) ~= "function" then return nil end
@@ -1585,7 +1606,7 @@ end
 -- was open there when the window closed.
 function Advisor.GameShown()
 	Advisor.PaintSideTab()
-	if (S.reopen or S.openOnGame) and Advisor.TabWanted() and not DuiChar() then
+	if (S.reopen or S.openOnGame) and Advisor.TabWanted() and not DuiChar() and not GameCovered() then
 		S.reopen, S.openOnGame = false, false
 		ShowPanel("game")
 	end
@@ -1607,10 +1628,12 @@ local function GamepadUI()
 end
 
 -- Where the advisor opens now: "dui" (a tab in Daylight UI's character window), "game" (beside the
--- game's) or "free" (our own window on its own).
+-- game's) or "free" (our own window on its own: also when the game's window is out of sight under
+-- a Daylight UI too old or changed to take our tab).
 function Advisor.Mode()
 	if not Advisor.TabWanted() then return "free" end
 	if Advisor.AttachDui() then return "dui" end
+	if GameCovered() then return "free" end
 	if Advisor.AttachGame() then return "game" end
 	return "free"
 end
