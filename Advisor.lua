@@ -29,6 +29,9 @@
 -- damage with the off-hand weights, as Compare.lua's offScore), add up to the verdict's gain exactly,
 -- except for the hit cap (Compare.lua, THE HIT CAP), which values the outfit's total hit: that share
 -- is its own line (ex.cap = gain - the sum of the lines), so the table always adds up to the gain.
+-- Of it, what taking up two weapons (or putting one down) does to the hit already worn is a line of
+-- its own (ex.dual, Advisor.DualShare): that is no hit past the cap. A weapon pair is weighed afresh
+-- as Rank.Set weighs it (Advisor.PairVerdict), never from the numbers the list kept.
 --
 -- WHERE IT IS.
 --   With Daylight UI's character window (its module on, the player's pick, 2.4.3 or later): a tab of
@@ -162,12 +165,43 @@ local function within(list, p)
 	return false
 end
 
+-- What switching between one weapon and two does to the worth of the hit the outfit has after the
+-- change (Compare.lua's THE HIT CAP: a dual wielder's hit counts on up to the dual-wield cap):
+-- the points, and true when the change takes up two weapons. 0 when it doesn't switch (or no ctx).
+local WEAPON_GROUP = { MAINHAND = true, OFFHAND = true, TWOHAND = true }
+function Advisor.DualShare(ctx, ins, outs)
+	local h = ctx and ctx.hit
+	if type(h) ~= "table" or type(h.have) ~= "table" or h.ranged or type(Compare.HitValue) ~= "function" then return 0, false end
+	local hands = false
+	local function dualOf(list)
+		local on = false
+		for _, p in ipairs(list) do
+			if WEAPON_GROUP[Compare.GROUP_OF[p.rec.equipLoc] or ""] then hands = true end
+			if p.off and p.rec.classID == 2 then on = true end
+		end
+		return on
+	end
+	local before, after = dualOf(outs or {}), dualOf(ins or {})
+	if not hands or before == after then return 0, false end
+	-- (The hit after: what is worn, the hands taken off, the new hands put on.)
+	local worn = ctx.wornRec or {}
+	local hit, spell = h.have.HIT or 0, h.have.SPELL_HIT or 0
+	local m, o = worn[16], worn[17]
+	if m then hit, spell = hit - (m.stats.HIT or 0), spell - (m.stats.SPELL_HIT or 0) end
+	if o and o ~= m then hit, spell = hit - (o.stats.HIT or 0), spell - (o.stats.SPELL_HIT or 0) end
+	for _, p in ipairs(ins or {}) do hit, spell = hit + (p.rec.stats.HIT or 0), spell + (p.rec.stats.SPELL_HIT or 0) end
+	return Compare.HitValue(ctx, hit, spell, after) - Compare.HitValue(ctx, hit, spell, before), after
+end
+
 -- c = { rec, v (Compare.Evaluate's answer, or a weapon pair's numbers), ins, outs (Compare.Pieces),
---       weights, level, typical (ctx.typical), price (copper, for sale), kind }
+--       weights, level, typical (ctx.typical), price (copper, for sale), kind, ctx (the context
+--       the verdict was made in: for the two-weapons share of the hit) }
 -- ex = { rec, kind, group, twoHand, offHand, gain, score, base, pct, far, empty, price, perGold,
 --        added (pieces that go on), gone (pieces that come off), kept (on before and after),
 --        lines = { { stat, now, new, delta, weight, value }, ... } biggest worth first,
---        sum (the lines' worth), cap (the hit cap's share: gain - sum, 0 when none),
+--        sum (the lines' worth), cap (the hit cap's share: gain - sum - dual, 0 when none),
+--        dual (what taking up two weapons, or putting one down, does to the hit's worth; dualOn:
+--        two weapons after), so sum + cap + dual = gain,
 --        top (up to two lines that add the most), lost (lines that take away), floored (the
 --        percent is measured from half a typical piece: what it replaces is worth little) }
 function Advisor.Explain(c)
@@ -204,9 +238,20 @@ function Advisor.Explain(c)
 	for key in pairs(now) do line(key) end
 	table.sort(ex.lines, Advisor.ByWorth)
 	ex.sum = sum
+	local tiny = 1e-6 * math.max(1, math.abs(ex.gain))
 	local cap = ex.gain - sum
-	if math.abs(cap) < 1e-6 * math.max(1, math.abs(ex.gain)) then cap = 0 end
-	ex.cap = cap
+	if math.abs(cap) < tiny then cap = 0 end
+	-- (Taking up two weapons, or putting one down, changes what the hit already worn is worth with
+	-- no hit on the pieces at all: that share is its own, ex.dual, and ex.cap is what is left, the
+	-- hit the pieces add or take past the cap.)
+	local dual, dualOn = Advisor.DualShare(c.ctx, ins, outs)
+	if cap ~= 0 and dual ~= 0 then
+		cap = cap - dual
+		if math.abs(cap) < tiny then cap = 0 end
+	else
+		dual = 0
+	end
+	ex.cap, ex.dual, ex.dualOn = cap, dual, dualOn
 	for _, l in ipairs(ex.lines) do
 		if l.value > 0 and #ex.top < 2 then ex.top[#ex.top + 1] = l end
 		if l.value < 0 then ex.lost[#ex.lost + 1] = l end
@@ -230,7 +275,7 @@ local function statOf(l) return Advisor.StatName(l.stat) end
 
 -- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
 -- money(copper) -> text, level, oldLevel (item levels), bind (the game's words for how it binds) }.
--- ids: summary, lost, why, how, score, percent, cap, price, source, level, bind.
+-- ids: summary, lost, why, how, score, percent, cap, dual, price, source, level, bind.
 function Advisor.Words(ex, w)
 	w = w or {}
 	local out = {}
@@ -275,6 +320,10 @@ function Advisor.Words(ex, w)
 		say("cap", L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."]:format(Advisor.Points(-ex.cap)))
 	elseif ex.cap > 0 then
 		say("cap", L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."]:format(Advisor.Points(ex.cap)))
+	end
+	if ex.dual and ex.dual ~= 0 then
+		say("dual", (ex.dualOn and L["Holding two weapons changes how much your Hit is worth: %s points."]
+			or L["Holding one weapon instead of two changes how much your Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
 	end
 	if ex.perGold and w.money then
 		say("price", L["It costs %s on the Auction House. That's %s points for every gold you spend."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
@@ -421,12 +470,32 @@ function Advisor.Collect(extra)
 	return Advisor.Sort(list), found
 end
 
+-- A main hand and an off hand bought together, weighed afresh on what is owned now as Rank.Set
+-- weighs them (Compare.PairScore against Compare.SetValue): a verdict's numbers, or nil when the
+-- two can't be held together any more.
+function Advisor.PairVerdict(ctx, m, o, empty)
+	local mainValue = Compare.HandScores(m, ctx)
+	local _, offValue = Compare.HandScores(o, ctx)
+	if not (mainValue and offValue) then return nil end
+	local pair = Compare.PairScore(ctx, m, mainValue, o, offValue)
+	if not pair then return nil end
+	local now = Compare.SetValue(ctx)
+	local v = { score = pair, base = now, gain = pair - now, empty = empty, far = false, group = "WEAPONS" }
+	if v.gain > -1e-9 and v.gain < 1e-9 then v.gain = 0 end
+	local over = math.max(now, (ctx.typical or 0) / 2)
+	if over > 0 then
+		v.pct = v.gain / over * 100
+		v.far = v.pct > Compare.FAR
+	end
+	return v
+end
+
 -- The explanation of one pick, worked out afresh on what is owned now: ex (Advisor.Explain), or nil
 -- and why ("busy": a fight with nothing kept, "pending": the item is still loading).
 function Advisor.Detail(e)
 	local ctx = ns.Context()
 	if not ctx then return nil, "busy" end
-	local c = { kind = e.kind, price = e.price, weights = ctx.weights, level = ctx.level, typical = ctx.typical }
+	local c = { kind = e.kind, price = e.price, weights = ctx.weights, level = ctx.level, typical = ctx.typical, ctx = ctx }
 	if e.kind == "set" then
 		local s = e.set
 		local m, o = Stats.Of(s.main.link), Stats.Of(s.off.link)
@@ -434,7 +503,8 @@ function Advisor.Detail(e)
 		c.rec = m
 		c.ins = { { rec = m, off = false, new = true }, { rec = o, off = true, new = true } }
 		c.outs = Compare.HandPieces(ctx)
-		c.v = { gain = s.gain, score = s.score, base = s.base, pct = s.pct, far = s.far, empty = s.empty, group = "WEAPONS" }
+		c.v = Advisor.PairVerdict(ctx, m, o, #c.outs == 0) or { gain = s.gain, score = s.score, base = s.base, pct = s.pct,
+			far = s.far, empty = #c.outs == 0, group = "WEAPONS" }
 	else
 		local rec = Stats.Of(e.link)
 		if not rec then return nil, "pending" end
@@ -780,6 +850,10 @@ local function StatTable(ex, y, w, C)
 	local tail = {}
 	tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tone = C.VALUE }
 	if ex.cap ~= 0 then tail[#tail + 1] = { L["Hit Cap"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
+	if ex.dual and ex.dual ~= 0 then
+		tail[#tail + 1] = { ex.dualOn and L["Two Weapons"] or L["One Weapon"], "", "", "", "", Advisor.Points(ex.dual, true),
+			tone = ex.dual > 0 and good or bad }
+	end
 	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tone = ex.gain > 0 and good or bad }
 	-- (Measured first: each numeric column as wide as its widest text, each text in the font it's
 	-- drawn in: the headings small, the rows in the body font, a bit wider. Measured in the small
@@ -906,7 +980,7 @@ local function PaintDetail(ex, why, w, C)
 	y = Heading(L["What It Changes"], y, w, C)
 	y = StatTable(ex, y, w, C)
 	y = Heading(L["How It's Worked Out"], y, w, C)
-	for _, id in ipairs({ "why", "how", "score", "percent", "cap" }) do
+	for _, id in ipairs({ "why", "how", "score", "percent", "cap", "dual" }) do
 		if by[id] then y = Paragraph(by[id], y, w, C) end
 	end
 	local facts = {}

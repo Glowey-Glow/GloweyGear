@@ -380,3 +380,7 @@ L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points giv
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "Er kostet %s im Auktionshaus. Das sind %s Punkte für jedes Gold, das Ihr ausgebt."
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "Öffnet den Ausrüstungsberater in einem eigenen Fenster: Warum jeder Vorschlag eine Verbesserung ist, Wert für Wert."
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "Dieser Gegenstand steht nicht mehr auf der Liste der Verbesserungen zum Kauf. Wählt einen anderen."
+L["Holding two weapons changes how much your Hit is worth: %s points."] = "Mit zwei Waffen ist Eure Trefferchance anders viel wert: %s Punkte."
+L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "Mit einer Waffe statt zwei ist Eure Trefferchance anders viel wert: %s Punkte."
+L["Two Weapons"] = "Zwei Waffen"
+L["One Weapon"] = "Eine Waffe"

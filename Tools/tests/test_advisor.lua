@@ -123,7 +123,7 @@ local function explain(link, c, opts, price)
 	local v = Compare.Evaluate(rec, c, opts, {})
 	local ins, outs = Compare.Pieces(rec, c, v, opts)
 	return Advisor.Explain({ rec = rec, v = v, ins = ins, outs = outs, weights = c.weights, level = 60,
-		typical = c.typical, price = price, kind = price and "sale" or "bags" }), v
+		typical = c.typical, price = price, kind = price and "sale" or "bags", ctx = c }), v
 end
 local function lineOf(ex, stat)
 	for _, l in ipairs(ex.lines) do if l.stat == stat then return l end end
@@ -229,6 +229,47 @@ T.case("the hit cap's share is its own line, so the table adds up to the gain", 
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
 	T.check(ids.cap and ids.cap:find("all the Hit you need", 1, true), "the sentence for it: " .. tostring(ids.cap))
+end)
+
+T.case("taking up two weapons: the hit already worn is worth more, said as that and not as the cap", function()
+	T.reset()
+	local function arm(loc, dps, more)
+		local def = { equipLoc = loc, classID = 2, subclassID = loc == "INVTYPE_2HWEAPON" and 8 or 7,
+			raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps } }
+		for k, x in pairs(more or {}) do def[k] = x end
+		return T.item(def)
+	end
+	local HW = { STR = 1, HIT = 10, MH_DPS = 2, OH_DPS = 1 }
+	local helm = gear({ equipLoc = "INVTYPE_HEAD", raw = { ITEM_MOD_HIT_RATING_SHORT = 60 } })   -- 6% hit, 11% with talents
+	local two = arm("INVTYPE_2HWEAPON", 30)
+	local off = arm("INVTYPE_WEAPON", 15)
+	local c = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
+		{ [1] = helm, [16] = two }, { off }, {})
+	local ex, v = explain(arm("INVTYPE_WEAPON", 40), c, nil, 50000)
+	T.eq(lineOf(ex, "HIT"), nil, "no hit on the pieces that change")
+	T.near(ex.dual, 15, "11% hit, 3% of it past the 8% cap: counted at half its weight with two weapons")
+	T.eq(ex.dualOn, true, "two weapons after")
+	T.eq(ex.cap, 0, "nothing of it is the cap")
+	T.near(ex.sum + ex.cap + ex.dual, v.gain, "the lines, the cap and the two-weapons share add up to the gain")
+	local ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Fury", slot = "Main Hand", pct = "10" })) do ids[s.id] = s.text end
+	T.eq(ids.cap, nil, "no cap sentence")
+	T.eq(ids.dual, "Holding two weapons changes how much your Hit is worth: +15 points.", "the two weapons, plainly")
+	-- and back to a two-hander from two weapons: the other way round
+	c = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
+		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
+	ex, v = explain(arm("INVTYPE_2HWEAPON", 60), c, nil, 50000)
+	T.near(ex.dual, -15, "the hit past the cap stops counting")
+	T.eq(ex.dualOn, false, "one weapon after"); T.eq(ex.cap, 0, "still not the cap")
+	T.near(ex.sum + ex.cap + ex.dual, v.gain, "adds up")
+	ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Two-Hand" })) do ids[s.id] = s.text end
+	T.eq(ids.dual, "Holding one weapon instead of two changes how much your Hit is worth: -15 points.", "said the other way")
+	-- hit on the new piece past the cap with no switch: the cap, as before
+	local HC = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
+		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
+	ex = explain(arm("INVTYPE_WEAPON", 25, { raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 25, ITEM_MOD_HIT_RATING_SHORT = 20 } }), HC)
+	T.eq(ex.dual, 0, "no switch: no two-weapons share")
 end)
 
 T.case("the sentences: summary, what is lost, why, how, score, percent, price, level, bind", function()
@@ -522,6 +563,42 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	w.advance(0.2)
 	T.eq(f.current, Advisor.PAGE, "and our page a moment later")
 	WORLD.combat = false
+end)
+
+T.case("a pair's detail is weighed afresh, and a hand that scores nothing is not an empty slot", function()
+	T.reset()
+	local function arm(loc, dps, more)
+		local def = { equipLoc = loc, classID = 2, subclassID = loc == "INVTYPE_2HWEAPON" and 8 or 7,
+			raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps } }
+		for k, x in pairs(more or {}) do def[k] = x end
+		return T.item(def)
+	end
+	setupList({})
+	local plain = arm("INVTYPE_2HWEAPON", 0, { raw = {} })   -- (a white two-hander: it scores nothing)
+	WORLD.worn = { [16] = plain }
+	WORLD.bags = {}
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	local m, o = arm("INVTYPE_WEAPON", 20), arm("INVTYPE_WEAPON", 15)
+	-- (The numbers the list kept are from before: the detail does not use them.)
+	local e = { kind = "set", group = "WEAPONS", key = "m+o", link = m, price = 30000,
+		set = { main = { link = m }, off = { link = o }, gain = 999, score = 999, base = 0, pct = 50, empty = true } }
+	local ex = Advisor.Detail(e)
+	T.check(ex ~= nil, "worked out")
+	local now = NS.Context()
+	local mr, orr = Stats.Of(m), Stats.Of(o)
+	local mainValue = Compare.HandScores(mr, now)
+	local _, offValue = Compare.HandScores(orr, now)
+	local fresh = Compare.PairScore(now, mr, mainValue, orr, offValue) - Compare.SetValue(now)
+	T.near(ex.gain, fresh, "the gain weighed now (" .. fresh .. "), not the kept 999")
+	T.eq(ex.cap, 0, "no hit anywhere: no cap line"); T.near(ex.sum, ex.gain, "the lines add up to it")
+	T.eq(#ex.gone, 1, "the white two-hander comes off"); T.eq(ex.empty, false, "so the hands are not empty")
+	local ids = {}
+	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
+	T.check(ids.score and ids.score:find("What you wear now gets", 1, true), "the score against what is worn: " .. tostring(ids.score))
+	WORLD.worn = {}
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	ex = Advisor.Detail(e)
+	T.eq(ex.empty, true, "nothing in the hands: empty")
 end)
 
 T.case("a right-click on any row of Upgrades for Sale shows that item, or says it can't", function()

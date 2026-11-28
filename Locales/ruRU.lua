@@ -384,3 +384,7 @@ L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points giv
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "Он стоит %s на аукционе. Это %s очков за каждый потраченный золотой."
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "Открывает Советник по экипировке в отдельном окне: почему каждый выбор — улучшение, характеристика за характеристикой."
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "Этого предмета больше нет в списке улучшений на продажу. Выберите другой."
+L["Holding two weapons changes how much your Hit is worth: %s points."] = "С двумя оружиями ваша меткость стоит по-другому: %s очков."
+L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "С одним оружием вместо двух ваша меткость стоит по-другому: %s очков."
+L["Two Weapons"] = "Два оружия"
+L["One Weapon"] = "Одно оружие"

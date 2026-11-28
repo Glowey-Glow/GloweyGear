@@ -380,3 +380,7 @@ L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points giv
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "경매장에서 %s입니다. 금화 1개당 %s점입니다."
 L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "장비 조언을 별도 창에서 엽니다: 각 추천이 왜 상위 장비인지 능력치별로 보여 줍니다."
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "그 아이템은 이제 판매 중인 상위 장비 목록에 없습니다. 다른 것을 고르세요."
+L["Holding two weapons changes how much your Hit is worth: %s points."] = "무기를 두 개 들면 적중의 가치가 바뀝니다: %s점."
+L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "무기를 두 개 대신 하나만 들면 적중의 가치가 바뀝니다: %s점."
+L["Two Weapons"] = "무기 두 개"
+L["One Weapon"] = "무기 하나"
