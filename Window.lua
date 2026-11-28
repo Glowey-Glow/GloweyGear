@@ -980,11 +980,29 @@ local function tipSide()
 	return S.side == "left" and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
 end
 
+-- The width kept free beside a row's tooltip for the comparison (Daylight UI's Rich card is about
+-- this wide).
+local COMPARE_ROOM = 290
+
+-- A row's tooltip, shown: beside the window, never over it (Host.PlaceTip: right or left of it,
+-- else below or above, the side away from the Auction House first), room kept for the comparison.
+local function PlaceRowTip(owner, compare)
+	local ok = HostCall("PlaceTip", GameTooltip, owner, { frame = Window.frame,
+		extra = compare and COMPARE_ROOM or 0, prefer = S.side == "left" and "left" or "right" })
+	if ok then return end
+	GameTooltip:ClearAllPoints()
+	if S.side == "left" then
+		GameTooltip:SetPoint("TOPRIGHT", owner, "TOPLEFT", 0, 0)
+	else
+		GameTooltip:SetPoint("TOPLEFT", owner, "TOPRIGHT", 0, 0)
+	end
+end
+
 local function RowEnter(self)
 	self.hover:Show()
 	local e = self.entry
 	if not e then return end
-	GameTooltip:SetOwner(self, tipSide())
+	GameTooltip:SetOwner(self, "ANCHOR_NONE")
 	-- (The game's own tooltip for the item's link: Daylight UI's card and the Gear Advice row
 	-- come with it.)
 	if e.row.isSet then
@@ -998,6 +1016,7 @@ local function RowEnter(self)
 		GameTooltip:AddDoubleLine(HandName("MAINHAND"), e.row.main.name or "", lr, lg, lb, QualityColor(e.row.main.quality))
 		GameTooltip:AddDoubleLine(HandName("OFFHAND"), e.row.off.name or "", lr, lg, lb, QualityColor(e.row.off.quality))
 		GameTooltip:Show()
+		PlaceRowTip(self, false)
 		ns.CompareTip.Hide()
 		return
 	end
@@ -1019,7 +1038,8 @@ local function RowEnter(self)
 		GameTooltip:AddLine(L["Click: search for it in the Auction House"], r, g, b, true)
 	end
 	GameTooltip:Show()
-	-- (Beside it, the piece it replaces: CompareTip.lua.)
+	PlaceRowTip(self, type(e.row.replaces) == "table")
+	-- (Beside it, on the side away from the window, the piece it replaces: CompareTip.lua.)
 	ns.CompareTip.Show(GameTooltip, e.row)
 end
 

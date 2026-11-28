@@ -41,6 +41,7 @@ Libs\GloweyLib\Items.lua
 Libs\GloweyLib\Settings.lua
 Libs\GloweyLib\AH.lua
 Libs\GloweyLib\Handover.lua
+Libs\GloweyLib\Notices.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua

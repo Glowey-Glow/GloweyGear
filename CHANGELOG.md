@@ -1,6 +1,9 @@
 # Glowey's Gear
 
 ## 1.3.3
+- Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
+- With Daylight UI, the comparison beside an upgrade (in the Upgrades for Sale list, and on Glowey's Recipes' item tooltips) is now in the game's own comparison tooltips, so it has Daylight UI's tooltip look (Rich or Simple) instead of a plain box. When the game's own comparison (Shift) shows the same piece, only one shows; when it shows a different piece, Gear's goes on the other side.
+- The tooltips of the Upgrades for Sale list open beside the window, never over it: to its right, else its left, below or above, wherever they fit on your screen at any UI scale, lined up with the row you point at. The comparison goes on the side away from the window.
 - The Upgrades for Sale list's scroll bar can be dragged, or its track clicked to jump there; the mouse wheel still scrolls it.
 - The Glowey's plugins settings window (without Daylight UI): its scroll bar can be dragged too.
 - With AuctionDB and Glowey's Recipes installed too: Recipes and Gear no longer clear each other's Auction House busy flag for AuctionDB, so AuctionDB never sends a request in the middle of either one's scan (one of the two would go unanswered).

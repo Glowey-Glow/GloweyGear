@@ -9,20 +9,34 @@
 --   CompareTip.Place(main)       stands it beside main again (the row's UpdateTooltip, 5 times a second)
 --   CompareTip.Hide()
 --
--- Our own tooltip, never the game's ShoppingTooltip1 / 2: holding Shift (or "Always Compare
--- Items") the game still shows ITS comparison with what is equipped in that slot, and ours goes on
--- the other side of the item's tooltip, so neither overwrites the other. When the game's shows the
--- very piece ours would (the same item), ours steps aside (alpha 0) until the game's goes: the
--- same comparison twice, and the game's reads the worn item itself (durability, soulbound).
+-- With Daylight UI loaded it fills the game's own comparison tooltips (main.shoppingTooltips,
+-- ShoppingTooltip1 / 2): Daylight UI dresses only those as its Rich card
+-- (DaylightUI_Tooltip/Rich/Rich.lua:20-21) and has no way to enroll a tooltip of ours. Holding
+-- Shift (or "Always Compare Items") the game fills them with ITS comparison:
+--   the game's shows the very piece ours would       ours shows nothing until the game's goes
+--                                                    (the game's reads the worn item itself)
+--   the game's shows a different piece               ours takes ShoppingTooltip2 while the game
+--                                                    leaves it hidden, on the other side
+--   the game's takes both (two rings, both others)   ours on our own tooltip, the other side
+-- Each change is heard as the game makes it (after its RefreshItems and its Clear), so ours is
+-- filled again in the same frame: no timer, no flicker.
+-- Without Daylight UI (or beside a tooltip with no shoppingTooltips) ours is our own tooltip,
+-- GloweyGearCompareTip, of the same template; it stays up and steps aside (alpha 0) while the
+-- game's shows the same piece.
+-- Its side: away from the game's comparison while that shows; else away from the window the item's
+-- tooltip stands beside (main.gloweySide, set by Host.PlaceTip); else the side with more room.
 -- Source read (Gethe/wow-ui-source, branch forever):
 --   Blizzard_GameTooltip/Mainline/GameTooltip.xml:109-146  ShoppingTooltipTemplate: CompareHeader
 --     (its Label), hidden again by OnTooltipCleared; no supportsItemComparison (only GameTooltip,
 --     :251), so a tooltip of this template never starts a comparison of its own
---     (Blizzard_SharedXMLGame/Tooltip/TooltipDataRules.lua:168-175)
+--     (Blizzard_SharedXMLGame/Tooltip/TooltipDataRules.lua:168-175); GameTooltip.xml:239-240,301
+--     ShoppingTooltip1 / 2 and GameTooltip's shoppingTooltips
 --   Blizzard_SharedXMLGame/Tooltip/TooltipComparisonManager.lua:219-260  how the game fills its
 --     own: header EQUIPPED (width = label + 30), the item, a blank line, ITEM_DELTA_DESCRIPTION,
 --     then C_TooltipComparison.GetItemComparisonDelta(new, old) lines in the highlight color;
 --     :48-145 its placement: beside the item's tooltip, tops level, on the side with room
+--   TooltipComparisonManager.lua:31-45  Clear: hides both, only when it was comparing for that
+--     tooltip; TooltipDataRules.lua:168-175 calls it on every item fill without Shift
 --   Blizzard_APIDocumentationGenerated/TooltipComparisonDocumentation.lua:24-40
 --     GetItemComparisonDelta(comparisonItem, equippedItem [, pairedItem, addPairedStats]) -> lines;
 --     an item is { hyperlink = link } (TooltipComparisonManager.lua:11-21)
@@ -42,60 +56,19 @@ local Tip = {}
 ns.CompareTip = Tip
 
 local HEADER_PAD = 30      -- TooltipComparisonManager.lua: COMPARE_HEADER_PADDING
-local tip, made = nil, false
+local own, made = nil, false   -- our own tooltip (the fallback)
 local shownFor            -- the main tooltip ours stands beside
+local shownOwner          -- what owned that tooltip when ours was asked for
+local shownRow            -- { link, rep }: the item and the piece it replaces
 local shownKey            -- the piece ours shows (its Stats.Key)
+local mine                -- the tooltip ours is in now: one of the game's two, or `own`
+local gameSeen = false    -- the game's comparison was up beside shownFor (so its Clear counts)
+local placed = setmetatable({}, { __mode = "k" })   -- [tooltip] = { side, main } as last anchored
 local hooked = setmetatable({}, { __mode = "k" })   -- the tooltips whose OnHide we hooked
-local placeDue = false
-
--- Stands it again on the next frame: the game shows its comparison first and anchors it after
--- (TooltipComparisonManager.lua:48-60 AnchorShoppingTooltips: SetShown, then SetPoint).
-local function PlaceSoon()
-	if placeDue or not shownFor then return end
-	local timer = rawget(_G, "C_Timer")
-	local After = type(timer) == "table" and timer.After or nil
-	if not After then return Tip.Place(shownFor) end
-	placeDue = true
-	After(0, function()
-		placeDue = false
-		if shownFor then Tip.Place(shownFor) end
-	end)
-end
-
--- (Gone with the item's tooltip, whatever hid it: a hook on that tooltip's OnHide, once each.)
-local function HookMain(main)
-	if hooked[main] or type(main.HookScript) ~= "function" then return end
-	hooked[main] = true
-	main:HookScript("OnHide", function(self)
-		if shownFor == self then Tip.Hide() end
-	end)
-end
-
--- The game's own comparison coming or going (Shift, "Always Compare Items") moves ours to the
--- other side: its ShoppingTooltip1 / 2 showing or hiding, and Shift itself while ours shows.
-local shopHooked, managerHooked = false, false
-local function HookShopping()
-	local M = rawget(_G, "TooltipComparisonManager")
-	local hook = rawget(_G, "hooksecurefunc")
-	if not managerHooked and type(M) == "table" and type(M.RefreshItems) == "function" and hook then
-		managerHooked = true
-		hook(M, "RefreshItems", PlaceSoon)
-	end
-	if shopHooked then return end
-	local any = false
-	for _, name in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2" }) do
-		local s = rawget(_G, name)
-		if type(s) == "table" and type(s.HookScript) == "function" then
-			any = true
-			s:HookScript("OnShow", PlaceSoon)
-			s:HookScript("OnHide", PlaceSoon)
-		end
-	end
-	shopHooked = any
-end
+local busy = false
 
 local function Make()
-	if made then return tip end
+	if made then return own end
 	made = true
 	local ok, f = pcall(CreateFrame, "GameTooltip", "GloweyGearCompareTip", UIParent, "ShoppingTooltipTemplate")
 	if not ok or not f then
@@ -104,15 +77,7 @@ local function Make()
 	if not ok or not f then return nil end
 	f:SetFrameStrata("TOOLTIP")
 	f:SetClampedToScreen(true)
-	-- (Shift, only while ours shows: MODIFIER_STATE_CHANGED(key, down),
-	-- Blizzard_APIDocumentationGenerated/KeyBindingsDocumentation.lua.)
-	f:SetScript("OnEvent", PlaceSoon)
-	f:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "MODIFIER_STATE_CHANGED") end)
-	f:SetScript("OnHide", function(self)
-		pcall(self.UnregisterEvent, self, "MODIFIER_STATE_CHANGED")
-		shownFor = nil
-	end)
-	tip = f
+	own = f
 	return f
 end
 
@@ -136,16 +101,43 @@ local function Delta(newLink, oldLink)
 	return nil
 end
 
--- The game's comparison, when it is showing beside `main`: the side it took ("left" / "right").
+-- The game's two comparison tooltips of `main`, when ours goes in them: Daylight UI is loaded (its
+-- Rich card dresses them) and the tooltip has them (GameTooltip.xml:301).
+local function Shops(main)
+	local D = rawget(_G, "DaylightUI")
+	if type(D) ~= "table" or type(D.API) ~= "table" then return nil end
+	local s = main.shoppingTooltips
+	if type(s) ~= "table" then return nil end
+	for i = 1, 2 do
+		local t = s[i]
+		if type(t) ~= "table" or type(t.SetHyperlink) ~= "function" or type(t.SetOwner) ~= "function" then return nil end
+	end
+	return s
+end
+
+local function Manager()
+	local M = rawget(_G, "TooltipComparisonManager")
+	return type(M) == "table" and M or nil
+end
+
+-- The game's comparison tooltips beside `main` (its own list, else the two named ones).
+local function Theirs(main)
+	local s = main.shoppingTooltips
+	if type(s) == "table" then return s[1], s[2] end
+	return rawget(_G, "ShoppingTooltip1"), rawget(_G, "ShoppingTooltip2")
+end
+
+-- The game's comparison, when it is showing beside `main` (and isn't ours): the side it took.
 local function SideOf(s, main)
-	if type(s) == "table" and s.IsShown and s:IsShown() and s.GetOwner and s:GetOwner() == main then
+	if type(s) == "table" and s ~= mine and s.IsShown and s:IsShown() and s.GetOwner and s:GetOwner() == main then
 		local sl, ml = s:GetLeft(), main:GetLeft()
 		if sl and ml then return sl < ml and "left" or "right" end
 	end
 	return nil
 end
 local function TheirSide(main)
-	return SideOf(rawget(_G, "ShoppingTooltip1"), main) or SideOf(rawget(_G, "ShoppingTooltip2"), main)
+	local a, b = Theirs(main)
+	return SideOf(a, main) or SideOf(b, main)
 end
 
 local function KeyOf(link)
@@ -174,46 +166,54 @@ end
 -- rings and trinkets): read from its manager (what it filled them with), else the tooltips.
 local function TheyShowIt(main)
 	if not shownKey or not TheirSide(main) then return false end
-	local M = rawget(_G, "TooltipComparisonManager")
-	local info = type(M) == "table" and M.tooltip == main and M.compareInfo or nil
+	local M = Manager()
+	local info = M and M.tooltip == main and M.compareInfo or nil
 	if type(info) == "table" then
 		if KeyOf(LinkOf(info.item)) == shownKey then return true end
 		for _, more in ipairs(type(info.additionalItems) == "table" and info.additionalItems or {}) do
 			if KeyOf(LinkOf(more)) == shownKey then return true end
 		end
 	end
-	for _, name in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2" }) do
-		local s = rawget(_G, name)
-		if SideOf(s, main) and type(s.GetItem) == "function" then
-			local ok, _, link = pcall(s.GetItem, s)
+	for _, t in ipairs({ Theirs(main) }) do
+		if SideOf(t, main) and type(t.GetItem) == "function" then
+			local ok, _, link = pcall(t.GetItem, t)
 			if ok and KeyOf(link) == shownKey then return true end
 		end
 	end
 	return false
 end
 
-function Tip.Place(main)
-	local f = tip
-	if not f or not f:IsShown() or not main then return end
-	f:SetAlpha(TheyShowIt(main) and 0 or 1)
-	local side
+-- The game's comparison is up beside `main` (its manager filled it for this tooltip).
+local function GameActive(main)
+	local M = Manager()
+	return M ~= nil and M.tooltip == main and M.compareInfo ~= nil and TheirSide(main) ~= nil
+end
+
+-- The side ours goes: away from the game's comparison; else away from the window the item's
+-- tooltip stands beside (Host.PlaceTip's gloweySide, while it is still that owner's tooltip);
+-- else the side with more room, as the game picks for its own.
+local function SideFor(main)
 	local theirs = TheirSide(main)
-	if theirs then
-		side = theirs == "left" and "right" or "left"
-	else
-		-- (The side with more room, as the game picks for its own.)
-		local left, right = main:GetLeft(), main:GetRight()
-		local screen = rawget(_G, "GetScreenWidth")
-		local width = screen and screen() or 0
-		if left and right then
-			local scale = (main:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
-			side = (width - right * scale) >= left * scale and "right" or "left"
-		else
-			side = "right"
-		end
+	if theirs then return theirs == "left" and "right" or "left" end
+	local p, side = main.gloweyPlaced, main.gloweySide
+	if type(p) == "table" and (side == "left" or side == "right") and main.GetOwner and p.owner == main:GetOwner() then
+		return side
 	end
-	if f.side == side and f.anchoredTo == main then return end
-	f.side, f.anchoredTo = side, main
+	local left, right = main:GetLeft(), main:GetRight()
+	local screen = rawget(_G, "GetScreenWidth")
+	local width = screen and screen() or 0
+	if left and right then
+		local scale = (main:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+		return (width - right * scale) >= left * scale and "right" or "left"
+	end
+	return "right"
+end
+
+local function Anchor(f, main)
+	local side = SideFor(main)
+	local last = placed[f]
+	if last and last[1] == side and last[2] == main then return end
+	placed[f] = { side, main }
 	f:ClearAllPoints()
 	if side == "left" then
 		f:SetPoint("TOPRIGHT", main, "TOPLEFT", 0, 0)
@@ -222,37 +222,146 @@ function Tip.Place(main)
 	end
 end
 
-function Tip.Show(main, row)
-	local rep = type(row) == "table" and row.replaces or nil
-	if type(rep) ~= "table" or type(rep.link) ~= "string" or type(row.link) ~= "string" then return Tip.Hide() end
-	local f = Make()
-	if not f then return end
+-- Fills `f` with the piece the row replaces, as the game fills its own: the header, the item, the
+-- stat changes; and shows it.
+local function Fill(f, main)
+	local row = shownRow
 	f:SetOwner(main, "ANCHOR_NONE")
-	f.side, f.anchoredTo = nil, nil
-	if not pcall(f.SetHyperlink, f, rep.link) then return Tip.Hide() end
-	shownKey = KeyOf(rep.link)
-	-- (After SetHyperlink: clearing the tooltip hides the header.)
-	local header = Worn(rep.link) and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"]
+	placed[f] = nil
+	if not pcall(f.SetHyperlink, f, row.rep) then return false end
+	-- (After SetHyperlink: clearing the tooltip hides the header, OnTooltipCleared.)
+	local header = Worn(row.rep) and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"]
 	local h = f.CompareHeader
 	if type(h) == "table" and h.Label then
 		h.Label:SetText(header)
 		h:SetWidth((h.Label:GetWidth() or 60) + HEADER_PAD)
 		h:Show()
 	end
-	local lines = Delta(row.link, rep.link)
+	local lines = Delta(row.link, row.rep)
 	if lines then
 		f:AddLine(" ")
 		f:AddLine(rawget(_G, "ITEM_DELTA_DESCRIPTION") or "If you replace this item, the following stat changes will occur:", 1, 0.82, 0, true)
 		for _, line in ipairs(lines) do f:AddLine(line, 1, 1, 1, true) end
 	end
-	HookMain(main)
-	HookShopping()
 	f:Show()
+	return true
+end
+
+-- Ours out of sight, leaving the game's comparison alone.
+local function Release()
+	local f = mine
+	mine = nil
+	if f and f:IsShown() and (f == own or f:GetOwner() == shownFor) then f:Hide() end
+end
+
+-- Ours on our own tooltip (no Daylight UI, no shoppingTooltips, or the game took both of them).
+local function ShowOwn(main, force)
+	local f = Make()
+	if not f then return Release() end
+	if mine ~= f then
+		Release()
+		force = true
+	end
+	if force or not f:IsShown() then
+		if not Fill(f, main) then return Release() end
+	end
+	mine = f
+	f:SetAlpha(TheyShowIt(main) and 0 or 1)
+	Anchor(f, main)
+end
+
+-- In one of the game's two: the first, or the second while the game's comparison holds the first.
+local function ShowIn(t, main, force)
+	if mine ~= t then
+		Release()
+		force = true
+	end
+	if force or not t:IsShown() or t:GetOwner() ~= main then
+		if not Fill(t, main) then return Release() end
+	end
+	mine = t
+	Anchor(t, main)
+end
+
+-- Where ours is now, as the game's comparison stands: filled again only when `force` (a new row,
+-- or the game just filled or emptied its own) or when what it was in went away.
+local function Refresh(main, force)
+	if busy or shownFor ~= main or not main:IsShown() then return end   -- (going: its OnHide takes ours)
+	if main.GetOwner and main:GetOwner() ~= shownOwner then return Tip.Hide() end
+	busy = true
+	local ok, err = pcall(function()
+		local shops = Shops(main)
+		if not shops then return ShowOwn(main, force) end
+		if not GameActive(main) then return ShowIn(shops[1], main, force) end
+		gameSeen = true
+		if TheyShowIt(main) then return Release() end
+		if shops[2] ~= mine and shops[2]:IsShown() then return ShowOwn(main, force) end
+		ShowIn(shops[2], main, force)
+	end)
+	busy = false
+	if not ok then error(err, 0) end
+end
+
+-- (Gone with the item's tooltip, whatever hid it: a hook on that tooltip's OnHide, once each.)
+local function HookMain(main)
+	if hooked[main] or type(main.HookScript) ~= "function" then return end
+	hooked[main] = true
+	main:HookScript("OnHide", function(self)
+		if shownFor == self then Tip.Hide() end
+	end)
+end
+
+-- The game's comparison filled (Shift, "Always Compare Items", item to item with Shift held: it
+-- fills them again where they stand without hiding them, TooltipComparisonManager.lua:148-176)
+-- or emptied (its Clear, :31-45: Shift let go and the item's tooltip filled again).
+local managerHooked = false
+local function HookManager()
+	local M = Manager()
+	local hook = rawget(_G, "hooksecurefunc")
+	if managerHooked or not M or not hook or type(M.RefreshItems) ~= "function" or type(M.Clear) ~= "function" then return end
+	managerHooked = true
+	hook(M, "RefreshItems", function()
+		local main = shownFor
+		if not main or M.tooltip ~= main then return end
+		-- (It wrote over what it filled: ours goes wherever Refresh puts it now.)
+		if mine ~= own then mine = nil end
+		gameSeen = true
+		Refresh(main, true)
+	end)
+	hook(M, "Clear", function()
+		local main = shownFor
+		if not (main and gameSeen) or M.tooltip == main then return end
+		gameSeen = false
+		if mine ~= own then mine = nil end
+		Refresh(main, true)
+	end)
+end
+
+function Tip.Place(main)
+	if not main or shownFor ~= main or not mine or not mine:IsShown() then return end
+	if mine == own then mine:SetAlpha(TheyShowIt(main) and 0 or 1) end
+	Anchor(mine, main)
+end
+
+function Tip.Show(main, row)
+	local rep = type(row) == "table" and row.replaces or nil
+	if type(main) ~= "table" or type(rep) ~= "table" or type(rep.link) ~= "string" or type(row.link) ~= "string" then
+		return Tip.Hide()
+	end
+	if shownFor and shownFor ~= main then Tip.Hide() end
 	shownFor = main
-	Tip.Place(main)
+	shownOwner = main.GetOwner and main:GetOwner() or nil
+	shownRow = { link = row.link, rep = rep.link }
+	shownKey = KeyOf(rep.link)
+	gameSeen = GameActive(main)
+	HookMain(main)
+	HookManager()
+	Refresh(main, true)
 end
 
 function Tip.Hide()
-	shownFor, shownKey = nil, nil
-	if tip then tip:Hide() end
+	if busy then return end
+	Release()
+	if own and own:IsShown() then own:Hide() end
+	shownFor, shownOwner, shownRow, shownKey, gameSeen = nil, nil, nil, nil, false
 end
