@@ -749,20 +749,23 @@ local function StatTable(ex, y, w, C)
 	tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tone = C.VALUE }
 	if ex.cap ~= 0 then tail[#tail + 1] = { L["Hit Cap"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
 	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tone = ex.gain > 0 and good or bad }
-	-- (Measured first: each numeric column as wide as its widest text.)
+	-- (Measured first: each numeric column as wide as its widest text, each text in the font it's
+	-- drawn in: the headings small, the rows in the body font, a bit wider. Measured in the small
+	-- one alone, a row's "+0.35" or "0.5 per 100" came out cut short with room to spare.)
 	local widths = {}
-	local probe = Fs("small")
-	local function width(text)
+	local small, body = Fs("small"), Fs("body")
+	local function width(probe, text)
 		probe:SetText(text)
-		return math.ceil(probe:GetStringWidth() or 0)
+		return math.ceil(probe:GetStringWidth() or 0) + 2
 	end
 	for j, head in ipairs(COLS) do
-		local m = width(head)
-		for _, row in ipairs(cells) do m = math.max(m, width(row[j + 1])) end
-		for _, row in ipairs(tail) do m = math.max(m, width(row[j + 1])) end
+		local m = width(small, head)
+		for _, row in ipairs(cells) do m = math.max(m, width(body, row[j + 1])) end
+		for _, row in ipairs(tail) do m = math.max(m, width(body, row[j + 1])) end
 		widths[j] = m
 	end
-	probe:Hide()
+	small:Hide()
+	body:Hide()
 	local numeric = 0
 	for j = 1, #COLS do numeric = numeric + widths[j] + GAP end
 	local statW = math.max(70, w - numeric)
