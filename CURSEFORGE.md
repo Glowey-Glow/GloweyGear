@@ -6,8 +6,21 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.3.2
-- **No more double comparison:** when you hold Shift, the game's own comparison and Gear's no longer show the same piece twice, in the Upgrades for Sale list and on Glowey's Recipes' tooltips. When they compare different pieces (a weaker ring, a better piece in your bags), both still show, side by side.
+## New in 1.4.0
+- **Gear Advisor:** a new tab on your character window that explains why each pick is an upgrade: what it replaces, every stat that changes and what that's worth for your spec, how its score is worked out, its price and the points each gold buys, its item level and how it binds.
+- **What It Lists:** the best upgrade for sale for each slot, weapon pairs better bought together, upgrades already in your bags, and the best reward of a quest you're turning in.
+- **Where It Sits:** with Daylight UI, in its character window's header after Statistics; with the game's character window, a side tab that docks the advisor flush beside it. Works with a controller.
+- **Gear Advisor Button** in Upgrades for Sale, and a right-click on any row opens the advisor on that item. `/gear advisor` opens it too. Turn off **Gear Advisor Tab** to have it in a window of its own.
+- **Prices Outdated:** once your Auction House scan is a day old, the items for sale are grayed out under "Prices Outdated", in Upgrades for Sale and the Gear Advisor, so you know to scan again.
+- **Comparison in Daylight UI's Look:** with Daylight UI, the comparison beside an upgrade uses Daylight UI's tooltip look (Rich or Simple), and never shows the same piece twice.
+- **How Much Worse:** the Gear Advice row on a weaker item now says by how much ("12% worse than your Main Hand") instead of just "No better".
+- **Tooltips Beside the Window:** the Upgrades for Sale tooltips open next to the window, never over it, at any UI scale.
+- **Works in Combat:** `/gear` in a fight no longer shows "Interface action failed".
+- The list's scroll bar can be dragged, and the **Max Spend for All Slots** and **Max Price per Item** boxes fit "No Limit" in every language.
+- Without Daylight UI's Auction House, every character at the same Auction House now reads the same saved list.
+- With AuctionDB and Glowey's Recipes installed too, their Auction House scans no longer get in each other's way.
+- Translations: the Gear Advisor in all six languages.
+- **Mastercraft is no longer supported:** it was deemed predatory and should be removed. If it's installed, you're told once per login.
 
 ---
 
@@ -24,7 +37,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 - **Docked** flush against Daylight UI's Auction House window while that is open (or the game's own Auction House window, if that's the one you use), with a fold tab; on its own anywhere else. Open it with `/gear`.
 
 ### Item tooltips
-- **One Gear Advice row** on gear tooltips, in both of Daylight UI's tooltip looks: "+12% over your Chest", "No better than your Chest", "Fills your empty Finger slot" or "Wearable at level 40". If you dual wield, a one-hand weapon is judged for the hand it helps most ("+8% over your Off Hand").
+- **One Gear Advice row** on gear tooltips, in both of Daylight UI's tooltip looks: "+12% over your Chest", "12% worse than your Chest", "No better than your Chest", "Fills your empty Finger slot" or "Wearable at level 40". If you dual wield, a one-hand weapon is judged for the hand it helps most ("+8% over your Off Hand").
 - Gear your class can't wear gets no row, and neither does what you already have on.
 
 ### Bag slots
