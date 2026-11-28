@@ -288,4 +288,98 @@ T.case("AHDB's busy flag: set while the sweep sends, cleared at the end, another
 	rawset(_G, "AuctionDB", nil)
 end)
 
+-- The claim code other copies run, word for word (only AuctionDB's local renamed, A is taken here): the shared claim list as Gear and Recipes had it
+-- before GloweyLib's AH.lua (Gear Sweep.lua:289-313 at da9ed07, Recipes PriceSources.lua:343-365),
+-- and the "we set it" flag of the releases before the list (Gear 1.3.2 Sweep.lua:289-300, Recipes
+-- 3.4.0 PriceSources.lua:338-354).
+local function ListClaim()
+	local function Claims()
+		local c = rawget(_G, "GloweyAHBusy")
+		if type(c) ~= "table" or type(c.owners) ~= "table" then
+			c = { owners = {}, set = false }
+			rawset(_G, "GloweyAHBusy", c)
+		end
+		return c
+	end
+	return function(owner, on)
+		local db = rawget(_G, "AuctionDB")
+		local c = Claims()
+		c.owners[owner] = on and true or nil
+		if type(db) ~= "table" or type(db.LastPrice) ~= "function" then return end
+		if next(c.owners) ~= nil then
+			if not db.ahBusy then
+				db.ahBusy = true
+				c.set = true
+			end
+		elseif c.set then
+			c.set = false
+			if db.ahBusy == true then db.ahBusy = nil end
+		end
+	end
+end
+local function FlagClaim()
+	local weSet = false
+	return function(busy)
+		local db = rawget(_G, "AuctionDB")
+		if type(db) ~= "table" or type(db.LastPrice) ~= "function" then return end
+		if busy then
+			if not db.ahBusy then
+				db.ahBusy = true
+				weSet = true
+			end
+		elseif weSet then
+			weSet = false
+			if db.ahBusy == true then db.ahBusy = nil end
+		end
+	end
+end
+
+T.case("one claim list with the other copies' claim code: the flag goes only when nobody is left", function()
+	local function flag() return rawget(_G, "AuctionDB").ahBusy end
+	rawset(_G, "AuctionDB", { LastPrice = function() end })
+	rawset(_G, "GloweyAHBusy", nil)
+	local recipes = ListClaim()
+	-- ours first, the list-sharing Recipes second, ours done first
+	fresh()
+	sale({}, PLATE_CHEST, 1000)
+	T.check(Sweep.Start(), "started")
+	T.eq(flag(), true, "set by our sweep")
+	recipes("DaylightRecipes", true)
+	T.check(rawget(_G, "GloweyAHBusy").owners.DaylightRecipes and rawget(_G, "GloweyAHBusy").owners.GloweyGear,
+		"both on the one list")
+	T.check(finish(), "our sweep finished")
+	T.eq(flag(), true, "Recipes still scans: the flag stays")
+	recipes("DaylightRecipes", false)
+	T.eq(flag(), nil, "the last one gone: cleared")
+	-- Recipes first, ours second, Recipes done first
+	recipes("DaylightRecipes", true)
+	T.eq(flag(), true, "set by Recipes")
+	fresh()
+	sale({}, PLATE_CHEST, 1000)
+	T.check(Sweep.Start(), "started again")
+	recipes("DaylightRecipes", false)
+	T.eq(flag(), true, "our sweep still runs: the flag stays")
+	T.check(finish(), "finished again")
+	T.eq(flag(), nil, "cleared at our end")
+	T.eq(next(rawget(_G, "GloweyAHBusy").owners), nil, "nobody on the list")
+	-- the same with GloweyLib's own claim from another plugin (Recipes now) and AHDB's flag left alone
+	NS.AH.Claim("DaylightRecipes:scan", true)
+	T.check(NS.AH.Busy("GloweyGear"), "someone else is using the Auction House")
+	T.eq(NS.AH.Busy("DaylightRecipes:scan"), false, "but not besides itself")
+	NS.AH.Claim("DaylightRecipes:scan", false)
+	T.eq(flag(), nil, "cleared")
+	-- a release before the list (its own "we set it" flag): it set the flag first, so ours leaves it
+	local old = FlagClaim()
+	old(true)
+	fresh()
+	sale({}, PLATE_CHEST, 1000)
+	T.check(Sweep.Start(), "started beside an old release")
+	T.check(finish(), "finished")
+	T.eq(flag(), true, "the old release's flag is left to it")
+	old(false)
+	T.eq(flag(), nil, "and it clears its own")
+	rawset(_G, "AuctionDB", nil)
+	rawset(_G, "GloweyAHBusy", nil)
+end)
+
 return T.done()

@@ -78,10 +78,8 @@ end
 local page = nil        -- { said = signature spoken for, best = key, tries = n } while a reward page is up
 local buf = {}
 
-local function Money(copper)
-	if type(ns.Money) == "function" then return ns.Money(copper) end
-	return ("%dg %ds %dc"):format(math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
-end
+-- (GloweyLib's Text.lua: Daylight UI's own coins, else the game's GetMoneyString.)
+local function Money(copper) return ns.Text.Money(copper) end
 
 function Quest.Best() return page and page.best or nil end
 

@@ -16,6 +16,8 @@
 ## LoadSavedVariablesFirst: 1
 
 Libs\GloweyLib\ErrorTag.lua
+Libs\GloweyLib\Locale.lua
+Libs\GloweyLib\Text.lua
 Locales\Locales.lua
 Locales\deDE.lua
 Locales\frFR.lua
@@ -35,6 +37,10 @@ Compare.lua
 Rank.lua
 Libs\GloweyLib\Update.lua
 Libs\GloweyLib\Guide.lua
+Libs\GloweyLib\Items.lua
+Libs\GloweyLib\Settings.lua
+Libs\GloweyLib\AH.lua
+Libs\GloweyLib\Handover.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua

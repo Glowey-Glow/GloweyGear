@@ -114,8 +114,11 @@ local function boot(opts)
 	NS = { Game = game }
 	game.InCombat = function() return combat end
 	T.reset()
+	local function into(rel) return run(rel, NS) end
+	T.libs(into, "early")
 	run("Locales/Locales.lua", NS)
 	if locale ~= "enUS" then run("Locales/" .. locale .. ".lua", NS) end
+	T.libs(into, "late")
 	run("Data/Weights.lua", NS)
 	for _, file in ipairs({ "Stats.lua", "Spec.lua", "Score.lua", "Compare.lua", "Rank.lua" }) do run(file, NS) end
 	-- (The shared guide and this plugin's side of it load before Core.lua, as the .toc has them.)
@@ -369,7 +372,7 @@ T.case("one verdict per link until something changes", function()
 
 	-- item data arriving for something else: what is owned reads the same, so nothing is redone
 	local before = bags.repaints
-	fire("GET_ITEM_INFO_RECEIVED"); tick(); tick()
+	fire("GET_ITEM_INFO_RECEIVED", 424242, true); tick(); tick()
 	for _ = 1, 5 do tooltip(better); slot("bottom_right", better, 0) end
 	T.eq(verdicts, 3, "the same things owned: every answer is kept")
 	T.eq(bags.repaints, before, "and the bags are left alone")
@@ -480,7 +483,7 @@ T.case("the bag widget's contract", function()
 	-- pending: nil asks Daylight UI to try again; when the data is in, it answers
 	T.eq(slot("bottom_right", pending, 0), nil, "item data not loaded: nil (asked again)")
 	T.load(pending)
-	fire("GET_ITEM_INFO_RECEIVED"); tick(); tick()
+	fire("GET_ITEM_INFO_RECEIVED", NS.Stats.ItemID(pending), true); tick(); tick()
 	T.eq(slot("bottom_right", pending, 0), true, "loaded: an upgrade")
 
 	-- the bank: compared with everything worn and carried

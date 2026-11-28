@@ -439,7 +439,7 @@ local function text(fn, ...)
 	return nil
 end
 
-function Game.Guid() return text(UnitGUID, "player") end
+function Game.Guid() return ns.Text.Guid() end   -- (GloweyLib's Text.lua)
 function Game.Name() return text(UnitName, "player") end
 function Game.Realm() return text(GetRealmName) end
 function Game.Faction() return text(UnitFactionGroup, "player") end

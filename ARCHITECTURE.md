@@ -35,7 +35,7 @@ Load order is the `.toc`'s.
 | `Score.lua` | Weighted sum; who can wear what; dual wield | 164 | `test_score.lua` |
 | `Compare.lua` | What a candidate replaces; best of worn and carried; the percent | 318 | `test_compare.lua` |
 | `Rank.lua` | Scoring job in slices; filter, order, group | 198 | `test_rank.lua` |
-| `Libs/GloweyLib/*.lua` (`ErrorTag`, `Host`, `Hub`, `Update`, `Guide`, `TipFallback`) | GloweyLib, the owner's shared library (its own repo, `.pkgmeta` externals; a junction for local work): newer-version alert (prefix from the .toc's `X-Glowey-Prefix: GloweyGear`), tours, welcome, What's New, `ns.Pad`, the tooltip fallback. Never edited here | | `test_marks.lua`, `test_tipfallback.lua` |
+| `Libs/GloweyLib/*.lua` (`ErrorTag`, `Locale`, `Text`, `Host`, `Hub`, `Update`, `Guide`, `Items`, `Settings`, `AH`, `Handover`, `TipFallback`) | GloweyLib, the owner's shared library (its own repo, `.pkgmeta` externals; a junction for local work): the text loader (`ns.L`, `ns.Plural`, `ns.GameText`), money text and the GUID, the waits for item data, the settings reader (`ns.Get`), the Auction House claim list, Daylight UI's Auction House and the house key, the hand-over of Polestar's switches (Overlap.lua), newer-version alert (prefix from the .toc's `X-Glowey-Prefix: GloweyGear`), tours, welcome, What's New, `ns.Pad`, the tooltip fallback. Never edited here | | `test_marks.lua`, `test_tipfallback.lua` |
 | `GearGuide.lua` | This plugin's welcome, tour and What's New | 105 | `test_marks.lua` |
 | `MyWeights.lua` | The player's own stat weights: sparse overrides per class and spec in `GloweyGearDB.weights`, the Stat Weights options page (a grid of number boxes in one custom row, each with a revert arrow; sliders where the host takes no custom rows; Revert This Spec / Revert Every Spec) | 809 | `test_core.lua`, `test_spec.lua` |
 | `Core.lua` | Settings, saved variables, bus, events, who and owned caches, verdicts, `/gear`, registration, options page | 575 | `test_core.lua` |
@@ -118,12 +118,14 @@ ACTIVE_TALENT_GROUP_CHANGED, PLAYER_LEVEL_UP, PLAYER_ENTERING_WORLD
 PLAYER_EQUIPMENT_CHANGED, BAG_UPDATE_DELAYED, SKILL_LINES_CHANGED
                                           -> one refresh 0.3 s after the last of a burst; in a
                                              fight it waits; owned context dropped, "OwnedChanged"
-GET_ITEM_INFO_RECEIVED                    -> counted; what is owned is read again only when some
+GET_ITEM_INFO_RECEIVED (GloweyLib's Items.lua, registered only while an item an owned piece or a
+verdict found loading is waited for, by its ID)
+                                          -> counted; what is owned is read again only when some
                                              owned item was still waiting for its data; otherwise
-                                             one "ItemsArrived" a second at most (Marks only)
+                                             one "ItemsArrived" a second at most (Marks, Quest)
 GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT (Window.lua's own frame, registered only while
 its job has items parked)                 -> job:Arrived(itemID, ok): one table lookup
-Daylight UI "SettingChanged" (ours)       -> settings cache dropped, "Setting" (path)
+Daylight UI "SettingChanged" (ours)       -> settings cache dropped (GloweyLib's Settings.lua), "Setting" (path)
 ```
 
 Event names are checked in the generated docs: `DOC:SharedTraitsDocumentation.lua:867`, `:873`; `DOC:SpecializationInfoDocumentation.lua:503`, `:447`; `DOC:UnitDocumentation.lua:3832`, `:3893`; `DOC:SystemDocumentation.lua:136`; `DOC:PaperDollInfoDocumentation.lua:386`; `DOC:ContainerDocumentation.lua:677`; `DOC:ItemDocumentation.lua:1815`; `DOC:SkillInfoDocumentation.lua:105`.
@@ -159,7 +161,7 @@ GloweyGearDB = {
 **No key is made of a realm name.** On 2026-11-20 this client's `GetRealmName()` began answering an empty string (Daylight UI 2.1.2 works around the same thing: `DUI:DaylightUI\DB.lua:181-316`; the owner's Essentials too, `ES:Halo.lua`, `CharKey`).
 
 - Characters are keyed by `UnitGUID("player")`, "Player-<realm number>-<character number>" (`DOC:UnitDocumentation.lua:1241-1254`; the public wiki's GUID page gives the same parts). Version 1 keyed them "Realm-Name": such a record is copied into the character's GUID record the first time it is asked for, when exactly one old record can be its own (the one under today's realm name if the game gives one, else the only one ending in "-Name"); with two candidates none is taken. Old records are left in place.
-- The house key is Daylight UI's ruleset key when its Auction House module is readable (`Ruleset.Key()`, `DUI:DaylightUI_AuctionHouse\Ruleset.lua:54`: "US-PvE" or "US-Realm Name"). Without it: `"realm" .. <realm number> .. "-" .. <faction>`, the number from `GetRealmID()` (`DOC:ConnectionDocumentation.lua:60-67`) when it is above 0, else the middle part of the GUID; the realm's name only when there is no number; and nil (nothing saved) when there is neither, rather than one shared key for every realm. Whether two factions share one Auction House on this client is not known; keeping them apart costs a second list at worst.
+- The house key is GloweyLib's `AH.HouseKey`: Daylight UI's ruleset key when its Auction House module is readable (`Ruleset.Key()`, `DUI:DaylightUI_AuctionHouse\Ruleset.lua:54`: "US-PvE" or "US-Realm Name"), else the same key read from the game (region and rules). Once it is known, this character's houses saved under the old keys below are merged into it once (`Market.MoveHouses`: per item the newer list's entry, the old entries kept, `db.houseMoves` says what moved). Without either: `"realm" .. <realm number> .. "-" .. <faction>`, the number from `GetRealmID()` (`DOC:ConnectionDocumentation.lua:60-67`) when it is above 0, else the middle part of the GUID; the realm's name only when there is no number; and nil (nothing saved) when there is neither, rather than one shared key for every realm. Whether two factions share one Auction House on this client is not known; keeping them apart costs a second list at worst.
 - Only the newest list per house is kept; a house not read for 30 days is dropped at login. The saved text starts with `Stats.Key(link)`, which is itself an item string, so `"item:" .. key` is a link every game call takes.
 - **The facts after the second `#`** (item class, subclass, required level, equip location as a number from a fixed list in `Market.lua`) are what lets a later session or another character drop most of a house without asking the game anything. An entry without them (an older save) still reads and is weighed the slow way. One string per item, not a table: 15,620 items measured about 820 KB in memory and 620 KB in the saved-variables file.
 
@@ -285,7 +287,7 @@ Internals, each behind exactly one adapter function that answers nil or false wh
 | `SearchInDui()` (`Window.lua`) | `BuyPage.Submit(text, anywhere)` (`BuyPage.lua:560-567`); `Window.ShowTab("buy")`, `.frame.tab` (`Window.lua:225`, `:31`) | chat line with the text to type |
 | `Dui()`, `Buying()` (`Check.lua`) | the module's `ns.Search.Item(itemID, onDone)` (`Search.lua:413`; gear goes through the sell search with level and suffix cleared: `:39-42`, `:331`, `:367`; one at a time on its request line, counted toward the 100 a minute: `:48`); `ns.Buy.Pending()` (`Buy.lua:101`) | no Check Prices and no search on a row click; results the player's own searches bring are still learned from |
 | `Host()` (`Window.lua`) | global `DaylightUIAuctionHouse` (`Window.lua:33`, `:487`) | a window of its own |
-| `Money()`, `SetSetting()` (`Window.lua`) | `DaylightUI.MoneyString` (`DaylightUI\Core.lua:97`); `DaylightUI:Set` (`:889`) | the game's `GetMoneyString`; the control does nothing |
+| `Money()`, `SetSetting()` (`Window.lua`, through GloweyLib's `Text.Money` and `Settings.Set`) | `DaylightUI.MoneyString` (`DaylightUI\Core.lua:97`); `DaylightUI:Set` (`:889`) | the game's `GetMoneyString`; the control does nothing |
 | `ns.Pad.*` (`Libs/GloweyLib/Guide.lua`, shared) | `DaylightUI.Pad` (`DaylightUI\Pad.lua:72`; `Follow` `:1085`, `Settle` `:1169`, `Popup` `:1192`) | mouse only |
 | `BagShim()` (`Marks.lua`) | `_G.Baganator.API.RegisterCornerWidget` / `RequestItemButtonsRefresh` (`DaylightUI_Bags\Plugins.lua:172`, `:195`, stand-in at `:206-207`) | no bag mark |
 

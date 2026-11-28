@@ -102,10 +102,12 @@ local function Switch(rival, surface)
 	if rival.addon == "Polestar" then
 		local P = Polestar()
 		if not P then return nil end
+		-- (A value it can't give, nil, reads as on: what was always kept for it, true.)
 		return function()
 			local ok, v = pcall(P.Get, path)
-			if ok then return v end
-		end, function(value) pcall(P.Set, path, value) end, function()
+			if ok and v ~= nil then return v end
+			return true
+		end, function(value) return (pcall(P.Set, path, value)) end, function()
 			local ok, v = pcall(P.Get, "gear.enabled")
 			return not (ok and v == false)
 		end
@@ -128,24 +130,67 @@ function Overlap.Ours(surface)
 end
 
 -- GloweyGearDB.overlap = { asked = { ["Addon:surface"] = true },
---                            took = { [character GUID] = { ["Addon:surface"] = its value before } } }
--- What was taken is kept PER CHARACTER: Polestar's settings follow its own profiles, and a
--- value taken on one character's profile must be put back there, not on another's.
+--                            hand = { [character GUID] = GloweyLib Handover's records } }
+-- What was taken is kept PER CHARACTER (Handover.Use): Polestar's settings follow its own
+-- profiles, and a value taken on one character's profile must be put back there, not on another's.
+-- The taking and the giving back are GloweyLib's Handover.lua, keyed "Addon:surface"; a switch
+-- already off is not taken (the player's own), one taken is given back only while still off.
+-- (Before it, o.took[guid]["Addon:surface"] held the value: moved in once, see Migrate below.)
+local ADDON = ns.ADDON or "GloweyGear"
+
 local function State()
 	local db = ns.DB()
 	if type(db.overlap) ~= "table" then db.overlap = {} end
 	local o = db.overlap
 	if type(o.asked) ~= "table" then o.asked = {} end
-	if type(o.took) ~= "table" then o.took = {} end
 	return o
 end
 
-local function Took(o)
+ns.Handover.Use(ADDON, function()
 	local guid = ns.Game.Guid()
 	if not guid then return nil end
-	if type(o.took[guid]) ~= "table" then o.took[guid] = {} end
-	return o.took[guid]
+	local o = State()
+	if type(o.hand) ~= "table" then o.hand = {} end
+	if type(o.hand[guid]) ~= "table" then o.hand[guid] = {} end
+	return o.hand[guid]
+end)
+
+-- Each switchable rival's switch, for Handover (read through Switch at the time of each call: the
+-- addon may load later).
+for _, rival in ipairs(RIVALS) do
+	for _, surface in ipairs(SURFACES) do
+		if type(rival[surface]) == "string" then
+			ns.Handover.Define(ADDON, rival.addon .. ":" .. surface, {
+				off = false,
+				ready = function() return Loaded(rival.addon) and Switch(rival, surface) ~= nil end,
+				get = function() return (Switch(rival, surface))() end,
+				set = function(value)
+					local _, set = Switch(rival, surface)
+					if not set then return false end
+					return set(value)
+				end,
+			})
+		end
+	end
 end
+
+-- This character's records from before Handover.lua (o.took[guid][id] = the value to give back,
+-- true standing for a value that was not set): moved in as they were, each old field dropped only
+-- once Handover holds it. Run before every Apply (a character's own, at its first Apply).
+local function Migrate()
+	local o = State()
+	local guid = ns.Game.Guid()
+	local old = guid and type(o.took) == "table" and o.took[guid]
+	if type(old) ~= "table" then return end
+	for id, was in pairs(old) do
+		if ns.Handover.Adopt(ADDON, id, was) or ns.Handover.Taken(ADDON, id) then old[id] = nil end
+	end
+	if next(old) == nil then o.took[guid] = nil end
+	if next(o.took) == nil then o.took = nil end
+end
+Overlap.Migrate = Migrate
+
+local function Took(id) return (ns.Handover.Taken(ADDON, id)) end
 
 -- THE STATES OF A SURFACE (design\stage2.md, section 5, has the table).
 -- Another addon's feature there is one of:
@@ -171,7 +216,7 @@ local function Listed(surface)
 	local list = known[surface]
 	if list and now - (knownAt[surface] or 0) < 1000 then return list end
 	list = { rivals = {}, showing = false }
-	local took = Took(State())
+	Migrate()
 	for _, rival in ipairs(RIVALS) do
 		if rival[surface] and Loaded(rival.addon) then
 			local get, _, master = Switch(rival, surface)
@@ -183,7 +228,7 @@ local function Listed(surface)
 				elseif get() ~= false then
 					state = "on"
 				else
-					state = (took and took[id] ~= nil) and "ours" or "off"
+					state = Took(id) and "ours" or "off"
 				end
 			end
 			local e = { addon = rival.addon, name = rival.name, can = get ~= nil, state = state }
@@ -241,25 +286,24 @@ function Overlap.Apply()
 		end
 		return
 	end
+	-- (Nobody known yet: nothing of this character's can be read or kept.)
+	if not ns.Game.Guid() then return end
+	Migrate()
 	local o = State()
-	local took = Took(o)
-	if not took then return end
 	for _, surface in ipairs(SURFACES) do
 		local ours = Overlap.Ours(surface) and ns.Get(SETTING[surface]) ~= true
 		for _, rival in ipairs(RIVALS) do
-			local get, set, master = nil, nil, nil
-			if rival[surface] and Loaded(rival.addon) then get, set, master = Switch(rival, surface) end
+			local get, master = nil, nil
+			if rival[surface] and Loaded(rival.addon) then
+				local g, _, m = Switch(rival, surface)
+				get, master = g, m
+			end
 			if get then
 				local id = rival.addon .. ":" .. surface
 				if ours and o.asked[id] and master() then
-					local now = get()
-					if now ~= false then
-						if took[id] == nil then took[id] = now == nil and true or now end
-						set(false)
-					end
-				elseif took[id] ~= nil then
-					if get() == false then set(took[id]) end
-					took[id] = nil
+					ns.Handover.Take(ADDON, id)
+				else
+					ns.Handover.Give(ADDON, id)
 				end
 			end
 		end

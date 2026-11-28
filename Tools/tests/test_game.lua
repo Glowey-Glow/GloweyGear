@@ -8,6 +8,10 @@ local function load()
 	local source = handle:read("*a")
 	handle:close()
 	local ns = {}
+	-- (Game.Guid is GloweyLib's Text.Guid.)
+	local handle2 = assert(io.open(ADDON_ROOT .. "/Libs/GloweyLib/Text.lua", "r"))
+	assert(loadstring(handle2:read("*a"), "@Text.lua"))("GloweyGear", ns)
+	handle2:close()
 	assert(loadstring(source, "@Game.lua"))("GloweyGear", ns)
 	return ns.Game
 end

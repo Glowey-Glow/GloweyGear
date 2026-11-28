@@ -295,6 +295,22 @@ end
 --   w.widget(parent)                   a stand-in frame, texture or text: shown state, scripts,
 --                                      points and sizes are real, every other method does nothing
 --   w.update()                         every frame's OnUpdate, once
+-- GloweyLib's shared services, loaded where the .toc has them: T.libs(load, "early") (a fresh
+-- start: each one's global made anew, then Locale.lua and Text.lua, before Locales\Locales.lua),
+-- T.libs(load, "late") (Items, Settings, AH, Handover: before Core.lua). load(rel) runs one file
+-- as the addon's. (Each keeps its state in its one global, so a test that boots the plugin again
+-- starts them fresh too.)
+T.LIBS = { "GloweyLocale", "GloweyText", "GloweyItems", "GloweySettings", "GloweyAH", "GloweyHandover", "GloweyAHBusy" }
+function T.libs(load, phase)
+	if phase == "early" then
+		for _, g in ipairs(T.LIBS) do rawset(_G, g, false) end
+		load("Libs/GloweyLib/Locale.lua")
+		load("Libs/GloweyLib/Text.lua")
+	else
+		for _, lib in ipairs({ "Items", "Settings", "AH", "Handover" }) do load("Libs/GloweyLib/" .. lib .. ".lua") end
+	end
+end
+
 function T.world()
 	local w = { time = 1000, spent = 0, clockStep = 0.05, timers = {}, frames_ = {}, handlers = {}, commands = {},
 		settings = { GloweyGear = {}, AuctionHouse = { enabled = true } }, printed = {}, set_ = {} }
@@ -327,6 +343,7 @@ function T.world()
 	end
 	function w.advance(seconds) w.frames(math.ceil(seconds / 0.02)) end
 	def("GetServerTime", function() return 1700000000 + math.floor(w.time) end)
+	def("time", function() return 1700000000 + math.floor(w.time) end)
 
 	-- frames and events (a frame answers any method; the few that matter are real)
 	local function widget(parent)
@@ -409,7 +426,12 @@ function T.world()
 	def("IsLoggedIn", function() return true end)
 	def("GetRealmName", function() return "Test Realm" end)
 	def("UnitFactionGroup", function() return "Alliance" end)
-	def("issecretvalue", false)
+	def("issecretvalue", function() return false end)
+	-- (GloweyLib's Items.lua asks C_Item whether an item is cached: here never, so every item a
+	-- verdict finds loading is waited for; AH.lua's Buying asks for the game's buy popup.)
+	def("C_Item", {})
+	def("GetItemInfo", false)
+	def("StaticPopup_Visible", false)
 	def("GloweyGearDB", {})
 	def("print", function(...)
 		local parts = {}
@@ -591,7 +613,9 @@ function T.world()
 	end
 	function w.set(path, value) dui:Set("GloweyGear", path, value) end
 
+	T.libs(w.load, "early")
 	w.load("Locales/Locales.lua")
+	T.libs(w.load, "late")
 	w.load("Data/Weights.lua")
 	w.load("Core.lua")
 	return w

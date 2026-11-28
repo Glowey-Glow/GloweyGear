@@ -124,7 +124,7 @@ function Perf.Lines()
 		Perf.Max("market"), Perf.Max("scoring"), Perf.Max("paint"), Perf.Max("context"), Perf.Max("marks"), Perf.Max("check"))
 	out[2] = ("in the last minute: %d refreshes, %d new jobs, %d reads of what is owned, %d paints, %d full arranges, %d bag repaints"):format(
 		Perf.Sum("refresh"), Perf.Sum("job"), Perf.Sum("context"), Perf.Sum("paint"), Perf.Sum("arrange"), Perf.Sum("bags"))
-	out[3] = ("events in the last minute: %d item-data (%.0f a second), %d Auction House list"):format(
+	out[3] = ("events in the last minute: %d item-data arrivals waited for (%.0f a second), %d Auction House list"):format(
 		Perf.Sum("itemEvents"), Perf.Sum("itemEvents") / 60, Perf.Sum("listEvents"))
 	return out
 end
@@ -156,31 +156,17 @@ local DEFAULTS = {
 }
 ns.DEFAULTS = DEFAULTS
 
-local cache, NONE = {}, {}
+-- Read once and kept until a setting of ours changes (GloweyLib's Settings.lua): a value Daylight
+-- UI answered is kept once logged in; a default standing in for a nil answer is never kept
+-- (Daylight UI answers nil for a module it has not switched on yet: the next read asks again, so
+-- the real value is found as soon as it is there). Made before any handler of ours, so its
+-- SettingChanged runs first.
+local Set = ns.Settings.New(ADDON, DEFAULTS)
+ns.Get = Set.Get
 
-function ns.Get(path)
-	local v = cache[path]
-	if v ~= nil then
-		if v == NONE then return nil end
-		return v
-	end
-	local ok, value = pcall(API.GetSetting, ADDON, path)
-	if not ok or value == nil then
-		-- (Daylight UI answers nil for a module it has not switched on yet. The default is
-		-- given, and not kept: the next read asks again, so the real value is found as soon
-		-- as it is there.)
-		return DEFAULTS[path]
-	end
-	cache[path] = value == nil and NONE or value
-	return value
-end
-
--- Writes a setting of ours through Daylight UI (its options page and "SettingChanged" follow).
-function ns.SetSetting(path, value)
-	local D = ns.DUI
-	if type(D) ~= "table" or type(D.Set) ~= "function" then return false end
-	return (pcall(D.Set, D, ADDON, path, value))
-end
+-- Writes a setting of ours through Daylight UI (its options page and "SettingChanged" follow):
+-- true once written.
+ns.SetSetting = Set.Set
 
 -- The ranking options as Rank.Arrange takes them.
 function ns.RankOptions(level)
@@ -196,6 +182,9 @@ end
 --   updateCheck  Update.lua's switch (false = off)
 --   chars        [<character GUID>] = { spec = "auto" | "<SPEC KEY>", last = "<SPEC KEY>", name = "Name" }
 --   houses       (Market.lua) one saved gear list per Auction House
+--   houseMoves   (Market.lua) [<old house key>] = { to = <rules key>, at = time }: an old house
+--                merged into the rules key (Market.MoveHouses), and when
+--   overlap      (Overlap.lua) { asked, hand = { [<character GUID>] = GloweyLib Handover's records } }
 --   weights      (MyWeights.lua) the player's own stat weights, only the stats they set:
 --                [<CLASS>][<SPEC KEY>] = { [<stat key>] = number }; account-wide
 local DB_VERSION = 2
@@ -324,6 +313,7 @@ end
 -- What is worn and carried, scored for ns.Who(): a Compare context, or nil when there is no one
 -- to score for. Never built in a fight (the last one stands until the fight ends): nothing
 -- read here is secret, but a fight is no time to walk the bags.
+local WaitFor   -- (below: a link still loading is waited for)
 function ns.Context()
 	if context then return context end
 	local w = ns.Who()
@@ -331,6 +321,7 @@ function ns.Context()
 	if ns.Game.InCombat() then return nil end
 	local t0 = ns.Game.Clock()
 	context = Compare.FromGame(w, { bestArmor = ns.Get("bestArmor") == true })
+	for i = 1, context.pending do WaitFor(context.waiting[i]) end
 	Perf.Time("context", ns.Game.Clock() - t0)
 	Perf.Count("context")
 	return context
@@ -350,7 +341,10 @@ function ns.Verdict(link, carried)
 		return nil, why or "busy"
 	end
 	local rec, why = Stats.Of(link)
-	if not rec then return nil, why end
+	if not rec then
+		if why == "pending" then WaitFor(link) end
+		return nil, why
+	end
 	ns.lastSeen = rec
 	local opts
 	if carried then
@@ -415,13 +409,15 @@ local function Soon(force)
 end
 
 -- Item data arriving. At an Auction House these events come by the tens of thousands (the
--- game sends one for every item anybody's code makes it load), so one event costs a counter
--- and two tests here, and nothing else:
+-- game sends one for every item anybody's code makes it load), so nothing of ours hears them
+-- unless it waits for one: an item a verdict or the owned gear found still loading is waited
+-- for by its ID (GloweyLib's Items.lua, whose one listener is on only while anything waits), and
+-- its arrival costs a counter and two tests here, and nothing else:
 --   * what is owned is read again only when some owned item was still waiting for its data,
 --     and then only when that item's data is in (Soon looks, a few calls, before building);
---   * otherwise the others hear one "ItemsArrived" a second at most, which only Marks.lua uses,
---     and only when a bag or tooltip answer of its own was waiting;
---   * the window does not listen here at all: a list being scored hears about its own parked
+--   * otherwise the others hear one "ItemsArrived" a second at most, which Marks.lua and
+--     Quest.lua use, and only when an answer of their own was waiting;
+--   * the window does not wait here at all: a list being scored hears about its own parked
 --     items itself, by item ID (Window.lua).
 local itemsSoon = false
 local function ItemArrived()
@@ -433,6 +429,14 @@ local function ItemArrived()
 		itemsSoon = false
 		if not ns.Game.InCombat() then ns.Fire("ItemsArrived") end
 	end)
+end
+
+-- A link whose data the game has not loaded yet ("pending"): its arrival is waited for (one wait
+-- per item, whoever found it missing; the game is asked to load it).
+local ITEM_WAIT = "GloweyGear"   -- (Items.lua's owner key for these waits)
+function WaitFor(link)
+	local itemID = Stats.ItemID(link)
+	if itemID then ns.Items.Want(itemID, ITEM_WAIT, ItemArrived) end
 end
 
 -- The spec picker's words: the game's own tree names once it has them, ours for the specs that
@@ -514,8 +518,6 @@ local EVENTS = {
 	SKILL_LINES_CHANGED = "skills",
 	-- Worn and carried: DOC PaperDollInfoDocumentation.lua:386, ContainerDocumentation.lua:677.
 	PLAYER_EQUIPMENT_CHANGED = "owned", BAG_UPDATE_DELAYED = "owned",
-	-- Item data arriving turns "pending" items into records (DOC ItemDocumentation.lua:1815).
-	GET_ITEM_INFO_RECEIVED = "item",
 	PLAYER_REGEN_ENABLED = "fight",
 }
 for event in pairs(EVENTS) do pcall(frame.RegisterEvent, frame, event) end
@@ -535,8 +537,6 @@ frame:SetScript("OnEvent", function(_, event)
 		Soon()
 	elseif kind == "skills" then
 		Soon(true)
-	elseif kind == "item" then
-		ItemArrived()
 	elseif kind == "fight" then
 		if whoAfterFight then
 			whoAfterFight = false
@@ -566,7 +566,6 @@ end)
 
 me.On("SettingChanged", function(scope, path)
 	if scope ~= ADDON then return end
-	cache = {}
 	if path == "bestArmor" or path == "enabled" then context = nil end
 	ns.Fire("Setting", path)
 end)

@@ -21,6 +21,7 @@ C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 CreateFrame = function()
 	local f = { events = {} }
 	function f:RegisterEvent(event) self.events[event] = true end
+	function f:UnregisterEvent(event) self.events[event] = nil end
 	function f:SetScript(_, fn) self.script = fn end
 	frames[#frames + 1] = f
 	return f
@@ -56,7 +57,10 @@ local function dui(event, ...)
 end
 
 -- ---- load: the locale table, the real weights, the engine (already in NS), then Core ----------
+local function into(rel) return run(rel, NS) end
+T.libs(into, "early")
 run("Locales/Locales.lua", NS)
+T.libs(into, "late")
 run("Data/Weights.lua", NS)
 run("MyWeights.lua", NS)
 run("Core.lua", NS)
@@ -405,14 +409,41 @@ T.case("item data arriving does not rebuild what is owned unless some of it was 
 	NS.On("OwnedChanged", function() told = told + 1 end)
 	NS.On("ItemsArrived", function() arrived = arrived + 1 end)
 	local walks = WORLD.calls.BagLinks
+	local function heard()
+		for _, f in ipairs(frames) do
+			if f.events.GET_ITEM_INFO_RECEIVED then return true end
+		end
+		return false
+	end
+	-- (GloweyLib's Items.lua: the item-data event is heard only while something of ours waits. The
+	-- cases before left items loading: let go of them.)
+	NS.Items.Drop("GloweyGear")
+	T.eq(heard(), false, "nothing waits: nobody hears the item-data event")
 	for _ = 1, 5000 do fire("GET_ITEM_INFO_RECEIVED", 123, true) end
-	T.eq(#timers, 1, "five thousand arrivals are one timer"); tick()
+	T.eq(#timers, 0, "five thousand arrivals of items nobody waits for: no timer"); tick()
 	T.eq(told, 0, "nobody is told that what is owned changed: it did not")
-	T.eq(arrived, 1, "one 'items arrived' for the whole flood")
+	T.eq(arrived, 0, "nor that items arrived")
 	T.check(NS.Context() == ctx, "what is owned is not read again"); T.eq(WORLD.calls.BagLinks, walks, "the bags are not walked")
-	T.eq(NS.Perf.Sum("itemEvents") >= 5000, true, "and the flood is counted for /gear debug")
+	-- a verdict asked for an item still loading: that item is waited for, by its ID
+	local shown = T.item({ equipLoc = "INVTYPE_HAND", loaded = false, raw = { ITEM_MOD_STRENGTH_SHORT = 3 } })
+	local v, why = NS.Verdict(shown)
+	T.eq(v, nil, "no verdict yet"); T.eq(why, "pending", "it is loading")
+	T.eq(heard(), true, "the event is heard while it waits")
+	for _ = 1, 5000 do fire("GET_ITEM_INFO_RECEIVED", 123, true) end
+	T.eq(#timers, 0, "the flood of other items is still nothing")
+	T.load(shown)
+	for _ = 1, 50 do fire("GET_ITEM_INFO_RECEIVED", NS.Stats.ItemID(shown), true) end
+	T.eq(#timers, 1, "its arrival is one timer"); tick()
+	T.eq(arrived, 1, "one 'items arrived'")
+	T.eq(NS.Perf.Sum("itemEvents"), 1, "and it is counted for /gear debug")
+	T.eq(heard(), false, "nothing waits again: the event is let go")
+	T.check(NS.Context() == ctx, "what is owned is not read again")
 	WORLD.combat = true
-	fire("GET_ITEM_INFO_RECEIVED", 123, true); tick()
+	local other = T.item({ equipLoc = "INVTYPE_WRIST", loaded = false, raw = { ITEM_MOD_STRENGTH_SHORT = 3 } })
+	NS.Verdict(other)
+	WORLD.combat = true
+	T.load(other)
+	fire("GET_ITEM_INFO_RECEIVED", NS.Stats.ItemID(other), true); tick()
 	T.eq(arrived, 1, "in a fight not even that")
 	WORLD.combat = false
 	-- with an owned item still waiting for its data, it is
@@ -421,11 +452,13 @@ T.case("item data arriving does not rebuild what is owned unless some of it was 
 	fire("PLAYER_EQUIPMENT_CHANGED"); tick()
 	ctx = NS.Context()
 	T.eq(ctx.pending, 1, "one owned item is waiting")
+	T.eq(heard(), true, "and waited for")
 	fire("GET_ITEM_INFO_RECEIVED", 123, true); tick()
-	T.check(NS.Context() == ctx, "something else arrived: the waiting item is looked at, nothing is built")
+	T.check(NS.Context() == ctx, "something else arrived: nothing is built")
 	T.load(late)
-	fire("GET_ITEM_INFO_RECEIVED", 124, true); tick()
+	fire("GET_ITEM_INFO_RECEIVED", NS.Stats.ItemID(late), true); tick()
 	T.check(NS.Context() ~= ctx, "its arrival reads what is owned again"); T.eq(NS.Context().pending, 0, "and nothing waits now")
+	T.eq(heard(), false, "nor is the event heard")
 end)
 
 T.case("the pickers keep a chosen order, and dim what Daylight UI has switched off", function()
@@ -519,7 +552,7 @@ T.case("what our own code costs is counted, and /gear debug says it", function()
 	local all = table.concat(printed, "\n")
 	T.check(all:find("longest frame of our own work in the last minute, by part (ms): market 2.4, scoring 0.0", 1, true), "the longest frame by part:\n" .. all)
 	T.check(all:find("refreshes", 1, true) and all:find("reads of what is owned", 1, true) and all:find("paints", 1, true), "how often things happened")
-	T.check(all:find("120 item-data (2 a second)", 1, true), "item-data events a second")
+	T.check(all:find("120 item-data arrivals waited for (2 a second)", 1, true), "item-data arrivals a second")
 end)
 
 -- ---- the player's own stat weights (MyWeights.lua) ------------------------------------------

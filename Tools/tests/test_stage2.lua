@@ -708,6 +708,48 @@ T.case("the truth table: never a surface with neither, and the words for each st
 	rawset(_G, "Polestar", false)
 end)
 
+-- (Before GloweyLib's Handover.lua, what was taken sat in GloweyGearDB.overlap.took[guid][id]: the
+-- value to give back, true standing for one Polestar kept unset. Moved in as it was meant.)
+T.case("what an older version took is moved in once and given back exactly", function()
+	fresh()
+	local theirs, sets = { ["gear.tooltip"] = false, ["gear.bagArrows"] = false }, { n = 0 }
+	polestar(theirs, sets)
+	addons = { Polestar = true }
+	local guid = NS.Game.Guid()
+	local other = { ["Polestar:tips"] = "kept for another character" }
+	GloweyGearDB.overlap = { asked = { ["Polestar:tips"] = true, ["Polestar:bags"] = true },
+		took = { [guid] = { ["Polestar:tips"] = true, ["Polestar:bags"] = "theirs" }, ["Player-9-0000BEEF"] = other } }
+	Overlap.Changed()
+	T.eq(Overlap.Rivals("tips")[1].state, "ours", "the old record says we switched it off")
+	local o = GloweyGearDB.overlap
+	T.eq(o.took[guid], nil, "this character's old records moved out")
+	T.eq(o.took["Player-9-0000BEEF"], other, "another character's wait for that character")
+	T.eq(select(2, NS.Handover.Taken("GloweyGear", "Polestar:tips")), true, "the value to give back, as it was")
+	T.eq(select(2, NS.Handover.Taken("GloweyGear", "Polestar:bags")), "theirs", "exactly")
+	T.eq(sets.n, 0, "nothing of Polestar's written by the move")
+	-- given back: the value the old version kept
+	Overlap.Choose("tips", true)
+	T.eq(on(theirs["gear.tooltip"]), true, "theirs: Polestar's line back on, as the old record had it")
+	T.eq((NS.Handover.Taken("GloweyGear", "Polestar:tips")), false, "and nothing is held for it now")
+	Overlap.Choose("bags", true)
+	T.eq(theirs["gear.bagArrows"], "theirs", "the other given back exactly as kept")
+	-- a value the player changed since is theirs: the record goes, nothing is written
+	GloweyGearDB.overlap.took = { [guid] = { ["Polestar:tips"] = false }, ["Player-9-0000BEEF"] = other }
+	theirs["gear.tooltip"] = "player's own"
+	local n = sets.n
+	Overlap.Changed(); Overlap.Apply()
+	T.eq(theirs["gear.tooltip"], "player's own", "the player's own value stands")
+	T.eq(sets.n, n, "nothing written")
+	T.eq((NS.Handover.Taken("GloweyGear", "Polestar:tips")), false, "and nothing is held")
+	-- moved once: the old field is gone, so a second look moves nothing
+	T.eq(GloweyGearDB.overlap.took["Player-9-0000BEEF"], other, "only this character's own")
+	GloweyGearDB.overlap.took = nil
+	Overlap.Changed(); Overlap.Apply()
+	T.eq(GloweyGearDB.overlap.took, nil, "no old field made again")
+	T.check(type(GloweyGearDB.overlap.hand[guid].took) == "table", "the records live per character, by GUID")
+	rawset(_G, "Polestar", false)
+end)
+
 T.case("a quest reward's tooltip that comes without a link still gets its row", function()
 	T.reset()
 	character()

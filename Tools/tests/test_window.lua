@@ -474,7 +474,7 @@ T.case("a flood of item-data events rebuilds and repaints next to nothing", func
 	T.eq(WORLD.calls.ItemStats, stats, "no item read"); T.eq(WORLD.calls.BagLinks, walks, "what is owned not read again")
 	T.eq(NS.Perf.Sum("job"), jobs, "no new job"); T.eq(NS.Perf.Sum("refresh"), refreshes, "no refresh")
 	T.eq(NS.Perf.Sum("paint"), paints, "no paint"); T.eq(Window.S.running, false, "nothing running")
-	T.eq(NS.Perf.Sum("itemEvents") >= 5000, true, "and /gear debug counted the events")
+	T.eq(NS.Perf.Sum("itemEvents"), 0, "and not one of them reached us: nothing of ours waited (GloweyLib's Items.lua)")
 end)
 
 T.case("a new list is a new job; switched off is no job", function()

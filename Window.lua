@@ -45,16 +45,17 @@
 --                   as Daylight UI's own search for a linked item does, Window.lua:371; a 2.1.1
 --                   Submit(text) ignores it) after Window.ShowTab("buy") (Window.lua:225; the shown tab
 --                   is .tab on its frame, :31, :228). [a chat line saying what to type]
---   Money()         DaylightUI.MoneyString (DaylightUI\Core.lua:97). [the game's GetMoneyString]
+--   Money()         DaylightUI.MoneyString (DaylightUI\Core.lua:97), through GloweyLib's Text.Money.
+--                   [the game's GetMoneyString]
 --   SetSetting()    DaylightUI:Set(scope, path, value) (DaylightUI\Core.lua:889), as the owner's
 --                   other plugins write their own settings. [the control does nothing]
 --   ns.Pad          Guide.lua's wrapper round Daylight UI's controller kit. [mouse only]
 -- Everything else is DaylightUI.API (Skin, Text, Button, Close, Colors, Accent, Media).
 --
 -- luacheck: read globals CreateFrame UIParent C_Timer C_Item GameTooltip ITEM_QUALITY_COLORS
--- luacheck: read globals GetMoneyString geterrorhandler GetServerTime
+-- luacheck: read globals geterrorhandler GetServerTime
 
-local ADDON, ns = ...
+local _, ns = ...
 if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
@@ -850,26 +851,11 @@ local function SearchInGame(name)
 	return (pcall(bar.StartSearch, bar))
 end
 
-local Money
-ns.Money = function(copper) return Money(copper) end
-Money = function(copper)
-	local D = ns.DUI
-	if type(D) == "table" and type(D.MoneyString) == "function" then
-		local ok, text = pcall(D.MoneyString, copper)
-		if ok and type(text) == "string" and text ~= "" then return text end
-	end
-	if type(GetMoneyString) == "function" then
-		local ok, text = pcall(GetMoneyString, copper, true)
-		if ok and type(text) == "string" then return text end
-	end
-	return ("%dg %ds %dc"):format(math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
-end
+-- (GloweyLib's Text.lua: Daylight UI's own coins, else the game's GetMoneyString.)
+local function Money(copper) return ns.Text.Money(copper) end
+ns.Money = Money
 
-local function SetSetting(path, value)
-	local D = ns.DUI
-	if type(D) ~= "table" or type(D.Set) ~= "function" then return false end
-	return (pcall(D.Set, D, ADDON, path, value))
-end
+local function SetSetting(path, value) return ns.SetSetting(path, value) end
 
 local function Pad() return type(ns.Pad) == "table" and ns.Pad or nil end
 

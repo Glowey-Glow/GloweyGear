@@ -331,19 +331,13 @@ Check.OnResults = onResults
 -- ---------------------------------------------------------------------------------------------
 -- Check Prices: Daylight UI's own search, one item at a time
 -- ---------------------------------------------------------------------------------------------
--- The one adapter: Daylight UI's Auction House module, its Search.Item and its Buy.Pending, or
--- nil when anything is not as read.
+-- The one adapter: Daylight UI's Auction House module and its Search.Item, or nil when anything is
+-- not as read. (A purchase under way, Daylight UI's Buy.Pending or the game's buy dialog:
+-- GloweyLib's AH.Buying.)
 local function Dui()
 	local m = ns.Market.DuiAH()
 	if type(m) ~= "table" or type(m.Search) ~= "table" or type(m.Search.Item) ~= "function" then return nil end
 	return m
-end
-
-local function Buying(m)
-	local B = m.Buy
-	if type(B) ~= "table" or type(B.Pending) ~= "function" then return false end
-	local ok, what = pcall(B.Pending)
-	return ok and what ~= nil
 end
 
 local run   -- { ids, at, total, token }
@@ -384,8 +378,8 @@ Next = function()
 	if not m or not ns.Market.IsOpen() then return Check.Stop() end
 	local itemID = run.ids[run.at]
 	if not itemID then return Check.Stop() end
-	-- (Daylight UI is in the middle of a purchase: its line is left alone until it is done.)
-	if Buying(m) then
+	-- (A purchase is under way: its line is left alone until it is done.)
+	if ns.AH.Buying() then
 		C_Timer.After(0.5, Next)
 		return
 	end

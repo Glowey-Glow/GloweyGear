@@ -45,4 +45,4 @@ What's new in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 
-The shared code (Host.lua, Hub.lua, Update.lua, ErrorTag.lua, Guide.lua, TipFallback.lua) is GloweyLib, in its own repository (`E:\daylight\GloweyLib`). The packager puts it in the zip at `Libs/GloweyLib` (`.pkgmeta` externals, a pinned tag); for local work `Libs\GloweyLib` is a junction to that folder (`New-Item -ItemType Junction -Path Libs\GloweyLib -Target E:\daylight\GloweyLib`). Edit it there, never here, and follow its MINOR rule (its README).
+The shared code (ErrorTag.lua, Locale.lua, Text.lua, Host.lua, Hub.lua, Update.lua, Guide.lua, Items.lua, Settings.lua, AH.lua, Handover.lua, TipFallback.lua) is GloweyLib, in its own repository (`E:\daylight\GloweyLib`). The packager puts it in the zip at `Libs/GloweyLib` (`.pkgmeta` externals, a pinned tag); for local work `Libs\GloweyLib` is a junction to that folder (`New-Item -ItemType Junction -Path Libs\GloweyLib -Target E:\daylight\GloweyLib`). Edit it there, never here, and follow its MINOR rule (its README).

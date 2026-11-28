@@ -379,14 +379,17 @@ end)
 
 T.case("the house key without Daylight UI's module", function()
 	-- (The key is kept once known, and read again when it may have changed: each step here
-	-- is such a change.)
+	-- is such a change. GloweyLib's AH.lua keeps the module's record once found, as the game
+	-- keeps one: the module is switched off here, not taken away.)
 	local function house() Market.ForgetHouse(); return Market.House() end
 	local mod = w.ahmod
-	w.ahmod = nil
+	local ruleset = mod.ns.Ruleset
+	mod.enabled = false
 	T.eq(Market.House(), "US-PvE", "kept: no read until something says it may have changed")
 	T.eq(house(), "realm4407-Alliance", "the realm's number (from the GUID) and the faction")
 	T.eq(Market.DuiAH(), nil, "Daylight UI's Auction House is not reachable")
-	w.ahmod = { enabled = true, ns = { Ruleset = { Key = function() error("changed") end } } }
+	mod.enabled = true
+	mod.ns.Ruleset = { Key = function() error("changed") end }
 	T.eq(house(), "realm4407-Alliance", "an adapter that fails falls back")
 	-- the game gives no realm name (this client since 2026-11-20): the key does not change, and
 	-- two realms or two factions never share a house
@@ -403,8 +406,109 @@ T.case("the house key without Daylight UI's module", function()
 	WORLD.realm = "Test Realm"
 	T.eq(house(), "Test Realm-Horde", "a name alone will do when there is no number")
 	WORLD.guid, WORLD.faction = "Player-4407-00ABCDEF", "Alliance"
-	w.ahmod = mod
+	mod.ns.Ruleset = ruleset
 	T.eq(house(), "US-PvE", "back")
+end)
+
+-- (Gear 1.3.2 and before, without Daylight UI: houses under "realm<number>-<Faction>". The rules
+-- key, Daylight UI's or the game's own, names them now: the old ones are merged in once.)
+T.case("houses saved under the old keys move into the rules key once, newest per item, nothing deleted", function()
+	fresh()
+	local now = GetServerTime()
+	local function count(t)
+		local n = 0
+		for _ in pairs(t or {}) do n = n + 1 end
+		return n
+	end
+	local function has(e, text)
+		for _, x in ipairs(e.items) do
+			if x == text then return true end
+		end
+		return false
+	end
+	local oldEntry = { at = now - 50, readAt = now - 60, rows = 3, by = "own", lost = 1, lostRows = 2,
+		items = { "1001#900#4.4.10.4", "1005#100", "broken" }, fixP = { ["1005"] = 80, ["1001"] = 850 },
+		fixT = { ["1005"] = now - 40, ["1001"] = now - 200 } }
+	GloweyGearDB.houses = {
+		["realm4407-Alliance"] = oldEntry,
+		["US-PvE"] = { at = now - 100, readAt = now - 110, rows = 2, by = "dui", items = { "1001#500", "1002#700" },
+			fixP = { ["1002"] = 0, ["1001"] = 450 }, fixT = { ["1002"] = now - 90, ["1001"] = now - 30 } },
+		["realm4407-Horde"] = { at = now - 10, rows = 1, by = "own", items = { "1003#1" } },
+	}
+	GloweyGearDB.houseMoves = nil
+	local guid = "Player-4407-00ABCDEF"
+	GloweyGearDB.chars[guid] = GloweyGearDB.chars[guid] or {}
+	GloweyGearDB.chars[guid].seen = { house = "realm4407-Alliance", slots = {} }
+	Market.ForgetHouse()
+	T.eq(Market.House(), "US-PvE", "the rules key, Daylight UI's")
+	local e = GloweyGearDB.houses["US-PvE"]
+	T.eq(e.at, now - 50, "the newer list's time"); T.eq(e.by, "own", "who read it"); T.eq(e.rows, 3, "its rows")
+	T.eq(e.readAt, now - 60, "when its read began"); T.eq(e.lost, 1, "and what it could not read")
+	T.eq(e.items[1], "1001#900#4.4.10.4", "per item the newer list's entry wins")
+	T.check(has(e, "1005#100"), "the newer list's other items")
+	T.check(has(e, "1002#700"), "and the older list's items the newer one does not have")
+	T.check(not has(e, "1001#500"), "never two entries for one item")
+	T.check(has(e, "broken"), "the newer list's own strings stay as they were")
+	T.eq(#e.items, 4, "four entries")
+	T.eq(e.fixP["1001"], 450, "per item the newest correction"); T.eq(e.fixT["1001"], now - 30, "with its time")
+	T.eq(e.fixP["1005"], 80, "the old list's correction"); T.eq(e.fixP["1002"], 0, "and the other's")
+	T.eq((Market.Fixed("1005")), 80, "a correction newer than the list is in force")
+	T.eq(Market.Fixed("1002"), nil, "one older than the newer list's read is not")
+	T.eq(#Market.List().links, 3, "the list reads the three items")
+	-- nothing saved is deleted or changed
+	T.eq(GloweyGearDB.houses["realm4407-Alliance"], oldEntry, "the old entry stays")
+	T.eq(#oldEntry.items, 3, "untouched"); T.eq(count(oldEntry.fixP), 2, "with its corrections")
+	T.check(e.items ~= oldEntry.items and e.fixP ~= oldEntry.fixP, "the merged entry shares no table with it")
+	T.eq(#GloweyGearDB.houses["realm4407-Horde"].items, 1, "another faction's house is that character's to move")
+	T.eq(GloweyGearDB.houseMoves["realm4407-Alliance"].to, "US-PvE", "the move is noted")
+	T.eq(GloweyGearDB.houseMoves["realm4407-Horde"], nil, "only this character's own")
+	T.eq(GloweyGearDB.chars[guid].seen.house, "US-PvE", "Alert's last look is for the same house")
+	-- once: read again (login, entering the world), nothing moves twice
+	Market.ForgetHouse(); Market.House()
+	T.eq(#GloweyGearDB.houses["US-PvE"].items, 4, "read again: the same four")
+	GloweyGearDB.houses["US-PvE"] = { at = now + 1, rows = 1, by = "dui", items = { "1001#400" } }
+	Market.ForgetHouse(); Market.House()
+	T.eq(#GloweyGearDB.houses["US-PvE"].items, 1, "a new scan of the house: what was sold is not brought back")
+	-- the old entry written again (a session with no rules key): merged once more
+	oldEntry.at, oldEntry.items = now + 5, { "1009#50" }
+	Market.ForgetHouse(); Market.House()
+	local again = GloweyGearDB.houses["US-PvE"]
+	T.check(has(again, "1009#50") and has(again, "1001#400"), "what the old key got since is merged in too")
+	T.eq(again.at, now + 5, "the newest list's time")
+	Market.ForgetHouse(); Market.House()
+	T.eq(#GloweyGearDB.houses["US-PvE"].items, 2, "and only once")
+	GloweyGearDB.houses, GloweyGearDB.houseMoves = {}, nil
+	GloweyGearDB.chars[guid].seen = nil
+	Market.ForgetHouse()
+end)
+
+T.case("the rules key from the game itself, without Daylight UI's Auction House", function()
+	fresh()
+	local now = GetServerTime()
+	local mod = w.ahmod
+	mod.enabled = false
+	GloweyGearDB.houses = { ["realm4407-Alliance"] = { at = now - 5, rows = 1, by = "own", items = { "2001#10" } } }
+	GloweyGearDB.houseMoves = nil
+	Market.ForgetHouse()
+	T.eq(Market.House(), "realm4407-Alliance", "the game can't say its rules: the old key, as before")
+	T.eq(GloweyGearDB.houseMoves, nil, "and nothing moves")
+	-- (Forever: no trading realms; the region and the rules name the house: GloweyLib's AH.Rules.)
+	local rules = { [2] = true }
+	rawset(_G, "GetCurrentRegion", function() return 1 end)
+	rawset(_G, "RegionalUniqueNamesEnabled", function() return true end)
+	rawset(_G, "C_GameRules", { IsGameRuleActive = function(rule) return rules[rule] == true end })
+	rawget(_G, "Enum").GameRule = { HardcoreRuleset = 1, PvPRuleset = 2, RPRuleset = 3 }
+	Market.ForgetHouse()
+	T.eq(Market.House(), "US-PvP", "the game's rules key")
+	T.eq(GloweyGearDB.houses["US-PvP"].items[1], "2001#10", "the old house moved in")
+	T.check(GloweyGearDB.houses["realm4407-Alliance"] ~= nil, "and stays where it was")
+	mod.enabled = true
+	Market.ForgetHouse()
+	T.eq(Market.House(), "US-PvE", "Daylight UI's key comes first")
+	rawset(_G, "GetCurrentRegion", nil); rawset(_G, "RegionalUniqueNamesEnabled", nil); rawset(_G, "C_GameRules", nil)
+	rawget(_G, "Enum").GameRule = nil
+	GloweyGearDB.houses, GloweyGearDB.houseMoves = {}, nil
+	Market.ForgetHouse()
 end)
 
 T.case("what is saved, and old houses pruned at login", function()

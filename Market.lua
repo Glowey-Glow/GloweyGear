@@ -12,7 +12,8 @@
 --   Market.Scan()     -> ok, why   our own scan of the weapons and armor (Sweep.lua; our own
 --                        button only, never by itself)
 --   Market.Store(items, rows, startedAt, lost)   puts a finished scan of ours in place
---   Market.House()    -> the key the list is saved under
+--   Market.House()    -> the key the list is saved under (GloweyLib's AH.HouseKey; this character's
+--                        houses under the old realm-and-faction keys merged in once: MoveHouses)
 --   Market.IsOpen()   -> an Auction House is open
 --   Market.Debug()    -> lines for /gear debug: what Market saw, read and skipped, and why
 --   fires "MarketChanged" when a list is saved, "MarketProgress" (done, total) while reading
@@ -118,59 +119,138 @@ local function AH()
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Daylight UI's Auction House (internals: each behind one function, nil when not as read)
+-- Daylight UI's Auction House (internals: GloweyLib's AH.lua, each behind one function, nil when
+-- not as read)
 -- ---------------------------------------------------------------------------------------------
--- The module's table whether or not its window is the one in use:
--- DaylightUI:GetModule("AuctionHouse") (DaylightUI\Core.lua:721), registered with ns = ns
--- (DaylightUI_AuctionHouse\Module.lua:5-8), .enabled once it runs (DaylightUI\Core.lua:773).
-local function DuiModule()
-	local D = ns.DUI
-	if type(D) ~= "table" or type(D.GetModule) ~= "function" then return nil end
-	local ok, mod = pcall(D.GetModule, D, "AuctionHouse")
-	if not ok or type(mod) ~= "table" or mod.enabled ~= true or type(mod.ns) ~= "table" then return nil end
-	return mod.ns
-end
-
--- Daylight UI's Auction House when it is the one in use, else nil: not when DaylightMogul owns
--- the house (DaylightUI.ahMogul, Module.lua:18), and not when the player keeps the game's own
--- window (the module's "enabled" setting is its window swap: Options.lua:48, Windows\Swap.lua:49;
--- read through the public API.GetSetting). While this is not nil we never ask for the list.
-local function DuiAH()
-	local D = ns.DUI
-	if type(D) ~= "table" or D.ahMogul == true then return nil end
-	local m = DuiModule()
-	if not m then return nil end
-	local ok, on = pcall(ns.API.GetSetting, "AuctionHouse", "enabled")
-	if not ok or on ~= true then return nil end
-	return m
-end
+-- ns.AH.Module(): the module's table whether or not its window is the one in use
+-- (DaylightUI:GetModule("AuctionHouse"), .enabled once it runs). ns.AH.Dui(): the same only when it
+-- is the one in use: not when DaylightMogul owns the house (DaylightUI.ahMogul), and not when the
+-- player keeps the game's own window (the module's "enabled" setting is its window swap). While
+-- that is not nil we never ask for the list.
+local DuiModule, DuiAH = ns.AH.Module, ns.AH.Dui
 Market.DuiAH = DuiAH
 
--- Which Auction House this is: Daylight UI's ruleset key ("US-PvE", "US-Realm Name":
--- DaylightUI_AuctionHouse\Ruleset.lua:54) when its module is there, so both name a house the
--- same way. Without it: the realm and the faction, the realm by its NUMBER (Game.RealmID: the
--- game's own realm number, or the one inside the character's GUID), because the game stopped
--- giving realm names on this client on 2026-11-20 and a key made of an empty name would file
--- every realm's list under one house. The realm's name is used only when there is no number.
--- nil when neither is known: nothing is saved rather than saved under a shared key.
-local function DuiHouseKey()
-	local m = DuiModule()
-	local R = m and m.Ruleset
-	if type(R) ~= "table" or type(R.Key) ~= "function" then return nil end
-	local ok, key = pcall(R.Key)
-	if ok and type(key) == "string" and key ~= "" then return key end
-	return nil
+-- Which Auction House this is: ns.AH.HouseKey, Daylight UI's ruleset key ("US-PvE") when its
+-- module is there, else the same key read from the game (Forever: each set of rules is one house
+-- that its numbered realms and both factions share), so every plugin names a house the same way.
+-- Neither known: the key Gear used before, the realm and the faction, the realm by its NUMBER
+-- (Game.RealmID: the game's own realm number, or the one inside the character's GUID), because the
+-- game stopped giving realm names on this client on 2026-11-20 and a key made of an empty name
+-- would file every realm's list under one house; the realm's name only when there is no number.
+-- nil when nothing is known: nothing is saved rather than saved under a shared key.
+local function OldKeys()
+	local faction = Game.Faction() or "Neutral"
+	local keys = {}
+	local id = Game.RealmID()
+	if id then keys[#keys + 1] = "realm" .. id .. "-" .. faction end
+	local realm = Game.Realm()
+	if realm then keys[#keys + 1] = realm .. "-" .. faction end
+	return keys
+end
+Market.OldKeys = OldKeys
+
+-- THE MOVE TO THE RULES KEY. Without Daylight UI, Gear 1.3.2 and before saved a house under
+-- "realm<number>-<Faction>" (or "<Realm>-<Faction>"). Once the rules key is known, this
+-- character's old houses are merged into it (Market.MoveHouses): the newer list's every item, then
+-- the older list's items the newer one doesn't have; per item the newest correction; the newer
+-- list's own facts (when it was read, by whom, how many rows). The old entries stay as they were
+-- (nothing saved is deleted; they age out with Prune like any house). Done once: db.houseMoves[old]
+-- = { to = key, at = the old entry's newest time }, and again only if the old entry changed since
+-- (a session that had no rules key saved under the old one again).
+local function Stamp(e)
+	local t = math.max(tonumber(e.at) or 0, tonumber(e.asked) or 0, tonumber(e.readAt) or 0)
+	if type(e.fixT) == "table" then
+		for _, at in pairs(e.fixT) do
+			if type(at) == "number" and at > t then t = at end
+		end
+	end
+	return t
+end
+
+local function Copy(v)
+	if type(v) ~= "table" then return v end
+	local out = {}
+	for k, x in pairs(v) do out[k] = Copy(x) end
+	return out
+end
+
+local HOUSE_FIELDS = { "at", "rows", "by", "readAt", "lost", "lostRows" }
+
+-- One house entry made of two (neither is changed): see above.
+function Market.MergeHouse(a, b)
+	if type(a) ~= "table" then return Copy(b) end
+	if type(b) ~= "table" then return Copy(a) end
+	local newer, older = a, b
+	if (tonumber(b.at) or -1) > (tonumber(a.at) or -1) then newer, older = b, a end
+	local out = {}
+	for _, f in ipairs(HOUSE_FIELDS) do out[f] = newer[f] end
+	local asked = math.max(tonumber(a.asked) or 0, tonumber(b.asked) or 0)
+	if asked > 0 then out.asked = asked end
+	if type(newer.items) == "table" or type(older.items) == "table" then
+		local items, seen = {}, {}
+		for pass, list in ipairs({ newer.items, older.items }) do
+			for _, text in ipairs(type(list) == "table" and list or {}) do
+				local key = type(text) == "string" and text:match("^([^#]+)#") or nil
+				if key then
+					if not seen[key] then
+						seen[key] = true
+						items[#items + 1] = text
+					end
+				elseif pass == 1 then
+					items[#items + 1] = text   -- (the newer list's own, as it was)
+				end
+			end
+		end
+		out.items = items
+		if out.at == nil then out.at = older.at end
+	end
+	for _, e in ipairs({ newer, older }) do
+		if type(e.fixT) == "table" and type(e.fixP) == "table" then
+			out.fixT, out.fixP = out.fixT or {}, out.fixP or {}
+			for key, at in pairs(e.fixT) do
+				if type(at) == "number" and e.fixP[key] ~= nil and (out.fixT[key] == nil or at > out.fixT[key]) then
+					out.fixT[key], out.fixP[key] = at, e.fixP[key]
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- This character's old houses merged into key (the rules key). Returns how many were merged now.
+local decoded, decodedFrom   -- Market.List()'s answer and the saved entry it was made from
+function Market.MoveHouses(key, olds)
+	if type(key) ~= "string" or key == "" then return 0 end
+	local db = ns.DB()
+	local houses = db.houses
+	if type(db.houseMoves) ~= "table" then db.houseMoves = {} end
+	local moves = db.houseMoves
+	local n = 0
+	for _, old in ipairs(olds or OldKeys()) do
+		local src = houses[old]
+		if old ~= key and type(src) == "table" then
+			local stamp = Stamp(src)
+			local m = moves[old]
+			if not (type(m) == "table" and m.to == key and (tonumber(m.at) or -1) >= stamp) then
+				houses[key] = Market.MergeHouse(houses[key], src)
+				moves[old] = { to = key, at = stamp }
+				n = n + 1
+				-- (Alert.lua remembers the house its last look was for: the same house now.)
+				for _, c in pairs(type(db.chars) == "table" and db.chars or {}) do
+					if type(c) == "table" and type(c.seen) == "table" and c.seen.house == old then c.seen.house = key end
+				end
+			end
+		end
+	end
+	if n > 0 then decoded, decodedFrom = nil, nil end
+	return n
 end
 
 local function ReadHouse()
-	local key = DuiHouseKey()
-	if key then return key end
-	local faction = Game.Faction() or "Neutral"
-	local id = Game.RealmID()
-	if id then return "realm" .. id .. "-" .. faction end
-	local realm = Game.Realm()
-	if realm then return realm .. "-" .. faction end
-	return nil
+	local olds = OldKeys()
+	local key = ns.AH.HouseKey(olds[1])
+	if key and key ~= olds[1] then Market.MoveHouses(key, olds) end
+	return key
 end
 
 -- The key is asked for on every look at the saved list (several times a paint of the window),
@@ -255,8 +335,6 @@ local function Parse(text)
 	return key, copper
 end
 Market.Parse = Parse
-
-local decoded, decodedFrom   -- Market.List()'s answer and the saved entry it was made from
 
 local function Houses()
 	return ns.DB().houses
@@ -1256,8 +1334,8 @@ end
 -- everybody together one such scan in about fifteen minutes. A scan of ours would spend the one
 -- it needs, so none is offered; the list it fetches is read like any other.
 local function MogulOwns()
-	local D = ns.DUI
-	return type(D) == "table" and D.ahMogul == true
+	local _, owns = ns.AH.Mogul()
+	return owns
 end
 
 -- Other Auction House addons whose full scan asks for the game's whole-house list (the folder ->
@@ -1278,27 +1356,9 @@ end
 -- the TSM desktop app; LibTSMService/Source/Auction/Internal/FullScan.lua:48-50 returns early on
 -- this client) and Oribos Exchange (its data ships with the addon; it sends no Auction House
 -- requests).
-local function AuctionatorReplicates()
-	local A = rawget(_G, "Auctionator")
-	local C = type(A) == "table" and A.Config or nil
-	if type(C) ~= "table" or type(C.Get) ~= "function" or type(C.Options) ~= "table" or C.Options.REPLICATE_SCAN == nil then
-		return true     -- (not loaded yet, or another version: counted, as before)
-	end
-	local ok, on = pcall(C.Get, C.Options.REPLICATE_SCAN)
-	if not ok then return true end
-	return on == true
-end
-
-local SCANNERS = {
-	{ "DaylightMogul", "Daylight Mogul" },
-	{ "Auctionator", "Auctionator", AuctionatorReplicates },
-	{ "AuctionLite", "AuctionLite" },
-	{ "AuctionMaster", "AuctionMaster" },
-	{ "AuctionDB", "Auction House DataBase" },
-	{ "Auc-Advanced", "Auctioneer" },
-	{ "ForeverForge_Auction", "ForeverForge Auction" },
-}
-Market.SCANNERS = SCANNERS
+-- (The list and the reading: GloweyLib's AH.lua, ns.AH.SCANNERS and ns.AH.Scanners, the same
+-- seven, Auctionator only with its "replicate scan" option on.)
+Market.SCANNERS = ns.AH.SCANNERS
 
 -- The names of the ones running for this character, in SCANNERS' order. Running = loaded (every
 -- one of them loads at login when it's on), or a load-on-demand one ticked for this character
@@ -1307,46 +1367,7 @@ Market.SCANNERS = SCANNERS
 -- logged in (an addon switched on or off counts from the next reload, as the game loads it;
 -- `again` reads anew); before that, read on each ask. An option that decides whether it fills
 -- the list (Auctionator's) is read each time.
-local scanners
-local function Running(A, name)
-	if type(A.IsAddOnLoaded) == "function" then
-		local ok, loaded = pcall(A.IsAddOnLoaded, name)
-		if ok and loaded then return true end
-	end
-	if type(A.IsAddOnLoadOnDemand) ~= "function" or type(A.GetAddOnEnableState) ~= "function" then return false end
-	local okD, lod = pcall(A.IsAddOnLoadOnDemand, name)
-	if not (okD and lod) then return false end
-	local okG, guid = pcall(UnitGUID, "player")
-	guid = okG and plain(guid) or nil
-	local okS, state = pcall(A.GetAddOnEnableState, name, guid)
-	return okS and type(state) == "number" and state > 0
-end
-function Market.Others(again)
-	if not scanners or again then
-		local list = {}
-		local A = C_AddOns
-		if type(A) == "table" and type(A.DoesAddOnExist) == "function" then
-			for _, sc in ipairs(SCANNERS) do
-				local okE, exists = pcall(A.DoesAddOnExist, sc[1])
-				if okE and exists and Running(A, sc[1]) then list[#list + 1] = sc end
-			end
-		end
-		local okL, inGame = pcall(IsLoggedIn)
-		scanners = (okL and inGame) and list or nil
-		if not scanners then
-			local names = {}
-			for _, sc in ipairs(list) do
-				if not sc[3] or sc[3]() then names[#names + 1] = sc[2] end
-			end
-			return names
-		end
-	end
-	local names = {}
-	for _, sc in ipairs(scanners) do
-		if not sc[3] or sc[3]() then names[#names + 1] = sc[2] end
-	end
-	return names
-end
+Market.Others = ns.AH.Scanners
 
 function Market.CanScan()
 	if DuiAH() then return false, "dui" end
