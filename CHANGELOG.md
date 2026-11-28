@@ -1,5 +1,9 @@
 # Glowey's Gear
 
+## 1.3.3
+- The Upgrades for Sale list's scroll bar can be dragged, or its track clicked to jump there; the mouse wheel still scrolls it.
+- The Glowey's plugins settings window (without Daylight UI): its scroll bar can be dragged too.
+
 ## 1.3.2
 - The comparison beside an upgrade (in the Upgrades for Sale list, and on Glowey's Recipes' item tooltips) no longer shows twice: when the game's own comparison (Shift, or Always Compare Items) shows the same piece, Gear's steps aside until it goes, also while you hold Shift and move from item to item. When the two compare different pieces (a weaker ring, a piece in your bags), both still show, one on each side.
 

@@ -1370,6 +1370,20 @@ local function LayoutFoot(f, C)
 	return y + 6
 end
 
+-- The list as the thumb's grip sees it (Host.Grip: the thumb dragged, its track clicked).
+local gripCtl = {
+	range = function() local f = Window.frame return f and f.range or 0 end,
+	at = function() local f = Window.frame return f and f.scroll:GetVerticalScroll() or 0 end,
+	set = function(v)
+		local f = Window.frame
+		if f then f.scroll:SetVerticalScroll(math.max(0, math.min(f.range or 0, v))) end
+	end,
+}
+local function Grip(f)
+	local H = ns.Host
+	if H and H.Grip then H.Grip(f.thumb, f.scroll, gripCtl, -3) end
+end
+
 -- The thin bar on the list's right edge that says where a long list is scrolled to.
 function Window.Thumb()
 	local f = Window.frame
@@ -1379,6 +1393,7 @@ function Window.Thumb()
 	if range <= 0 or listH <= 0 then
 		f.thumb:Hide()
 		if H and H.ScrollArt then H.ScrollArt(f.thumb, f.scroll, 4) end
+		Grip(f)
 		return
 	end
 	local h = math.max(16, listH * listH / (listH + range))
@@ -1390,6 +1405,7 @@ function Window.Thumb()
 	f.thumb:Show()
 	-- (Blizzard Style without Daylight UI: the minimal scroll bar round it, its own color hidden.)
 	if H and H.ScrollArt and H.ScrollArt(f.thumb, f.scroll, 4) then f.thumb:SetAlpha(0) else f.thumb:SetAlpha(1) end
+	Grip(f)
 end
 
 local painting = false
