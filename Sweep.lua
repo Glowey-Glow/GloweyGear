@@ -286,17 +286,35 @@ local mine = false -- a message of ours is being sent (the hook below tells ours
 -- AuctionDB.ahBusy while they use the AH"); the client keeps only the newest pending request, so
 -- one of the two would go unanswered. Set while our sweep sends (not while it saves), and cleared
 -- only when we were the ones to set it.
-local weSetBusy = false
-local function TellAHDB()
+-- (One claim list shared with Glowey's Gear's sweep, _G.GloweyAHBusy: each addon names itself while
+-- it uses the Auction House, and the flag is cleared only when nobody is left. Each keeping its own
+-- "we set it" note let one clear the flag while the other was still mid-scan.)
+local function Claims()
+	local c = rawget(_G, "GloweyAHBusy")
+	if type(c) ~= "table" or type(c.owners) ~= "table" then
+		c = { owners = {}, set = false }
+		_G.GloweyAHBusy = c
+	end
+	return c
+end
+local function Claim(owner, on)
 	local A = rawget(_G, "AuctionDB")
+	local c = Claims()
+	c.owners[owner] = on and true or nil
 	if type(A) ~= "table" or type(A.LastPrice) ~= "function" then return end
-	local busy = Sweep.Running() and s.step ~= "save"
-	if busy and not A.ahBusy then
-		A.ahBusy, weSetBusy = true, true
-	elseif not busy and weSetBusy then
-		weSetBusy = false
+	if next(c.owners) ~= nil then
+		if not A.ahBusy then
+			A.ahBusy = true
+			c.set = true
+		end
+	elseif c.set then
+		c.set = false
 		if A.ahBusy == true then A.ahBusy = nil end
 	end
+end
+
+local function TellAHDB()
+	Claim("GloweyGear", Sweep.Running() and s.step ~= "save")
 end
 
 local function changed()
