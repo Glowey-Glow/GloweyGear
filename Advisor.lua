@@ -1570,11 +1570,30 @@ local function BuildPanel()
 	return p
 end
 
--- Our window flush against the right of the game's tab column, tops level, as tall as the window.
+-- Whether our window fits docked beside the game's: no other panel the game put beside its window
+-- (the center, right or double-wide spot of UIParentPanelManager.lua, where ours would sit over
+-- it), and its right edge on the screen. right = our right edge in the game window's units.
+local function DockFits(cf, right)
+	local get = rawget(_G, "GetUIPanel")
+	if type(get) == "function" then
+		for _, key in ipairs({ "center", "right", "doublewide" }) do
+			local ok, other = pcall(get, key)
+			if ok and type(other) == "table" and other ~= cf and other ~= V.panel then return false end
+		end
+	end
+	local screen = Num(UIParent, "GetRight") or Num(UIParent, "GetWidth")
+	if right and screen and screen > 0 then
+		local k = (cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+		if right * k > screen + 0.5 then return false end
+	end
+	return true
+end
+Advisor.DockFits = DockFits
+
+-- Our window flush against the right of the game's tab column, tops level, as tall as the window;
+-- false (nothing moved) when it doesn't fit there (DockFits).
 local function Dock(p, cf)
 	local k = (cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
-	S.dockK = k
-	if not HostCall("Rescale", p) then p:SetScale(k) end
 	local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
 	local reach = tabs and tabs.GetWidth and tabs:GetWidth() or 64
 	local ol, ot = 0, 0
@@ -1582,24 +1601,29 @@ local function Dock(p, cf)
 		local l, _, t = ns.Host.Outset(p)
 		ol, ot = l or 0, t or 0
 	end
+	local cr = Num(cf, "GetRight")
+	if not DockFits(cf, cr and (cr + reach + ol + PANEL_W) or nil) then return false end
+	S.dockK = k
+	if not HostCall("Rescale", p) then p:SetScale(k) end
 	p:ClearAllPoints()
 	p:SetPoint("TOPLEFT", cf, "TOPRIGHT", reach + ol, -ot)
 	local h = cf:GetHeight()
 	p:SetHeight(type(h) == "number" and h > 200 and h or PANEL_H)
 	p:SetWidth(PANEL_W)
+	return true
 end
 
 local function ShowPanel(mode)
 	local p = BuildPanel()
 	if not p then return false end
 	local cf = GameChar()
+	local wasDocked = S.mode == "game" and p:IsShown()
 	S.mode = mode
-	if mode == "game" and cf then
-		Dock(p, cf)
-	else
+	if not (mode == "game" and cf and Dock(p, cf)) then
 		S.mode, S.dockK = "free", nil
 		if not HostCall("Rescale", p) then p:SetScale(1) end
-		if not p:IsShown() then
+		-- (Out of a dock that no longer fits: to the middle, not left where it was.)
+		if not p:IsShown() or wasDocked then
 			p:ClearAllPoints()
 			p:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
 			p:SetSize(PANEL_W, PANEL_H)
@@ -1611,6 +1635,24 @@ local function ShowPanel(mode)
 	Advisor.Dirty(true)
 	return true
 end
+
+-- The game placed its panels again (one opened or closed beside its character window, the screen
+-- changed): docked, ours is checked again a frame later, once the game has placed them, and goes
+-- to a window of its own when it no longer fits beside it.
+local function Replaced()
+	if S.replaceSoon then return end
+	S.replaceSoon = true
+	C_Timer.After(0, function()
+		S.replaceSoon = false
+		local p, cf = V.panel, GameChar()
+		if S.mode ~= "game" or not (p and p:IsShown() and cf) then return end
+		local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
+		local reach = tabs and tabs.GetWidth and tabs:GetWidth() or 64
+		local cr = Num(cf, "GetRight")
+		if not DockFits(cf, cr and (cr + reach + PANEL_W) or nil) then ShowPanel("free") end
+	end)
+end
+Advisor.Replaced = Replaced
 
 function Advisor.Close()
 	local p = V.panel
@@ -1689,6 +1731,8 @@ function Advisor.AttachGame()
 	if hook and type(cf.UpdateTabLayout) == "function" then
 		pcall(hook, cf, "UpdateTabLayout", function() pcall(Advisor.PaintSideTab) end)
 	end
+	-- (UpdateUIPanelPositions: UIParentPanelManager.lua:1192, the global every panel change calls.)
+	if hook and type(rawget(_G, "UpdateUIPanelPositions")) == "function" then pcall(hook, "UpdateUIPanelPositions", Replaced) end
 	if cf:IsVisible() then Advisor.GameShown() end
 	return true
 end

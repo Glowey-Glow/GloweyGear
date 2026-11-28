@@ -985,6 +985,48 @@ T.case("the windows traded in a fight: the tab follows once Daylight UI trades t
 	rawset(_G, "CharacterFrame", false)
 end)
 
+T.case("docked beside the game's window only where it fits: on the screen, no panel of the game's there", function()
+	T.reset()
+	Advisor.S.mode = nil
+	w.DUI.Char = nil
+	local cf = frame(UIParent)
+	cf.shown, cf.height = true, 484
+	cf.ModeTabs = frame(cf); cf.ModeTabs.width = 64; cf.ModeTabs.Tabs = {}
+	local right = 400
+	cf.GetRight = function() return right end
+	rawset(_G, "CharacterFrame", cf)
+	local center
+	rawset(_G, "GetUIPanel", function(key) if key == "center" then return center end end)
+	T.eq(Advisor.Open(), true, "opens")
+	T.eq(Advisor.S.mode, "game", "docked: 400 + 64 + 720 fits in 1920")
+	Advisor.Close()
+	right = 1300
+	Advisor.Open()
+	T.eq(Advisor.S.mode, "free", "its right edge past the screen's: a window of its own")
+	local panel
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisor" then panel = fr end end
+	T.eq(panel.points[1][1], "CENTER", "in the middle of the screen")
+	Advisor.Close()
+	right = 400
+	center = frame(UIParent)   -- (a panel the game put beside its window: the spellbook, say)
+	Advisor.Open()
+	T.eq(Advisor.S.mode, "free", "not over a panel of the game's")
+	Advisor.Close()
+	-- docked, then the game puts a panel beside it: UpdateUIPanelPositions, checked a frame later
+	center = nil
+	Advisor.Open()
+	T.eq(Advisor.S.mode, "game", "docked again")
+	center = frame(UIParent)
+	Advisor.Replaced()
+	w.frames(2)
+	T.eq(Advisor.S.mode, "free", "moved to a window of its own"); T.eq(panel.points[1][1], "CENTER", "out of the way")
+	T.eq(panel:IsShown(), true, "still open")
+	Advisor.Close()
+	cf:Hide()
+	rawset(_G, "GetUIPanel", nil)
+	rawset(_G, "CharacterFrame", false)
+end)
+
 T.case("the option is registered and shown on Gear's first page", function()
 	-- (Core.lua's pages, as Daylight UI and Host.lua draw them.)
 	T.eq(NS.DEFAULTS.advisorTab, true, "on by default")
