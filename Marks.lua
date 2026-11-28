@@ -25,7 +25,8 @@
 -- better in the off hand reads "... your Off Hand".
 -- An item with a Use, proc or Equip effect the score does not know gets a second line saying so
 -- (Stats.Uncounted).
---   same    wearable now, no better than the best owned               "No better than your Chest"
+--   same    wearable now, no better than the best owned               "12% worse than your Chest"
+--           (the same score as the best owned: "No better than your Chest")
 --   none    wearable, but it has no stat the spec's weights count     "No stats your spec uses"
 --   later   only the level is missing                                 "Wearable at level 40"
 --   skill   a weapon type the class can train and has not             "Needs a weapon skill ..."
@@ -159,7 +160,13 @@ function Marks.Advice(v, minGain)
 	elseif kind == "empty" then
 		text = L["Fills your empty %s slot"]:format(Marks.SlotName(v.group))
 	elseif kind == "same" then
-		text = L["No better than your %s"]:format(Marks.SlotName(v.group))
+		-- (Worse: by how much, as an upgrade says how much better. The same score: no better.)
+		local pct = tonumber(v.pct)
+		if pct and pct < 0 and math.floor(-pct * 10 + 0.5) >= 1 then
+			text = L["%s%% worse than your %s"]:format(Marks.Percent(-pct), Marks.SlotName(v.group))
+		else
+			text = L["No better than your %s"]:format(Marks.SlotName(v.group))
+		end
 	elseif kind == "none" then
 		text = L["No stats your spec uses"]
 	elseif kind == "later" then

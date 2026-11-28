@@ -1,6 +1,7 @@
 # Glowey's Gear
 
 ## 1.4.0
+- Gear Advice on a worse item says by how much: "12% worse than your Main Hand" in place of "No better than your Main Hand" (an item that scores the same still says No better).
 - /gear in a fight right after logging in or a reload no longer shows "Interface action failed because of an AddOn". The list's scroll bar and the controller cursor no longer reach the game's controller code during a fight (it refuses addons then); they catch up as soon as the fight ends, and on a controller the cursor goes to the window if it's still open.
 - Prices Outdated: when the Auction House scan is a day old or more, Upgrades for Sale and the Gear Advisor grey out the items for sale and show "Prices Outdated" over the list (the rows still open and right-click). A picked item's price line in the Gear Advisor says it may have changed.
 - Fixed: under the game's secret-value rules, the comparison beside an Upgrades for Sale item no longer shows an error when a tooltip's position is hidden from addons (it goes on the right instead), and the Gear Advisor's side tab and docked window no longer error when the character window's size, layer or scale is hidden.

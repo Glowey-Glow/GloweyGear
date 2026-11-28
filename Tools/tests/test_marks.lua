@@ -217,7 +217,9 @@ T.case("the words for every kind of verdict, in English", function()
 	T.eq(text, "+44% over your Off Hand", "the hand it would go in")
 
 	text, color, kind = M.Advice(v({ gain = -3, pct = -30, replaces = {} }), 3)
-	T.eq(text, "No better than your Chest", "not an upgrade"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
+	T.eq(text, "30% worse than your Chest", "worse: by how much (2026-11-28)"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
+	T.eq(M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0), "No better than your Chest", "the same score: no better")
+	T.eq(M.Advice(v({ gain = -0.01, pct = -0.01, replaces = {} }), 0), "No better than your Chest", "a loss that rounds to nothing: no better")
 	T.eq(M.Text(v({ gain = -3, pct = -30, replaces = {} }), 3), nil, "no short form")
 	T.eq(select(3, M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0)), "same", "an equal item is not an upgrade, even at 0")
 
@@ -266,6 +268,7 @@ T.case("every language fills its holes", function()
 		{ "Better than your %s", { "SLOT" }, { "SLOT" } },
 		{ "Fills your empty %s slot", { "SLOT" }, { "SLOT" } },
 		{ "No better than your %s", { "SLOT" }, { "SLOT" } },
+		{ "%s%% worse than your %s", { "PCT", "SLOT" }, { "PCT", "SLOT" } },
 		{ "Wearable at level %d", { 40 }, { "40" } },
 		{ "No stats your spec uses", {}, {} },
 		{ "Needs a weapon skill you have not trained", {}, {} },
@@ -311,7 +314,7 @@ T.case("the tooltip row's contract", function()
 	T.eq(rows[1].value, "+50% over your Head", "the verdict in words"); T.eq(rows[1].color, M.COLOR.good, "its color is a { r, g, b } table")
 	T.eq(#rows[1].color, 3, "three numbers")
 	rows = tooltip(worse)
-	T.eq(rows[1].value, "No better than your Head", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
+	T.eq(rows[1].value, "50% worse than your Head", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
 	T.eq(#tooltip(worn), 0, "what is worn gets no row")
 	T.eq(#tooltip(cloth), 1, "lighter armor is still gear for the class")
 	T.eq(#tooltip(potion), 0, "not gear: no row")
@@ -329,7 +332,7 @@ T.case("the tooltip row's contract", function()
 	WORLD.bags = { better }
 	owned()
 	T.eq(tooltip(better)[1].value, "+50% over your Head", "hovering the carried copy: still an upgrade over what is worn")
-	T.eq(tooltip(worse)[1].value, "No better than your Head", "others are compared with the best owned")
+	T.eq(tooltip(worse)[1].value, "67% worse than your Head", "others are compared with the best owned")
 
 	-- the switches
 	set("tooltips", false)
@@ -422,7 +425,7 @@ T.case("what refreshes, and that a burst is one repaint", function()
 	fire("PLAYER_EQUIPMENT_CHANGED"); tick(); tick()
 	T.eq(bags.repaints, before + 4, "an equipment change repaints")
 	T.eq(#tooltip(better), 0, "the helm now worn has no row")
-	T.eq(tooltip(worn)[1].value, "No better than your Head", "the old one, now in the bags, is no upgrade")
+	T.eq(tooltip(worn)[1].value, "33% worse than your Head", "the old one, now in the bags, is no upgrade")
 	-- settings of ours
 	local n = bags.repaints
 	for _, path in ipairs({ "minGain", "bestArmor", "bagMarks", "bagCorner", "enabled", "tooltips" }) do
