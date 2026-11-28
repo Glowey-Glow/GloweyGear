@@ -384,3 +384,4 @@ L["Holding two weapons changes how much your Hit is worth: %s points."] = "Tenir
 L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "Tenir une arme au lieu de deux change ce que vaut votre toucher : %s points."
 L["Two Weapons"] = "Deux armes"
 L["One Weapon"] = "Une arme"
+L["Advisor"] = "Conseiller"

@@ -388,3 +388,4 @@ L["Holding two weapons changes how much your Hit is worth: %s points."] = "С д
 L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "С одним оружием вместо двух ваша меткость стоит по-другому: %s очков."
 L["Two Weapons"] = "Два оружия"
 L["One Weapon"] = "Одно оружие"
+L["Advisor"] = "Советник"

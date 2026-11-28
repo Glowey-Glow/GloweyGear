@@ -756,6 +756,67 @@ T.case("Daylight UI's window: opened through the game's with a mouse, alone with
 	w.DUI.Char = nil
 end)
 
+T.case("Daylight UI's header: one tab however the attach went, and a short label when the long one has no room", function()
+	T.reset()
+	local C = fakeDui()
+	local f = C.window
+	-- a try that fails partway (after the tab went in): still one tab, and it counts as there
+	local paint = C.Window.PaintTabs
+	C.Window.PaintTabs = function() error("boom") end
+	T.eq(Advisor.AttachDui(), true, "the tab went in before the error")
+	C.Window.PaintTabs = paint
+	T.eq(#f.tabs, 3, "one tab of ours")
+	T.eq(Advisor.AttachDui(), true, "attached"); T.eq(#f.tabs, 3, "still one")
+	-- the window's tab list made again without ours: it goes back in, once
+	table.remove(f.tabs, 3)
+	T.eq(Advisor.AttachDui(), true, "back in"); T.eq(#f.tabs, 3, "one again"); T.eq(f.tabs[3].id, Advisor.PAGE, "ours")
+
+	-- the room: tabs whose text is measured (6 px a letter), the name and level line, the X
+	C = fakeDui()
+	f = C.window
+	local function tabOf(parent, text)
+		local b = frame(parent)
+		b.text = A.Text(b)
+		b.text:SetText(text)
+		function b.FitWidth(pad, min) b:SetWidth(math.max(min or 24, #(b.text.words or "") * 6 + (pad or 4))) end
+		function b.Pick() end
+		b.FitWidth(4, 30)
+		return b
+	end
+	w.DUI.Widgets.Tab = function(parent, text) return tabOf(parent, text) end
+	f.tabs = {}
+	for _, name in ipairs({ "Character", "Reputation", "Skills", "PvP", "Currency", "Statistics" }) do
+		local b = tabOf(f, name)
+		b.id = name:lower()
+		f.tabs[#f.tabs + 1] = b
+	end
+	f.title, f.sub = A.Text(f), A.Text(f)
+	f.title:SetText("Glowey")
+	f.sub:SetText("Level 60 Human Warrior")
+	f.close = frame(f)
+	f.close.width = 24
+	C.Window.TAB_MIN = 30
+	w.DUI.Win.TAB_GAP, w.DUI.Win.EDGE = 14, 16
+	local width = 1000
+	C.Window.Width = function() return width end
+	C.Window.TabShown = function() return true end
+	T.eq(Advisor.AttachDui(), true, "the tab goes in")
+	local ours = f.tabs[#f.tabs]
+	T.eq(ours.label, "Gear Advisor", "room for the whole name at 1000 wide")
+	T.eq(ours.text.words, "Gear Advisor", "and it says so")
+	-- 780 wide (the tabs' icons), with a long title and name
+	width = 780
+	f.title:SetText("Glowey, Champion of the Frozen Wastes of Northrend")
+	C.Window.PaintHeader = C.Window.PaintHeader or function() end
+	T.eq(Advisor.FitTab(C, w.DUI, ours), true, "the label changes")
+	T.eq(ours.label, "Advisor", "the short one"); T.eq(ours.text.words, "Advisor", "said in full, nothing cut")
+	width = 1000
+	f.title:SetText("Glowey")
+	Advisor.FitTab(C, w.DUI, ours)
+	T.eq(ours.label, "Gear Advisor", "and back with room again")
+	w.DUI.Char = nil
+end)
+
 T.case("an older Daylight UI keeps the game's window out of sight: the advisor opens on its own", function()
 	T.reset()
 	local C = fakeDui()

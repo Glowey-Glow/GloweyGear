@@ -1387,34 +1387,120 @@ local PAGE = {
 }
 Advisor.PAGE_DEF = PAGE
 
--- Puts the tab in Daylight UI's character window (once per window); true when it is there.
+-- A text's whole width as the client measures it (squeezed or not), or 0.
+local function TextW(fs)
+	if type(fs) ~= "table" then return 0 end
+	local most = 0
+	for _, name in ipairs({ "GetUnboundedStringWidth", "GetStringWidth" }) do
+		local get = fs[name]
+		if type(get) == "function" then
+			local ok, n = pcall(get, fs)
+			if ok and tonumber(n) and n > most then most = n end
+		end
+	end
+	return most
+end
+local function Num(frame, name)
+	local fn = type(frame) == "table" and frame[name]
+	if type(fn) ~= "function" then return nil end
+	local ok, n = pcall(fn, frame)
+	return ok and tonumber(n) or nil
+end
+
+-- The tab's label: "Gear Advisor" when the header has room for it beside the name and level line,
+-- the X (and the swap icon) and every other tab shown (Window.LayoutTabs lays them out right to
+-- left from the X: Window.lua:117-135), else "Advisor" (780 wide with the tabs' icons, a long
+-- name, a long language). Measured, never cut. True when the label changed.
+function Advisor.FitTab(C, D, b)
+	local f = C.window
+	if type(b) ~= "table" or type(b.text) ~= "table" or type(b.text.SetText) ~= "function" or type(b.FitWidth) ~= "function" then
+		return false
+	end
+	local Win = type(D) == "table" and type(D.Win) == "table" and D.Win or {}
+	local gap = tonumber(Win.TAB_GAP) or 14
+	local min = tonumber(C.Window.TAB_MIN) or 30
+	local width = type(C.Window.Width) == "function" and tonumber((select(2, pcall(C.Window.Width)))) or Num(f, "GetWidth") or 0
+	-- What the header holds besides our tab, from the left: the title's inset and the longer of the
+	-- name and the level line, then the other tabs shown, then the X and the icons beside it.
+	local fl = Num(f, "GetLeft")
+	local left = (fl and Num(f.title, "GetLeft")) and (Num(f.title, "GetLeft") - fl) or (tonumber(Win.EDGE) or 16)
+	local need = left + math.max(TextW(f.title), TextW(f.sub)) + gap
+	for _, t in ipairs(f.tabs) do
+		local on = t ~= b and type(t.IsShown) == "function" and t:IsShown()
+		if t ~= b and type(C.Window.TabShown) == "function" then
+			local ok, shown = pcall(C.Window.TabShown, t.id)
+			if ok then on = shown == true end
+		end
+		if on then need = need + (Num(t, "GetWidth") or min) + gap end
+	end
+	local right = f.headerRight or f.close
+	local fr, rl = Num(f, "GetRight"), Num(right, "GetLeft")
+	need = need + ((fr and rl) and (fr - rl) or 40 + (f.swap and 30 or 0)) + gap
+	local full, short = L["Gear Advisor"], L["Advisor"]
+	local was = b.label
+	b.text:SetText(full)
+	b.FitWidth(4, min)
+	local label = full
+	if width > 0 and need + (Num(b, "GetWidth") or 0) > width then
+		label = short
+		b.text:SetText(short)
+		b.FitWidth(4, min)
+	end
+	b.label = label
+	return was ~= nil and was ~= label
+end
+
+-- (Daylight UI paints the name and level line as its window opens: the room is measured again
+-- then, and the tabs laid out again when the label changed. A hook put in once per window.)
+local function FitHook(C, D)
+	local Wn = C.Window
+	if S.fitHooked == Wn or type(Wn.PaintHeader) ~= "function" then return end
+	local hook = rawget(_G, "hooksecurefunc")
+	if type(hook) ~= "function" then return end
+	if pcall(hook, Wn, "PaintHeader", function()
+		local b = S.duiTab
+		if not b or S.duiWindow ~= C.window then return end
+		local ok, changed = pcall(Advisor.FitTab, C, D, b)
+		if ok and changed then pcall(Wn.LayoutTabs) end
+	end) then S.fitHooked = Wn end
+end
+
+-- Puts the tab in Daylight UI's character window (once per window); true when it is there. (Our tab
+-- is looked for in the window's tabs first, so a try that failed partway never leaves two.)
 function Advisor.AttachDui()
 	local C, D = DuiChar()
 	if not C then return false end
 	local f = C.window
-	if S.duiWindow == f then
+	local have
+	for _, t in ipairs(f.tabs) do if type(t) == "table" and t.id == Advisor.PAGE then have = t end end
+	if S.duiWindow == f and have then
 		pcall(PageEntry, C)
 		return true
 	end
 	local ok = pcall(function()
 		C.Window.Register(Advisor.PAGE, PAGE)
 		PageEntry(C)
-		local size = type(D.Win) == "table" and D.Win.TAB_SIZE or nil
-		local b = D.Widgets.Tab(f, L["Gear Advisor"], { size = size, paintLine = function(t)
-			if type(C.Colors) == "table" and type(C.Colors.Tab) == "function" then C.Colors.Tab(t, 1) end
-		end })
-		b.id = Advisor.PAGE
-		b:SetScript("OnClick", function(self)
-			PageEntry(C)
-			C.Follow.Select(self.id)
-		end)
-		f.tabs[#f.tabs + 1] = b
+		local b = have or (S.duiWindow == f and S.duiTab) or nil
+		if not b then
+			local size = type(D.Win) == "table" and D.Win.TAB_SIZE or nil
+			b = D.Widgets.Tab(f, L["Gear Advisor"], { size = size, paintLine = function(t)
+				if type(C.Colors) == "table" and type(C.Colors.Tab) == "function" then C.Colors.Tab(t, 1) end
+			end })
+			b.id = Advisor.PAGE
+			b:SetScript("OnClick", function(self)
+				PageEntry(C)
+				C.Follow.Select(self.id)
+			end)
+		end
+		if not have then f.tabs[#f.tabs + 1] = b end
+		S.duiWindow, S.dui, S.duiTab = f, C, b
+		C.Window.LayoutTabs()
+		Advisor.FitTab(C, D, b)
 		C.Window.LayoutTabs()
 		C.Window.PaintTabs()
+		FitHook(C, D)
 	end)
-	if not ok then return false end
-	S.duiWindow, S.dui = f, C
-	return true
+	return ok or S.duiWindow == f
 end
 
 -- ---------------------------------------------------------------------------------------------
