@@ -1452,7 +1452,11 @@ local function Num(frame, name)
 	local fn = type(frame) == "table" and frame[name]
 	if type(fn) ~= "function" then return nil end
 	local ok, n = pcall(fn, frame)
-	return ok and tonumber(n) or nil
+	if not ok then return nil end
+	-- (A secret number, as a secret-anchored frame's edges are on this client: none. Asked first.)
+	local isSecret = rawget(_G, "issecretvalue")
+	if isSecret and isSecret(n) then return nil end
+	return tonumber(n)
 end
 
 -- The tab's label: "Gear Advisor" when the header has room for it beside the name and level line,
@@ -1631,7 +1635,7 @@ local function DockFits(cf, right)
 	end
 	local screen = Num(UIParent, "GetRight") or Num(UIParent, "GetWidth")
 	if right and screen and screen > 0 then
-		local k = (cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+		local k = (Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
 		if right * k > screen + 0.5 then return false end
 	end
 	return true
@@ -1641,9 +1645,9 @@ Advisor.DockFits = DockFits
 -- Our window flush against the right of the game's tab column, tops level, as tall as the window;
 -- false (nothing moved) when it doesn't fit there (DockFits).
 local function Dock(p, cf)
-	local k = (cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+	local k = (Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
 	local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
-	local reach = tabs and tabs.GetWidth and tabs:GetWidth() or 64
+	local reach = Num(tabs, "GetWidth") or 64
 	local ol, ot = 0, 0
 	if ns.Host and ns.Host.Outset then
 		local l, _, t = ns.Host.Outset(p)
@@ -1655,8 +1659,8 @@ local function Dock(p, cf)
 	if not HostCall("Rescale", p) then p:SetScale(k) end
 	p:ClearAllPoints()
 	p:SetPoint("TOPLEFT", cf, "TOPRIGHT", reach + ol, -ot)
-	local h = cf:GetHeight()
-	p:SetHeight(type(h) == "number" and h > 200 and h or PANEL_H)
+	local h = Num(cf, "GetHeight")
+	p:SetHeight(h and h > 200 and h or PANEL_H)
 	p:SetWidth(PANEL_W)
 	return true
 end
@@ -1695,7 +1699,7 @@ local function Replaced()
 		local p, cf = V.panel, GameChar()
 		if S.mode ~= "game" or not (p and p:IsShown() and cf) then return end
 		local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
-		local reach = tabs and tabs.GetWidth and tabs:GetWidth() or 64
+		local reach = Num(tabs, "GetWidth") or 64
 		local cr = Num(cf, "GetRight")
 		if not DockFits(cf, cr and (cr + reach + PANEL_W) or nil) then ShowPanel("free") end
 	end)
@@ -1729,9 +1733,13 @@ function Advisor.PaintSideTab()
 	else
 		tab:SetPoint("TOPLEFT", cf, "TOPRIGHT", 0, -30)
 	end
-	tab:SetScale((cf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
-	tab:SetFrameStrata(cf:GetFrameStrata() or "MEDIUM")
-	tab:SetFrameLevel((cf:GetFrameLevel() or 0) + 10)
+	tab:SetScale((Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1))
+	-- (The strata can be secret on this client: a plain one, else MEDIUM.)
+	local ok, strata = pcall(cf.GetFrameStrata, cf)
+	local isSecret = rawget(_G, "issecretvalue")
+	if not ok or type(strata) ~= "string" or (isSecret and isSecret(strata)) then strata = "MEDIUM" end
+	tab:SetFrameStrata(strata)
+	tab:SetFrameLevel((Num(cf, "GetFrameLevel") or 0) + 10)
 	local open = S.mode == "game" and V.panel ~= nil and V.panel:IsShown() == true
 	if tab.SetChecked then pcall(tab.SetChecked, tab, open) end
 	tab:Show()

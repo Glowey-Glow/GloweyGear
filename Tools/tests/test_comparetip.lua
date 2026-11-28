@@ -324,4 +324,23 @@ T.case("a tooltip with no shoppingTooltips: our own, even with Daylight UI", fun
 	Tip.Hide()
 end)
 
+T.case("secret edges (a secret-anchored tooltip on this client): no error, the default side", function()
+	-- (A secret number can't be compared or used in sums: a table stands in, so any of that errors.)
+	local SECRET = {}
+	issecretvalue = function(v) return v == SECRET end
+	main.left, main.right = SECRET, SECRET
+	main.gloweySide, main.gloweyPlaced = nil, nil
+	Tip.Show(main, { link = "item:200", replaces = { link = "item:100" } })
+	T.eq(side(), "TOPLEFT", "the item's edges unreadable: on the right, the default")
+	main.left, main.right = 600, 900
+	gameShows("item:999")
+	S1.left = SECRET
+	Tip.Place(main)
+	T.check(true, "the game's comparison with a secret edge: no error")
+	gameGoes()
+	S1.left = 900
+	Tip.Hide()
+	issecretvalue = nil
+end)
+
 return T.done()

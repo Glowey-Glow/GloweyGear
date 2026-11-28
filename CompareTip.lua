@@ -64,6 +64,18 @@ local shownKey            -- the piece ours shows (its Stats.Key)
 local mine                -- the tooltip ours is in now: one of the game's two, or `own`
 local gameSeen = false    -- the game's comparison was up beside shownFor (so its Clear counts)
 local placed = setmetatable({}, { __mode = "k" })   -- [tooltip] = { side, main } as last anchored
+
+-- A frame's number, or nil when it has none or it is secret (an edge of a tooltip anchored to a
+-- secret-anchored frame is secret on this client: comparing it errors). Asked before tonumber.
+local function Num(frame, name)
+	local fn = type(frame) == "table" and frame[name]
+	if type(fn) ~= "function" then return nil end
+	local ok, n = pcall(fn, frame)
+	if not ok then return nil end
+	local isSecret = rawget(_G, "issecretvalue")
+	if isSecret and isSecret(n) then return nil end
+	return tonumber(n)
+end
 local hooked = setmetatable({}, { __mode = "k" })   -- the tooltips whose OnHide we hooked
 local busy = false
 
@@ -130,7 +142,7 @@ end
 -- The game's comparison, when it is showing beside `main` (and isn't ours): the side it took.
 local function SideOf(s, main)
 	if type(s) == "table" and s ~= mine and s.IsShown and s:IsShown() and s.GetOwner and s:GetOwner() == main then
-		local sl, ml = s:GetLeft(), main:GetLeft()
+		local sl, ml = Num(s, "GetLeft"), Num(main, "GetLeft")
 		if sl and ml then return sl < ml and "left" or "right" end
 	end
 	return nil
@@ -199,11 +211,12 @@ local function SideFor(main)
 	if type(p) == "table" and (side == "left" or side == "right") and main.GetOwner and p.owner == main:GetOwner() then
 		return side
 	end
-	local left, right = main:GetLeft(), main:GetRight()
+	-- (An edge it can't read, or a secret one: the default side, right.)
+	local left, right = Num(main, "GetLeft"), Num(main, "GetRight")
 	local screen = rawget(_G, "GetScreenWidth")
-	local width = screen and screen() or 0
+	local width = screen and tonumber(screen()) or 0
 	if left and right then
-		local scale = (main:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+		local scale = (Num(main, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
 		return (width - right * scale) >= left * scale and "right" or "left"
 	end
 	return "right"
@@ -234,7 +247,7 @@ local function Fill(f, main)
 	local h = f.CompareHeader
 	if type(h) == "table" and h.Label then
 		h.Label:SetText(header)
-		h:SetWidth((h.Label:GetWidth() or 60) + HEADER_PAD)
+		h:SetWidth((Num(h.Label, "GetWidth") or 60) + HEADER_PAD)
 		h:Show()
 	end
 	local lines = Delta(row.link, row.rep)

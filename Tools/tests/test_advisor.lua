@@ -1039,6 +1039,39 @@ T.case("docked beside the game's window only where it fits: on the screen, no pa
 	rawset(_G, "CharacterFrame", false)
 end)
 
+T.case("secret numbers and strata on the game's window (this client): no error, plain fallbacks", function()
+	T.reset()
+	Advisor.S.mode = nil
+	w.DUI.Char = nil
+	-- (A secret can't be compared or used in sums: a table stands in, so any of that errors.)
+	local SECRET = {}
+	rawset(_G, "issecretvalue", function(v) return v == SECRET end)
+	local cf = frame(UIParent)
+	cf.shown = true
+	cf.ModeTabs = frame(cf); cf.ModeTabs.Tabs = {}
+	cf.ModeTabs.GetWidth = function() return SECRET end
+	for _, key in ipairs({ "GetRight", "GetHeight", "GetEffectiveScale", "GetFrameLevel", "GetFrameStrata" }) do
+		cf[key] = function() return SECRET end
+	end
+	rawset(_G, "CharacterFrame", cf)
+	T.eq(Advisor.Open(), true, "opens")
+	T.eq(Advisor.S.mode, "game", "its edge unreadable: docked as when it has none (DockFits)")
+	Advisor.Close()
+	local side
+	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorSideTab" then side = f end end
+	T.check(side ~= nil, "(the side tab, made earlier)")
+	rawset(side, "SetFrameStrata", function(self, strata) self.strata = strata end)
+	rawset(side, "SetFrameLevel", function(self, level) self.level = level end)
+	Advisor.PaintSideTab()
+	T.eq(side.strata, "MEDIUM", "a secret strata: MEDIUM")
+	T.eq(side.level, 10, "a secret level: from 0")
+	T.eq(side.scale, 1, "a secret scale: 1")
+	cf:Hide()
+	Advisor.PaintSideTab()
+	rawset(_G, "issecretvalue", nil)
+	rawset(_G, "CharacterFrame", false)
+end)
+
 T.case("the stat table fits the detail's width, however long the headings and however narrow", function()
 	T.reset()
 	w.DUI.Char = nil
