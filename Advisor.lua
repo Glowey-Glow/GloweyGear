@@ -34,13 +34,13 @@
 --   With Daylight UI's character window (its module on, the player's pick, 2.4.3 or later): a tab of
 --   its own in that window's header, "Gear Advisor", after Statistics. Daylight UI 2.4.3 has no public
 --   call for a plugin page there (API.md has none), so this is one guarded adapter, DuiChar(), over
---   what Character\Window.lua and Follow.lua do for their own pages: Window.Register(id, def) (:49),
---   an entry in Window.PAGES (:27-37, which Follow.Select and Window.PageInfo read: Follow.lua:153-159,
---   Window.lua:53-55), a header tab made the way Window.lua's tabButton makes them
---   (DaylightUI.Widgets.Tab with Win.TAB_SIZE and Colors.Tab: Window.lua:89-95) appended to
+--   what Character\Window.lua and Follow.lua do for their own pages: Window.Register(id, def) (:53),
+--   an entry in Window.PAGES (:28-38, which Follow.Select and Window.PageInfo read: Follow.lua:124-130,
+--   Window.lua:57-59), a header tab made the way Window.lua's tabButton makes them
+--   (DaylightUI.Widgets.Tab with Win.TAB_SIZE and Colors.Tab: Window.lua:103-109) appended to
 --   window.tabs (LayoutTabs lays them out right to left from the X and shows only those whose
---   def.Available() holds: :111-130; the controller's LB / RB step through window.tabs, Pad.lua:25-26)
---   and Window.ShowPage / Follow.OpenAlone to open on it (:166-184, Follow.lua:174-187: the game's
+--   def.Available() holds: :129-148; the controller's LB / RB step through window.tabs, Pad.lua:25-26)
+--   and Window.ShowPage / Follow.OpenAlone to open on it (:187-205, Follow.lua:156-167: the game's
 --   window left shut, as Daylight UI does for the controller). Every read is type-checked, the version
 --   is checked (DUI_KNOWN), the calls are pcall'd, and anything not as read falls back to the next.
 --   Window.PAGES is made again on a language change (DUI.WithLanguage): the entry is put back
@@ -57,7 +57,7 @@
 --   anchoring and showing are allowed in a fight. Its OnShow / OnHide are hooked (HookScript), and
 --   UpdateTabLayout with hooksecurefunc, to follow it. ToggleCharacter is called only out of a fight
 --   and never with the controller UI on (it runs the game's gamepad focus code, which addon code
---   taints: Daylight UI's Follow.lua:144-151 says the same).
+--   taints: Daylight UI's Follow.lua:119-123 says the same).
 --   Neither (the tab switched off in the options, no character window to sit in, or a fight): the
 --   same window of our own, on its own.
 --
