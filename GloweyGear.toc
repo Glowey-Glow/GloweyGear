@@ -6,6 +6,7 @@
 ## Author: Glowey
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1820197
+## X-Glowey-Prefix: GloweyGear
 ## X-Credits: Some stat weights are derived from wowsims (MIT, Copyright (c) 2022 wowsims team): see CREDITS.md.
 ## Version: @project-version@
 ## OptionalDeps: DaylightUI
@@ -14,7 +15,7 @@
 # Glowey's Plugins window as it loads.)
 ## LoadSavedVariablesFirst: 1
 
-ErrorTag.lua
+Libs\GloweyLib\ErrorTag.lua
 Locales\Locales.lua
 Locales\deDE.lua
 Locales\frFR.lua
@@ -22,8 +23,8 @@ Locales\esES.lua
 Locales\ruRU.lua
 Locales\koKR.lua
 Locales\zhCN.lua
-Host.lua
-Hub.lua
+Libs\GloweyLib\Host.lua
+Libs\GloweyLib\Hub.lua
 Data\Weights.lua
 Data\Requirements.lua
 Game.lua
@@ -32,12 +33,12 @@ Spec.lua
 Score.lua
 Compare.lua
 Rank.lua
-Update.lua
-Guide.lua
+Libs\GloweyLib\Update.lua
+Libs\GloweyLib\Guide.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua
-TipFallback.lua
+Libs\GloweyLib\TipFallback.lua
 Marks.lua
 Market.lua
 Sweep.lua

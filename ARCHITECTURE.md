@@ -35,7 +35,7 @@ Load order is the `.toc`'s.
 | `Score.lua` | Weighted sum; who can wear what; dual wield | 164 | `test_score.lua` |
 | `Compare.lua` | What a candidate replaces; best of worn and carried; the percent | 318 | `test_compare.lua` |
 | `Rank.lua` | Scoring job in slices; filter, order, group | 198 | `test_rank.lua` |
-| `Update.lua`, `Guide.lua` | Shared with the owner's other plugins (newer-version alert, PREFIX `GloweyGear`; tours, welcome, What's New, `ns.Pad`). Never edited here | 135, 900 | |
+| `Libs/GloweyLib/*.lua` (`ErrorTag`, `Host`, `Hub`, `Update`, `Guide`, `TipFallback`) | GloweyLib, the owner's shared library (its own repo, `.pkgmeta` externals; a junction for local work): newer-version alert (prefix from the .toc's `X-Glowey-Prefix: GloweyGear`), tours, welcome, What's New, `ns.Pad`, the tooltip fallback. Never edited here | | `test_marks.lua`, `test_tipfallback.lua` |
 | `GearGuide.lua` | This plugin's welcome, tour and What's New | 105 | `test_marks.lua` |
 | `MyWeights.lua` | The player's own stat weights: sparse overrides per class and spec in `GloweyGearDB.weights`, the Stat Weights options page (a grid of number boxes in one custom row, each with a revert arrow; sliders where the host takes no custom rows; Revert This Spec / Revert Every Spec) | 809 | `test_core.lua`, `test_spec.lua` |
 | `Core.lua` | Settings, saved variables, bus, events, who and owned caches, verdicts, `/gear`, registration, options page | 575 | `test_core.lua` |
@@ -286,7 +286,7 @@ Internals, each behind exactly one adapter function that answers nil or false wh
 | `Dui()`, `Buying()` (`Check.lua`) | the module's `ns.Search.Item(itemID, onDone)` (`Search.lua:413`; gear goes through the sell search with level and suffix cleared: `:39-42`, `:331`, `:367`; one at a time on its request line, counted toward the 100 a minute: `:48`); `ns.Buy.Pending()` (`Buy.lua:101`) | no Check Prices and no search on a row click; results the player's own searches bring are still learned from |
 | `Host()` (`Window.lua`) | global `DaylightUIAuctionHouse` (`Window.lua:33`, `:487`) | a window of its own |
 | `Money()`, `SetSetting()` (`Window.lua`) | `DaylightUI.MoneyString` (`DaylightUI\Core.lua:97`); `DaylightUI:Set` (`:889`) | the game's `GetMoneyString`; the control does nothing |
-| `ns.Pad.*` (`Guide.lua`, shared) | `DaylightUI.Pad` (`DaylightUI\Pad.lua:72`; `Follow` `:1085`, `Settle` `:1169`, `Popup` `:1192`) | mouse only |
+| `ns.Pad.*` (`Libs/GloweyLib/Guide.lua`, shared) | `DaylightUI.Pad` (`DaylightUI\Pad.lua:72`; `Follow` `:1085`, `Settle` `:1169`, `Popup` `:1192`) | mouse only |
 | `BagShim()` (`Marks.lua`) | `_G.Baganator.API.RegisterCornerWidget` / `RequestItemButtonsRefresh` (`DaylightUI_Bags\Plugins.lua:172`, `:195`, stand-in at `:206-207`) | no bag mark |
 
 Nothing of Daylight UI's is written, hooked or replaced. The owner's "addons updated, run our checks" routine re-reads these lines at every Daylight UI release.

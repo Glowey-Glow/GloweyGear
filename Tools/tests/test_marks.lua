@@ -120,7 +120,7 @@ local function boot(opts)
 	for _, file in ipairs({ "Stats.lua", "Spec.lua", "Score.lua", "Compare.lua", "Rank.lua" }) do run(file, NS) end
 	-- (The shared guide and this plugin's side of it load before Core.lua, as the .toc has them.)
 	if opts.guide then
-		run("Guide.lua", NS)
+		run("Libs/GloweyLib/Guide.lua", NS)
 		run("GearGuide.lua", NS)
 	end
 	run("Core.lua", NS)

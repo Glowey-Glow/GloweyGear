@@ -42,7 +42,7 @@ end
 
 local style = "rich"
 local ns = { ok = true, API = { TooltipStyle = function() return style end, Accent = function() return 0.2, 0.4, 0.6 end } }
-assert(loadstring(read("TipFallback.lua"), "@TipFallback.lua"))("GloweyGear", ns)
+assert(loadstring(read("Libs/GloweyLib/TipFallback.lua"), "@TipFallback.lua"))("GloweyGear", ns)
 
 T.case("nothing is hooked until someone asks, and then once", function()
 	T.eq(#posts, 0, "no call asked of the game at load")

@@ -6,7 +6,7 @@ Status: in development, not released. Stage 1 is built and audited; the first ru
 
 ## Requirements
 
-- Nothing. Daylight UI 2.1 or later is optional (checked against 2.1.2): without it Host.lua stands in for it, and the settings are in /glowey.
+- Nothing. Daylight UI 2.1 or later is optional (checked against 2.1.2): without it Host.lua (GloweyLib) stands in for it, and the settings are in /glowey.
 
 ## How it works
 
@@ -42,3 +42,7 @@ All Rights Reserved (see `LICENSE`). Stat weights derived from WoWSims are used 
 ## Updates
 
 What's new in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+## Development
+
+The shared code (Host.lua, Hub.lua, Update.lua, ErrorTag.lua, Guide.lua, TipFallback.lua) is GloweyLib, in its own repository (`E:\daylight\GloweyLib`). The packager puts it in the zip at `Libs/GloweyLib` (`.pkgmeta` externals, a pinned tag); for local work `Libs\GloweyLib` is a junction to that folder (`New-Item -ItemType Junction -Path Libs\GloweyLib -Target E:\daylight\GloweyLib`). Edit it there, never here, and follow its MINOR rule (its README).
