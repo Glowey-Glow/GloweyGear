@@ -579,6 +579,7 @@ Advisor.S = S
 local V = {}   -- the view (one set of frames, put in whichever window holds the advisor)
 
 local EDGE, GAP = 14, 12
+local STAT_MIN, TIGHT_GAP = 70, 6   -- the stat table's narrowest name column, and its gaps when tight
 local LIST_MIN, LIST_MAX = 230, 330
 local PANEL_W, PANEL_H = 720, 484
 local COMPARE_ROOM = 290
@@ -772,6 +773,7 @@ end
 -- The detail: pooled texts and item buttons, laid out top to bottom
 -- ---------------------------------------------------------------------------------------------
 local pools, used = { small = {}, body = {}, head = {} }, {}
+Advisor.Texts = pools   -- (the detail's texts, for the tests: nothing is cut)
 local function Fs(size, justify)
 	used[size] = (used[size] or 0) + 1
 	local list = pools[size]
@@ -859,8 +861,8 @@ end
 -- The table of stats: Stat | Yours | New | Change | Weight | Worth, then the total, the hit cap's
 -- share and the gain. Numeric columns are as wide as their widest text; the stat's name wraps in
 -- what is left.
-local COLS = { L["Yours"], L["New"], L["Change"], L["Weight"], L["Worth"] }
 local function StatTable(ex, y, w, C)
+	local COLS = { L["Yours"], L["New"], L["Change"], L["Weight"], L["Worth"] }
 	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
 	local cells = {}
 	for _, l in ipairs(ex.lines) do
@@ -880,23 +882,43 @@ local function StatTable(ex, y, w, C)
 	-- (Measured first: each numeric column as wide as its widest text, each text in the font it's
 	-- drawn in: the headings small, the rows in the body font, a bit wider. Measured in the small
 	-- one alone, a row's "+0.35" or "0.5 per 100" came out cut short with room to spare.)
-	local widths = {}
+	-- Each numeric column as wide as its values and its heading ("full"), or as its values and the
+	-- heading's longest word with the heading wrapped ("wrap"). The stat's column gives way first
+	-- (down to STAT_MIN), then the headings wrap, then the gaps close up, and last the stat's name
+	-- goes on a line of its own above its numbers: a value is never cut.
+	local full, wrap = {}, {}
 	local small, body = Fs("small"), Fs("body")
 	local function width(probe, text)
 		probe:SetText(text)
 		return math.ceil(probe:GetStringWidth() or 0) + 2
 	end
 	for j, head in ipairs(COLS) do
-		local m = width(small, head)
+		local m = 0
 		for _, row in ipairs(cells) do m = math.max(m, width(body, row[j + 1])) end
 		for _, row in ipairs(tail) do m = math.max(m, width(body, row[j + 1])) end
-		widths[j] = m
+		local word = 0
+		for piece in tostring(head):gmatch("%S+") do word = math.max(word, width(small, piece)) end
+		full[j], wrap[j] = math.max(m, width(small, head)), math.max(m, word)
 	end
 	small:Hide()
 	body:Hide()
-	local numeric = 0
-	for j = 1, #COLS do numeric = numeric + widths[j] + GAP end
-	local statW = math.max(70, w - numeric)
+	local function across(ws, gap)
+		local n = 0
+		for j = 1, #COLS do n = n + ws[j] + gap end
+		return n
+	end
+	local widths, gap, wrapHead, stacked = full, GAP, false, false
+	if w - across(full, GAP) < STAT_MIN then
+		widths, wrapHead = wrap, true
+		if w - across(wrap, GAP) < STAT_MIN then
+			gap = TIGHT_GAP
+			if w - across(wrap, gap) < STAT_MIN then stacked = true end
+		end
+	end
+	local numeric = across(widths, gap)
+	Advisor.tableShape = { wrap = wrapHead, gap = gap, stacked = stacked }   -- (for the tests)
+	local statW = stacked and w or math.max(STAT_MIN, w - numeric)
+	local x0 = stacked and math.max(0, w - numeric) or statW
 	local function place(texts, rowY, role, tone, deltaTone, header)
 		local h = 0
 		local first = Fs(header and "small" or "body")
@@ -905,11 +927,17 @@ local function StatTable(ex, y, w, C)
 		ink(first, header and C.LABEL or C[role or "TEXT"])
 		first:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -rowY)
 		h = math.max(h, first:GetStringHeight() or 13)
-		local x = statW
+		-- (Stacked: the numbers on the line under the name, a little in.)
+		local numY = rowY
+		if stacked then
+			numY = rowY + math.ceil(h) + 2
+			h = 0
+		end
+		local x = x0
 		for j = 1, #COLS do
-			x = x + GAP
+			x = x + gap
 			local fs = Fs(header and "small" or "body", "RIGHT")
-			fs:SetWordWrap(false)
+			fs:SetWordWrap(header == true and wrapHead)
 			fs:SetWidth(widths[j])
 			fs:SetText(texts[j + 1])
 			if header then
@@ -921,11 +949,11 @@ local function StatTable(ex, y, w, C)
 			else
 				ink(fs, C.VALUE)
 			end
-			fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", x, -rowY)
+			fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", x, -numY)
 			h = math.max(h, fs:GetStringHeight() or 13)
 			x = x + widths[j]
 		end
-		return rowY + math.ceil(h) + 4
+		return numY + math.ceil(h) + 4
 	end
 	local header = { L["Stat"] }
 	for _, head in ipairs(COLS) do header[#header + 1] = head end
@@ -1804,7 +1832,8 @@ end
 -- The character window on the Gear Advisor tab. pick (optional) = { group, key, set }: that item is
 -- selected. True when it opened.
 function Advisor.Open(pick)
-	if type(pick) == "table" then S.want = pick end
+	-- (Opened with no pick after one that was missing: the first pick again.)
+	if type(pick) == "table" then S.want = pick elseif S.sel == Advisor.MISSING then S.sel = nil end
 	local mode = Advisor.Mode()
 	if mode == "dui" then
 		local C = S.dui

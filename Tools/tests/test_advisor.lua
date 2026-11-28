@@ -1027,6 +1027,78 @@ T.case("docked beside the game's window only where it fits: on the screen, no pa
 	rawset(_G, "CharacterFrame", false)
 end)
 
+T.case("the stat table fits the detail's width, however long the headings and however narrow", function()
+	T.reset()
+	w.DUI.Char = nil
+	rawset(_G, "CharacterFrame", false)
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	local worn = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 10 } })
+	local cand = gear({ name = "Breastplate", raw = { ITEM_MOD_STRENGTH_SHORT = 31, ITEM_MOD_STAMINA_SHORT = 25,
+		ITEM_MOD_AGILITY_SHORT = 12, RESISTANCE0_NAME = 1650, ITEM_MOD_HIT_RATING_SHORT = 10, ITEM_MOD_CRIT_RATING_SHORT = 14,
+		ITEM_MOD_HEALTH_SHORT = 120, ITEM_MOD_ATTACK_POWER_SHORT = 40 } })
+	WORLD.trees = { { name = "Arms", spent = 31 }, { name = "Fury", spent = 20 }, { name = "Protection", spent = 0 } }
+	w.set("advisorTab", false)
+	WORLD.worn = { [5] = worn }
+	WORLD.bags = { cand }
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	-- (Headings as long as some languages make them.)
+	local long = { Yours = "What You Have Now", New = "With the New One", Change = "How Much It Changes",
+		Weight = "Points for Each One", Worth = "What It Is Worth" }
+	for k, v in pairs(long) do rawset(NS.L, k, v) end
+	local panel, view
+	for _, fr in ipairs(w.frames_) do
+		if fr.name == "GloweyGearAdvisor" then panel = fr end
+		if fr.name == "GloweyGearAdvisorView" then view = fr end
+	end
+	local function check(label)
+		local dw = view.detailChild.width
+		local worst, wrapped = 0, false
+		for _, list in pairs(Advisor.Texts) do
+			for _, t in ipairs(list) do
+				local p = t.points[1]
+				if t.shown and p and p[2] == view.detailChild and type(p[4]) == "number" then
+					local text = tostring(t.words or "")
+					local right = p[4] + math.max(t.width or 0, t.wrap and 0 or #text * 6)
+					if right > worst then worst = right end
+					if long.Weight == text and t.wrap then wrapped = true end
+				end
+			end
+		end
+		T.check(worst <= dw, label .. ": every text inside the " .. dw .. " px detail (furthest " .. worst .. ")")
+		return wrapped
+	end
+	-- (The mock texts record SetWordWrap.)
+	for _, list in pairs(Advisor.Texts) do
+		for _, t in ipairs(list) do t.SetWordWrap = function(self, on) self.wrap = on end end
+	end
+	local make = A.Text
+	A.Text = function(...)
+		local t = make(...)
+		t.SetWordWrap = function(self, on) self.wrap = on end
+		return t
+	end
+	Advisor.Open({ key = Stats.Key(cand), kind = "bags" })
+	w.frames(3)
+	T.eq(Advisor.S.mode, "free", "on its own")
+	T.eq(Advisor.S.sel, "bags:" .. Stats.Key(cand), "the breastplate shown")
+	T.check(check("720 wide"), "the long headings wrap")
+	-- (Narrower than any window it is put in, 720 wide its narrowest: still nothing cut.)
+	local shapes = {}
+	for _, pw in ipairs({ 640, 600, 560, 540 }) do
+		panel.width = pw
+		Advisor.Paint()
+		check(pw .. " wide")
+		shapes[#shapes + 1] = (Advisor.tableShape.stacked and "stacked" or Advisor.tableShape.gap)
+	end
+	T.eq(table.concat(shapes, ","), "12,6,stacked,stacked", "the gaps close up first, then the names go above their numbers")
+	A.Text = make
+	for k in pairs(long) do rawset(NS.L, k, nil) end
+	Advisor.Close()
+	panel.width = 720
+	w.set("advisorTab", true)
+	WORLD.bags = {}
+end)
+
 T.case("the option is registered and shown on Gear's first page", function()
 	-- (Core.lua's pages, as Daylight UI and Host.lua draw them.)
 	T.eq(NS.DEFAULTS.advisorTab, true, "on by default")
