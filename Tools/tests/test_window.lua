@@ -610,10 +610,15 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(f.outdated:IsShown(), "24 h old: the line shows"); T.eq(f.outdated:GetText(), "Prices Outdated", "and says so")
 	T.check(inked and inked[1] == 1 and inked[2] == 0.76, "in the warning ink")
 	T.check(not f.sub:GetText():find("Prices Outdated", 1, true), "said once, not again in the line above")
+	-- (Laid over the list, its rows greyed out under it, 2026-11-28; the overlay takes no clicks.)
+	T.check(f.first and f.first.dimmed == true, "the rows are greyed out")
+	T.check(f.scroll.outdatedOver and f.scroll.outdatedOver:IsShown(), "the overlay is over the list")
+	T.check(not (f.scroll.outdatedOver.IsMouseEnabled and f.scroll.outdatedOver:IsMouseEnabled()), "and lets clicks through to the rows")
 	aged(30 * 3600)
 	T.check(f.outdated:IsShown() and Window.Facts().outdated == true, "older still: still outdated")
 	aged(0)
 	T.check(not f.outdated:IsShown(), "a new scan: the line goes")
+	T.check(f.first and not f.first.dimmed, "a new scan: the rows in full color again")
 
 	-- a slot row opens its alternatives; an alternative row is drawn; a second click closes them
 	local chest

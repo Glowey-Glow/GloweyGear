@@ -1000,6 +1000,72 @@ local function ink(fs, color)
 	if color then fs:SetTextColor(color[1], color[2], color[3]) end
 end
 
+-- A list whose prices are 24 hours old or more (Window.Outdated): its for-sale rows greyed out
+-- (icon without color, texts grey, faded) and "Prices Outdated" laid over the list. The overlay
+-- takes no clicks: the rows under it still open, hover and right-click as before.
+local GREY = { 0.55, 0.55, 0.55 }
+function Window.DimRow(r, on)
+	if not r then return end
+	r.dimmed = on and true or nil
+	if r.icon and r.icon.SetDesaturated then r.icon:SetDesaturated(on and true or false) end
+	r:SetAlpha(on and 0.55 or 1)
+	if on then
+		for _, k in ipairs({ "name", "slot", "gain", "price" }) do
+			local fs = r[k]
+			if fs and fs.SetTextColor then fs:SetTextColor(GREY[1], GREY[2], GREY[3]) end
+		end
+	end
+end
+
+-- The overlay over `scroll` (made once), shown or hidden: a dark band across the list's middle
+-- with "Prices Outdated" in the warning ink and how to fix it under it.
+function Window.OutdatedOver(scroll, on, C)
+	if not scroll then return nil end
+	local o = scroll.outdatedOver
+	if not o then
+		o = CreateFrame("Frame", nil, scroll:GetParent())
+		o:SetAllPoints(scroll)
+		o:SetFrameLevel((scroll:GetFrameLevel() or 1) + 20)
+		if o.EnableMouse then o:EnableMouse(false) end
+		o.band = o:CreateTexture(nil, "BACKGROUND")
+		o.band:SetColorTexture(0, 0, 0, 0.72)
+		o.band:SetPoint("LEFT", o, "LEFT", 0, 0)
+		o.band:SetPoint("RIGHT", o, "RIGHT", 0, 0)
+		o.title = API.Text(o, "head", "CENTER")
+		o.title:SetWordWrap(true)
+		o.hint = API.Text(o, "small", "CENTER")
+		o.hint:SetWordWrap(true)
+		scroll.outdatedOver = o
+	end
+	if not on then
+		o:Hide()
+		return o
+	end
+	C = C or {}
+	local w = math.max(60, (scroll:GetWidth() or 200) - 24)
+	o.title:SetWidth(w)
+	o.title:SetText(L["Prices Outdated"])
+	local warn = C.WARN or { 1, 0.76, 0.28 }
+	o.title:SetTextColor(warn[1], warn[2], warn[3])
+	o.hint:SetWidth(w)
+	o.hint:SetText(L["Scan the Auction House again to update them."])
+	local label = C.TEXT or { 0.9, 0.9, 0.9 }
+	o.hint:SetTextColor(label[1], label[2], label[3])
+	local th, hh = o.title:GetStringHeight() or 16, o.hint:GetStringHeight() or 12
+	local bandH = math.ceil(th + hh + 4 + 20)
+	o.band:SetHeight(bandH)
+	o.title:ClearAllPoints()
+	o.title:SetPoint("BOTTOM", o, "CENTER", 0, math.floor((th + hh + 4) / 2 - th))
+	o.hint:ClearAllPoints()
+	o.hint:SetPoint("TOP", o.title, "BOTTOM", 0, -4)
+	o.band:ClearAllPoints()
+	o.band:SetPoint("LEFT", o, "LEFT", 0, 0)
+	o.band:SetPoint("RIGHT", o, "RIGHT", 0, 0)
+	o.band:SetPoint("TOP", o.title, "TOP", 0, 10)
+	o:Show()
+	return o
+end
+
 local function Icon(itemID)
 	local get = C_Item and C_Item.GetItemIconByID   -- DOC ItemDocumentation.lua:611
 	if not get or not itemID then return nil end
@@ -1232,6 +1298,8 @@ local function FillRow(r, e, y, C)
 	else
 		r.mark:Hide()
 	end
+	-- (Every row here is for sale: greyed out under "Prices Outdated" when the list is old.)
+	Window.DimRow(r, S.outdated == true)
 	r:Show()
 	return h
 end
@@ -1512,16 +1580,9 @@ local function PaintNow()
 	f.sub:SetText(SubText(facts))
 	ink(f.sub, C.LABEL)
 	local head = 12 + (f.title:GetStringHeight() or 15) + 4 + (f.sub:GetStringHeight() or 12) + 8
-	-- "Prices Outdated", in the warning ink, on its own line under the list's age.
-	if facts.outdated then
-		f.outdated:SetWidth(INNER)
-		f.outdated:SetText(L["Prices Outdated"])
-		ink(f.outdated, C.WARN or { 1, 0.76, 0.28 })
-		f.outdated:Show()
-		head = head + (f.outdated:GetStringHeight() or 12) + 4
-	else
-		f.outdated:Hide()
-	end
+	-- "Prices Outdated": over the list, its rows greyed out (Window.OutdatedOver). f.outdated is
+	-- that overlay's title.
+	S.outdated = facts.outdated == true
 
 	local key, text = Window.EmptyState(facts)
 	local y = 0
@@ -1565,6 +1626,11 @@ local function PaintNow()
 	local range = math.max(0, y - listH)
 	if (f.scroll:GetVerticalScroll() or 0) > range then f.scroll:SetVerticalScroll(range) end
 	f.range, f.listH = range, listH
+	local over = Window.OutdatedOver(f.scroll, S.outdated and not key, C)
+	if over then
+		f.outdated = over.title
+		if not over:IsShown() then over.title:Hide() else over.title:Show() end
+	end
 	Window.Thumb()
 	-- (The shell is laid out again after a resize: API.md, "Call it again after resizing". Only
 	-- then: dressing a window is the dearest thing a paint does.)

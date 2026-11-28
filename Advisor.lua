@@ -799,6 +799,10 @@ local function FillRow(r, e, y, w, C, picked)
 		r.mark:Hide()
 		r.pick:Hide()
 	end
+	-- (For sale from an old list: greyed out under "Prices Outdated"; what's in the bags or a quest
+	-- reward has no Auction House price and stays as it is.)
+	local W2 = ns.Window
+	if W2 and W2.DimRow then W2.DimRow(r, S.outdated == true and (e.kind == "sale" or e.kind == "set")) end
 	r:Show()
 	return h
 end
@@ -1146,9 +1150,6 @@ local function BuildView()
 	f.title:SetText(L["Gear Advisor"])
 	f.sub = API.Text(f, "small", "LEFT")
 	f.sub:SetWordWrap(true)
-	f.outdated = API.Text(f, "small", "LEFT")
-	f.outdated:SetWordWrap(true)
-	f.outdated:Hide()
 	f.list, f.listChild = Scroller(f)
 	f.detail, f.detailChild = Scroller(f)
 	f.empty = API.Text(f.listChild, "body", "LEFT")
@@ -1223,18 +1224,7 @@ local function PaintNow()
 		ns.SpecValues[who.spec] or who.spec, who.level) or "")
 	ink(f.sub, C.LABEL)
 	top = top + math.ceil(f.sub:GetStringHeight() or 12) + 10
-	-- (Picks for sale from a list 24 hours old or more: "Prices Outdated", as Upgrades for Sale says.)
-	if Advisor.Outdated() then
-		f.outdated:ClearAllPoints()
-		f.outdated:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -(top - 6))
-		f.outdated:SetWidth(W - 2 * EDGE)
-		f.outdated:SetText(L["Prices Outdated"] .. "  " .. L["Prices come from an Auction House scan more than a day old."])
-		ink(f.outdated, C.WARN or { 1, 0.76, 0.28 })
-		f.outdated:Show()
-		top = top + math.ceil(f.outdated:GetStringHeight() or 12) + 6
-	else
-		f.outdated:Hide()
-	end
+	S.outdated = Advisor.Outdated()
 
 	-- The list.
 	-- (A row of the Upgrades for Sale list asked for that is not its slot's pick is listed too,
@@ -1300,6 +1290,11 @@ local function PaintNow()
 	f.listChild:SetHeight(math.max(1, y))
 	Fit(f.list, y)
 	f.first = first
+	-- ("Prices Outdated" over the list while any of its rows is for sale from an old list.)
+	local anyDim = false
+	for _, r in ipairs(rows) do if r:IsShown() and r.dimmed then anyDim = true end end
+	local W2 = ns.Window
+	if W2 and W2.OutdatedOver then W2.OutdatedOver(f.list, anyDim, C) end
 
 	-- The rule between, and the detail.
 	f.rule:ClearAllPoints()
