@@ -9,6 +9,7 @@
 - With AuctionDB and Glowey's Recipes installed too: Recipes and Gear no longer clear each other's Auction House busy flag for AuctionDB, so AuctionDB never sends a request in the middle of either one's scan (one of the two would go unanswered).
 - Without Daylight UI's Auction House, the saved Auction House list is now kept for the Auction House itself (its region and rules, as Daylight UI and Glowey's Recipes name it), so every character there reads the same list. The list saved before for your realm and faction moves into it once, at your first login; nothing saved is deleted.
 - At the Auction House, Gear no longer hears every item that loads: only while one of its own answers (a bag mark, a tooltip, a quest reward, your own gear) waits for an item's data.
+- Translations: old lines no text uses any more are removed from the six language files.
 
 ## 1.3.2
 - The comparison beside an upgrade (in the Upgrades for Sale list, and on Glowey's Recipes' item tooltips) no longer shows twice: when the game's own comparison (Shift, or Always Compare Items) shows the same piece, Gear's steps aside until it goes, also while you hold Shift and move from item to item. When the two compare different pieces (a weaker ring, a piece in your bags), both still show, one on each side.
