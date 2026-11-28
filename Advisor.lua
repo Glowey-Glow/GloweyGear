@@ -988,6 +988,9 @@ function Advisor.Wants()
 	return f ~= nil and f:IsVisible() == true
 end
 
+-- The Upgrades for Sale window's empty states (Window.EmptyState) that hold for the bags too.
+Advisor.NO_BAGS = { off = true, noweights = true, notready = true, fight = true }
+
 local function Facts()
 	local W = ns.Window
 	return W and W.Facts and W.Facts() or nil
@@ -1059,16 +1062,15 @@ local function PaintNow()
 			rows[i]:Hide()
 		end
 		local facts = Facts()
-		local text
-		if facts and ns.Window and ns.Window.EmptyState then
-			local _
-			_, text = ns.Window.EmptyState(facts)
-		end
+		local key, text
+		if facts and ns.Window and ns.Window.EmptyState then key, text = ns.Window.EmptyState(facts) end
+		-- (The bags are looked at too, unless nothing is: Gear Advice off, no weights, no character
+		-- yet, a fight.)
+		if text and not Advisor.NO_BAGS[key] then text = text .. " " .. L["Upgrades in your bags show here too."] end
 		f.empty:ClearAllPoints()
 		f.empty:SetPoint("TOPLEFT", f.listChild, "TOPLEFT", 6, 0)
 		f.empty:SetWidth(listW - 12)
-		f.empty:SetText(text and (text .. " " .. L["Upgrades in your bags show here too."])
-			or L["No upgrades right now: what you wear and carry is the best Gear knows of."])
+		f.empty:SetText(text or L["No upgrades right now: what you wear and carry is the best Gear knows of."])
 		ink(f.empty, C.TEXT)
 		f.empty:Show()
 		y = math.ceil(f.empty:GetStringHeight() or 13) + 8

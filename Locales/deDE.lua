@@ -378,3 +378,4 @@ L["Those extra points make it %s%% better than what you wear now."] = "Diese zus
 L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."] = "Ihr habt schon genug Trefferchance, also hilft mehr kaum: %s Punkte abgezogen."
 L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."] = "Ihr verliert Trefferchance, die Ihr nicht gebraucht habt, also schadet das kaum: %s Punkte zurück."
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "Er kostet %s im Auktionshaus. Das sind %s Punkte für jedes Gold, das Ihr ausgebt."
+L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "Öffnet den Ausrüstungsberater in einem eigenen Fenster: Warum jeder Vorschlag eine Verbesserung ist, Wert für Wert."

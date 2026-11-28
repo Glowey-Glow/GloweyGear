@@ -378,3 +378,4 @@ L["Those extra points make it %s%% better than what you wear now."] = "这些多
 L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."] = "你的命中已经够了，再多也没多大用：扣掉%s分。"
 L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."] = "你失去的是本来就用不上的命中，所以几乎没影响：加回%s分。"
 L["It costs %s on the Auction House. That's %s points for every gold you spend."] = "它在拍卖行卖%s。相当于每花一金币得%s分。"
+L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."] = "在单独的窗口中打开装备顾问：逐项属性说明每个推荐为何是提升。"

@@ -460,6 +460,8 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	Window.failed = nil
 	T.check(Window.frame ~= nil, "the Upgrades for Sale window was built")
 	T.check(Window.frame.advisor ~= nil, "with a Gear Advisor button")
+	Window.frame.advisor.scripts.OnEnter(Window.frame.advisor)
+	T.check(tip.words and tip.words:find("on your character window", 1, true), "its tooltip: the character window")
 	Window.frame.advisor:Click()
 	T.eq(C.seen.alone[1], Advisor.PAGE, "opened alone on the Gear Advisor page")
 	T.eq(f.current, Advisor.PAGE, "the page shows")
@@ -486,8 +488,18 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	w.frames(2)
 	T.eq(f.tabs[3].tabShown, false, "the tab is hidden"); T.eq(f.current, "character", "and the window goes back to Character")
 	T.eq(Advisor.Mode(), "free", "the advisor opens in a window of its own")
+	Window.frame.advisor.scripts.OnEnter(Window.frame.advisor)
+	T.check(tip.words and tip.words:find("in a window of its own", 1, true), "the button's tooltip says so: " .. tostring(tip.words))
 	T.eq(Advisor.Open(), true, "it still opens")
 	T.check(Advisor.S.mode == "free" and NS.Advisor.S ~= nil, "on its own")
+	-- Gear Advice off: the list says so, and only that
+	w.set("enabled", false)
+	w.frames(2)
+	local view
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisorView" then view = fr end end
+	T.eq(view.empty.words, "Gear advice is switched off in the options.", "no word about the bags when nothing is looked at")
+	w.set("enabled", true)
+	w.frames(2)
 	Advisor.Close()
 	w.set("advisorTab", true)
 	w.frames(2)

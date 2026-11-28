@@ -1819,7 +1819,11 @@ local function Build()
 	f.advisor = API.Button(f, L["Gear Advisor"], 22)
 	f.advisor:SetScript("OnClick", function() Window.Advise() end)
 	f.advisor:SetScript("OnEnter", function(self)
-		local text = L["Opens the Gear Advisor on your character window: why each pick is an upgrade, stat by stat."]
+		-- (Where it opens: a tab on the character window, or its own window with the tab option off.)
+		local A = ns.Advisor
+		local onChar = type(A) == "table" and type(A.TabWanted) == "function" and A.TabWanted()
+		local text = onChar and L["Opens the Gear Advisor on your character window: why each pick is an upgrade, stat by stat."]
+			or L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."]
 		if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(text, 1, 1, 1, 1, true)
