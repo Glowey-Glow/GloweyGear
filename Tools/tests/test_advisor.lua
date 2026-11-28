@@ -168,7 +168,7 @@ T.case("an empty slot: everything is new, nothing comes off", function()
 	T.check(words[1].id == "summary" and words[1].text:find("empty Head slot", 1, true), "says it fills the empty slot: " .. words[1].text)
 	local ids = {}
 	for _, s in ipairs(words) do ids[s.id] = s.text end
-	T.check(ids.score and ids.score:find("empty slot scores nothing", 1, true), "the score sentence says so")
+	T.check(ids.score and ids.score:find("That slot is empty right now", 1, true), "the score sentence says so")
 	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in your bags already: equip it.", "from the bags")
 end)
 
@@ -228,7 +228,7 @@ T.case("the hit cap's share is its own line, so the table adds up to the gain", 
 	T.near(ex.sum + ex.cap, v.gain, "the lines and the cap add up to the gain")
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
-	T.check(ids.cap and ids.cap:find("counts for less", 1, true), "the sentence for it: " .. tostring(ids.cap))
+	T.check(ids.cap and ids.cap:find("all the Hit you need", 1, true), "the sentence for it: " .. tostring(ids.cap))
 end)
 
 T.case("the sentences: summary, what is lost, why, how, score, percent, price, level, bind", function()
@@ -243,11 +243,11 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	T.eq(order[1], "summary", "the summary first")
 	T.eq(ids.summary, "It is 57% better than what you have for Chest, mostly from Strength and Agility.", "names the two stats that add the most")
 	T.eq(ids.lost, "You give up 2 Stamina, but the gains outweigh it.", "says what is lost")
-	T.eq(ids.why, "For Arms, +6 Strength counts the most here: it is worth 6 points.", "the biggest line, in words")
-	T.check(ids.how:find("amount times its weight for Arms", 1, true), "how a score is made")
-	T.check(ids.score:find("against", 1, true), "the score against what it replaces")
-	T.eq(ids.percent, "The 57% is the gain over the score of what it replaces.", "how the percent is made")
-	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points per gold", 1, true), "the price and points per gold")
+	T.eq(ids.why, "The biggest reason: +6 Strength. That's what helps Arms the most.", "the biggest line, in plain words")
+	T.eq(ids.how, "Every stat gets points for how much it helps you, and we add them up.", "how a score is made, plainly")
+	T.check(ids.score:find("What you wear now gets", 1, true) and ids.score:find("points better", 1, true), "the score against what it replaces")
+	T.eq(ids.percent, "Those extra points make it 57% better than what you wear now.", "how the percent is made")
+	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold you spend", 1, true), "the price and points per gold")
 	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
 	-- far better, and a near-worthless piece replaced (the percent's floor)
@@ -255,7 +255,7 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	T.check(Advisor.Words(ex, { slot = "Chest" })[1].text:find("far better", 1, true), "far better in words")
 	ex.far, ex.floored = false, true
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do
-		if s.id == "percent" then T.check(s.text:find("half a typical piece", 1, true), "the floor is said: " .. s.text) end
+		if s.id == "percent" then T.check(s.text:find("a normal piece of gear", 1, true), "the floor is said: " .. s.text) end
 	end
 	ex.kind = "quest"
 	local quest

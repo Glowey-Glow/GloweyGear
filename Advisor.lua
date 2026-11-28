@@ -252,31 +252,30 @@ function Advisor.Words(ex, w)
 	local lost = both(ex.lost, function(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end)
 	if lost and ex.gain > 0 then say("lost", L["You give up %s, but the gains outweigh it."]:format(lost)) end
 	if ex.top[1] then
-		say("why", L["For %s, %s counts the most here: it is worth %s points."]:format(spec, named(ex.top[1]),
-			Advisor.Points(ex.top[1].value)))
+		say("why", L["The biggest reason: %s. That's what helps %s the most."]:format(named(ex.top[1]), spec))
 	end
-	say("how", L["Each stat counts as its amount times its weight for %s, and an item's score is the sum."]:format(spec))
+	say("how", L["Every stat gets points for how much it helps you, and we add them up."])
 	if ex.empty then
-		say("score", L["Its score is %s, and the empty slot scores nothing."]:format(Advisor.Points(ex.score)))
+		say("score", L["This item gets %s points. That slot is empty right now, so it all counts."]:format(Advisor.Points(ex.score)))
 	else
-		say("score", L["Its score is %s against %s for what it replaces: %s points better."]:format(Advisor.Points(ex.score),
+		say("score", L["This item gets %s points. What you wear now gets %s. So it's %s points better."]:format(Advisor.Points(ex.score),
 			Advisor.Points(ex.base), Advisor.Points(ex.gain)))
 	end
 	if ex.pct and not ex.far and not ex.empty and ex.gain > 0 then
 		if ex.floored then
-			say("percent", L["The %s%% is the gain over half a typical piece of your gear, as what it replaces is worth little to %s."]:format(
-				w.pct or "0", spec))
+			say("percent", L["What you wear there now barely helps you, so we compare it with a normal piece of gear instead. That's how we get %s%% better."]:format(
+				w.pct or "0"))
 		else
-			say("percent", L["The %s%% is the gain over the score of what it replaces."]:format(w.pct or "0"))
+			say("percent", L["Those extra points make it %s%% better than what you wear now."]:format(w.pct or "0"))
 		end
 	end
 	if ex.cap < 0 then
-		say("cap", L["Hit past the cap you need counts for less: %s points of its worth are taken off."]:format(Advisor.Points(-ex.cap)))
+		say("cap", L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."]:format(Advisor.Points(-ex.cap)))
 	elseif ex.cap > 0 then
-		say("cap", L["Hit you have more of than you need was worth less: %s points are given back."]:format(Advisor.Points(ex.cap)))
+		say("cap", L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."]:format(Advisor.Points(ex.cap)))
 	end
 	if ex.perGold and w.money then
-		say("price", L["It costs %s on the Auction House: %s points per gold."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
+		say("price", L["It costs %s on the Auction House. That's %s points for every gold you spend."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
 	end
 	if ex.kind == "bags" then
 		say("source", L["It is in your bags already: equip it."])
