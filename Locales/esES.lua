@@ -388,3 +388,5 @@ L["Item levels %d and %d, against %s for yours."] = "Niveles de objeto %d y %d, 
 L["Item levels %d and %d."] = "Niveles de objeto %d y %d."
 L["About This Item"] = "Sobre este objeto"
 L["About These Items"] = "Sobre estos objetos"
+L["This price is from an old Auction House scan, so it may have changed. Scan again to check."] = "Este precio viene de un escaneo antiguo de la casa de subastas, así que puede haber cambiado. Vuelve a escanear para comprobarlo."
+L["Prices come from an Auction House scan more than a day old."] = "Los precios vienen de un escaneo de la casa de subastas de hace más de un día."

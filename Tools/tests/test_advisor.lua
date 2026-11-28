@@ -291,6 +291,14 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold you spend", 1, true), "the price and points per gold")
 	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
+	T.eq(ids.outdated, nil, "a fresh list: no word about the price's age")
+	-- (The Auction House list 24 hours old or more: the price is said to be old, as Upgrades for
+	-- Sale's "Prices Outdated" does; the Advisor said nothing of it, 2026-11-28.)
+	local stale = {}
+	for _, s2 in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", money = function(c) return c .. "c" end, outdated = true })) do
+		stale[s2.id] = s2.text
+	end
+	T.check(stale.outdated and stale.outdated:find("old Auction House scan", 1, true), "an old list: the price may have changed")
 	-- far better, and a near-worthless piece replaced (the percent's floor)
 	ex.far = true
 	T.check(Advisor.Words(ex, { slot = "Chest" })[1].text:find("far better", 1, true), "far better in words")

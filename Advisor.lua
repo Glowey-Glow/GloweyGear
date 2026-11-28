@@ -334,6 +334,10 @@ function Advisor.Words(ex, w)
 	end
 	if ex.perGold and w.money then
 		say("price", L["It costs %s on the Auction House. That's %s points for every gold you spend."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
+		-- (The list read 24 hours ago or more, as Upgrades for Sale says "Prices Outdated".)
+		if w.outdated then
+			say("outdated", L["This price is from an old Auction House scan, so it may have changed. Scan again to check."])
+		end
 	end
 	if ex.kind == "bags" then
 		say("source", L["It is in your bags already: equip it."])
@@ -565,10 +569,20 @@ local function Percent(pct)
 end
 
 -- The words for one explanation, from the game (the spec's name, the slot's, money, item levels).
+-- Whether the Auction House list the prices come from is 24 hours old or more (Window.Outdated, the
+-- same rule as Upgrades for Sale's "Prices Outdated").
+function Advisor.Outdated()
+	local W, M = ns.Window, ns.Market
+	if not (W and type(W.Outdated) == "function" and M and type(M.Age) == "function") then return false end
+	local ok, age = pcall(M.Age)
+	return ok and W.Outdated(age) == true
+end
+
 function Advisor.WordsFor(ex)
 	local who = ns.Who()
 	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "", slot = slotName(ex.entry and ex.entry.group or ex.group),
 		pct = ex.pct and Percent(ex.pct) or nil, money = ns.Money or (ns.Text and ns.Text.Money) }
+	w.outdated = Advisor.Outdated()
 	local new = ex.added[1]
 	if new then
 		w.level, w.bind = Game.ItemFacts(new.rec.link)
@@ -1132,6 +1146,9 @@ local function BuildView()
 	f.title:SetText(L["Gear Advisor"])
 	f.sub = API.Text(f, "small", "LEFT")
 	f.sub:SetWordWrap(true)
+	f.outdated = API.Text(f, "small", "LEFT")
+	f.outdated:SetWordWrap(true)
+	f.outdated:Hide()
 	f.list, f.listChild = Scroller(f)
 	f.detail, f.detailChild = Scroller(f)
 	f.empty = API.Text(f.listChild, "body", "LEFT")
@@ -1206,6 +1223,18 @@ local function PaintNow()
 		ns.SpecValues[who.spec] or who.spec, who.level) or "")
 	ink(f.sub, C.LABEL)
 	top = top + math.ceil(f.sub:GetStringHeight() or 12) + 10
+	-- (Picks for sale from a list 24 hours old or more: "Prices Outdated", as Upgrades for Sale says.)
+	if Advisor.Outdated() then
+		f.outdated:ClearAllPoints()
+		f.outdated:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -(top - 6))
+		f.outdated:SetWidth(W - 2 * EDGE)
+		f.outdated:SetText(L["Prices Outdated"] .. "  " .. L["Prices come from an Auction House scan more than a day old."])
+		ink(f.outdated, C.WARN or { 1, 0.76, 0.28 })
+		f.outdated:Show()
+		top = top + math.ceil(f.outdated:GetStringHeight() or 12) + 6
+	else
+		f.outdated:Hide()
+	end
 
 	-- The list.
 	-- (A row of the Upgrades for Sale list asked for that is not its slot's pick is listed too,
