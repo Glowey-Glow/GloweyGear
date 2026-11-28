@@ -286,7 +286,7 @@ local mine = false -- a message of ours is being sent (the hook below tells ours
 -- AuctionDB.ahBusy while they use the AH"); the client keeps only the newest pending request, so
 -- one of the two would go unanswered. Set while our sweep sends (not while it saves), and cleared
 -- only when we were the ones to set it.
--- (One claim list shared with Glowey's Gear's sweep, _G.GloweyAHBusy: each addon names itself while
+-- (One claim list shared with Glowey's Recipes' scans, _G.GloweyAHBusy: each addon names itself while
 -- it uses the Auction House, and the flag is cleared only when nobody is left. Each keeping its own
 -- "we set it" note let one clear the flag while the other was still mid-scan.)
 local function Claims()
