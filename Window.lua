@@ -15,7 +15,8 @@
 --   Window.DockSide(host, screenW, w)  -> "right" | "left" | nil
 --   Window.StepPrice(gold, dir)        -> the next max price up or down
 --   Window.SearchText(row)             -> what is searched for in the Auction House
---   Window.AgeText(seconds), Window.GainText(row), Window.Over(view)
+--   Window.AgeText(seconds), Window.Outdated(seconds), Window.OutdatedText(seconds),
+--   Window.GainText(row), Window.Over(view)
 --
 -- WHAT IT IS. A compact list (340 wide, as tall as its rows up to a limit, then it scrolls):
 -- one row per slot with the best pick for sale, the alternatives under the row that was
@@ -135,20 +136,31 @@ function Window.Over(view)
 	return best
 end
 
--- A list read over a day ago is "Stale" (as Glowey's Recipes' prices, Calc.STALE): auctions run
--- 12, 24 or 48 hours and most are posted for 24, so by then most of what the list was read from
--- has sold or run out. Said in front of its age, so the player knows to scan again.
+-- A list read 24 hours ago or more says "Prices Outdated" (as Glowey's Recipes' prices,
+-- Calc.STALE): auctions run 12, 24 or 48 hours and most are posted for 24, so by then most of
+-- what the list was read from has sold or run out. Its own line in the warning ink, under the
+-- list's age, so the player knows to scan again. Decided when the window paints (it opens, a
+-- scan is saved: MarketChanged, anything else that refreshes it), never on a timer.
 Window.STALE = 24 * 3600
+
+-- True when a list `seconds` old is outdated (nil: no list, so nothing to say).
+function Window.Outdated(seconds)
+	seconds = tonumber(seconds)
+	return seconds ~= nil and seconds >= Window.STALE
+end
+
+-- The "Prices Outdated" line for a list `seconds` old, or nil when it is fresh (or there is none).
+function Window.OutdatedText(seconds)
+	return Window.Outdated(seconds) and L["Prices Outdated"] or nil
+end
 
 function Window.AgeText(seconds)
 	seconds = tonumber(seconds)
 	if not seconds then return nil end
 	if seconds < 60 then return L["List read just now."] end
 	if seconds < 3600 then return L["List read %d min ago."]:format(math.floor(seconds / 60)) end
-	local text = seconds < 48 * 3600 and L["List read %d h ago."]:format(math.floor(seconds / 3600))
+	return seconds < 48 * 3600 and L["List read %d h ago."]:format(math.floor(seconds / 3600))
 		or L["List read more than two days ago."]
-	if seconds >= Window.STALE then text = L["Stale: %s"]:format(text) end
-	return text
 end
 
 -- A gain in percent as it is written: whole from 10 up, one decimal below (Marks.lua's, when it
@@ -584,6 +596,9 @@ function Window.Refresh(force)
 	if not force and S.job and S.sig == sig and S.list == list then
 		-- (A job that stood still while the window was away goes on.)
 		if S.running then Tick(0) end
+		-- (The list turned 24 hours old since the last paint: painted again for "Prices Outdated".)
+		local f = Window.frame
+		if f and f.outdated and (f.outdated:IsShown() and true or false) ~= Window.Outdated(ns.Market.Age()) then Paint() end
 		return
 	end
 	ns.Perf.Count("job")
@@ -1195,6 +1210,8 @@ local function Facts()
 		unreadRows = (ns.Market.Saved() and not ns.Market.Tail()) and ns.Market.Saved().lostRows or 0,
 		listed = (S.shown or S.view) and (S.shown or S.view).listed or 0, over = Window.Over(S.view), money = Money,
 		spend = S.shown and S.shown.spend or nil,
+		-- (The saved list of this house, its newest scan 24 hours old or more.)
+		outdated = Window.Outdated(ns.Market.Age()),
 	}
 end
 Window.Facts = Facts
@@ -1426,6 +1443,16 @@ local function PaintNow()
 	f.sub:SetText(SubText(facts))
 	ink(f.sub, C.LABEL)
 	local head = 12 + (f.title:GetStringHeight() or 15) + 4 + (f.sub:GetStringHeight() or 12) + 8
+	-- "Prices Outdated", in the warning ink, on its own line under the list's age.
+	if facts.outdated then
+		f.outdated:SetWidth(INNER)
+		f.outdated:SetText(L["Prices Outdated"])
+		ink(f.outdated, C.WARN or { 1, 0.76, 0.28 })
+		f.outdated:Show()
+		head = head + (f.outdated:GetStringHeight() or 12) + 4
+	else
+		f.outdated:Hide()
+	end
 
 	local key, text = Window.EmptyState(facts)
 	local y = 0
@@ -1671,6 +1698,10 @@ local function Build()
 	f.sub = API.Text(f, "small", "LEFT")
 	f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
 	f.sub:SetWordWrap(true)
+	f.outdated = API.Text(f, "small", "LEFT")
+	f.outdated:SetPoint("TOPLEFT", f.sub, "BOTTOMLEFT", 0, -4)
+	f.outdated:SetWordWrap(true)
+	f.outdated:Hide()
 
 	f.scroll = CreateFrame("ScrollFrame", nil, f)
 	f.child = CreateFrame("Frame", nil, f.scroll)

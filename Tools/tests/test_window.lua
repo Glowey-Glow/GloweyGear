@@ -593,6 +593,28 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(skinned > 0, "the shell is laid out"); T.check(not tab:IsShown(), "no tab on its own")
 	T.eq(f.padFirst(), f.first, "the controller starts on the first row")
 
+	-- a list read 24 hours ago or more says "Prices Outdated" under its age, in the warning ink;
+	-- decided when the window paints (a scan saved, a refresh), never on a timer
+	local function aged(seconds)
+		Market.Saved().at = Market.Now() - seconds
+		Window.Refresh(false)
+		scored()
+		w.frames(2)
+	end
+	local inked
+	f.outdated.SetTextColor = function(_, r, g, bl) inked = { r, g, bl } end
+	T.check(not f.outdated:IsShown(), "a fresh list: no Prices Outdated line")
+	aged(23 * 3600 + 59 * 60)
+	T.check(not f.outdated:IsShown(), "23 h 59 min old: still fresh")
+	aged(24 * 3600)
+	T.check(f.outdated:IsShown(), "24 h old: the line shows"); T.eq(f.outdated:GetText(), "Prices Outdated", "and says so")
+	T.check(inked and inked[1] == 1 and inked[2] == 0.76, "in the warning ink")
+	T.check(not f.sub:GetText():find("Prices Outdated", 1, true), "said once, not again in the line above")
+	aged(30 * 3600)
+	T.check(f.outdated:IsShown() and Window.Facts().outdated == true, "older still: still outdated")
+	aged(0)
+	T.check(not f.outdated:IsShown(), "a new scan: the line goes")
+
 	-- a slot row opens its alternatives; an alternative row is drawn; a second click closes them
 	local chest
 	for _, child in ipairs(w.frames_) do
@@ -809,6 +831,18 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	rawset(_G, "AuctionHouseFrame", nil)
 	w.settings.AuctionHouse.enabled = true
 	rawset(_G, "DaylightUIAuctionHouse", false)
+end)
+
+T.case("a list 24 hours old or more is Prices Outdated; a fresher one is not", function()
+	T.eq(Window.Outdated(nil), false, "no list: nothing to say"); T.eq(Window.OutdatedText(nil), nil, "and no line")
+	T.eq(Window.Outdated(0), false, "just read")
+	T.eq(Window.Outdated(24 * 3600 - 1), false, "a second short of a day")
+	T.eq(Window.OutdatedText(23 * 3600), nil, "23 h: no line")
+	T.eq(Window.Outdated(24 * 3600), true, "a day exactly")
+	T.eq(Window.OutdatedText(24 * 3600), "Prices Outdated", "the line")
+	T.eq(Window.OutdatedText(72 * 3600), "Prices Outdated", "three days")
+	T.eq(Window.AgeText(30 * 3600), "List read 30 h ago.", "the age line keeps to the age")
+	T.eq(Window.AgeText(50 * 3600), "List read more than two days ago.", "past two days")
 end)
 
 T.case("a row's gain in words: far better, better, empty; and the mark for an effect not counted", function()

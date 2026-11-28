@@ -92,7 +92,7 @@ ns.Market    List()  Feed(job)  Age()  State()  CanScan()  Scan()  House()  IsOp
 
 ns.Window    Open() Close() Toggle() Refresh(force) Rearrange() Dirty(force)
              Model(view, selected)  EmptyState(facts)  Mode(...)  DockSide(...)  StepPrice(gold, dir)
-             SearchText(row)  AgeText(seconds)  GainText(row)  Uncounted(row)  Over(view)
+             SearchText(row)  AgeText(seconds)  Outdated(seconds)  GainText(row)  Uncounted(row)  Over(view)
 ```
 
 The formulas, each explained where it lives:

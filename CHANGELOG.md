@@ -1,6 +1,7 @@
 # Glowey's Gear
 
 ## 1.3.3
+- The Upgrades for Sale window says Prices Outdated (in the warning color, under the list's age) once the Auction House list saved for this house is 24 hours old or more, so you know to scan again. It's checked when the window opens or refreshes and when a scan is saved, never on a timer. This replaces the old "Stale:" in front of the list's age.
 - Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
 - With Daylight UI, the comparison beside an upgrade (in the Upgrades for Sale list, and on Glowey's Recipes' item tooltips) is now in the game's own comparison tooltips, so it has Daylight UI's tooltip look (Rich or Simple) instead of a plain box. When the game's own comparison (Shift) shows the same piece, only one shows; when it shows a different piece, Gear's goes on the other side.
 - The tooltips of the Upgrades for Sale list open beside the window, never over it: to its right, else its left, below or above, wherever they fit on your screen at any UI scale, lined up with the row you point at. The comparison goes on the side away from the window.
