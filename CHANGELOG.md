@@ -1,5 +1,8 @@
 # Glowey's Gear
 
+## 1.4.1
+- The Gear Advice row no longer runs past the tooltip's edge with Daylight UI's Card Width turned down: whether a verdict fits beside its label now follows that setting (it assumed the default width), and one that doesn't goes on a line of its own under the label.
+
 ## 1.4.0
 - Gear Advice on a worse item says by how much: "12% worse than your Main Hand" in place of "No better than your Main Hand" (an item that scores the same still says No better).
 - /gear in a fight right after logging in or a reload no longer shows "Interface action failed because of an AddOn". The list's scroll bar and the controller cursor no longer reach the game's controller code during a fight (it refuses addons then); they catch up as soon as the fight ends, and on a controller the cursor goes to the window if it's still open.

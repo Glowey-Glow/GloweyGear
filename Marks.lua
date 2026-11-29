@@ -535,6 +535,15 @@ end
 -- Widths are measured with Daylight UI's own body text where it can be made (API.Text), else
 -- estimated per character (5.8 px for Latin, 7 for other alphabets, 12 for Chinese and Korean).
 Marks.ROW_ROOM = 236   -- 258 inside the card, less the 16 px gap, less a little for rounding
+-- The card is 290 times the player's Card Width (Tooltip "cardWidth", 0.8 to 1.3: Panel.WidthScale,
+-- read through the public API.GetSetting): turned down, a verdict that fit at 1.0 ran past the
+-- card's left edge, so the room follows it (290 x 0.8 = 232: 178 of room).
+local function Room()
+	local API = ns.API
+	local k = API and type(API.GetSetting) == "function" and tonumber((API.GetSetting("Tooltip", "cardWidth"))) or 1
+	k = math.max(0.8, math.min(1.3, k))
+	return Marks.ROW_ROOM - 290 * (1 - k)
+end
 
 local measurer, measured = nil, {}
 local function estimate(text)
@@ -581,7 +590,7 @@ end
 -- function, for the tests.
 function Marks.Fits(label, value, measure)
 	measure = measure or Marks.Width
-	return measure(label) + measure(value) <= Marks.ROW_ROOM
+	return measure(label) + measure(value) <= Room()
 end
 
 local function OnItemTooltip(lines, data)
