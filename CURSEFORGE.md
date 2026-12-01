@@ -8,7 +8,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ## New in 1.5.0
 - **Comparison Fix:** with Daylight UI 2.5.4, the comparison beside an Upgrades for Sale row has Daylight UI's look and lines again.
-- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Polestar, Pawn, Forever Leveling BiS, CheapUpgrades), sharing `/gear`, or moving Gear's windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Gear** / **Use <the addon>** buttons, the same choice as Gear's own question.
+- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Polestar, Pawn, Forever Leveling BiS, CheapUpgrades), sharing `/gear`, or moving Gear's windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Gear** / **Use Polestar** buttons, the same choice as Gear's own question.
 
 ---
 
