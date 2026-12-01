@@ -153,7 +153,7 @@ L["%s: has no switch we can use, so both show."] = "%s：没有我们可以使�
 L["%s: its own is switched off."] = "%s：它自己的显示会被关闭。"
 L["Another addon adds upgrade lines to tooltips, and Gear Advice adds no row of its own."] = "另一个插件会在鼠标提示中添加提升信息，装备建议不再添加自己的一行。"
 L["Another addon marks upgrades in your bags, and Gear Advice shows no mark of its own."] = "另一个插件会在背包中标记提升装备，装备建议不再显示自己的标记。"
-L["Another addon of yours also points out gear upgrades. Pick who does it in each place: on = the other addon keeps its own, off = Gear Advice does it. You can change this any time on the options page."] = "你的另一个插件也会提示装备提升。请选择每个位置由谁负责：开 = 另一个插件保留它自己的，关 = 由装备建议负责。你可以随时在选项页面更改。"
+L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."] = "同样提示装备升级的插件：%s。选择每个位置由谁来做：开 = 交给 %s，关 = 由 Gear Advice 来做。你可以随时在选项页面中更改。"
 L["Apply"] = "应用"
 L["Ask Again"] = "再次询问"
 L["Ask Me Later"] = "稍后再问"

@@ -241,6 +241,11 @@ local function Fill(f, main)
 	local row = shownRow
 	f:SetOwner(main, "ANCHOR_NONE")
 	placed[f] = nil
+	-- Placed before it is filled: owned with ANCHOR_NONE and no point, a tooltip of another name
+	-- than the game's is what Daylight UI takes for an addon's hidden scanner (DaylightUI/Tips.lua
+	-- Tips.Scanner, 2.5.4: anchor "ANCHOR_NONE" and GetNumPoints() == 0) and leaves its lines and
+	-- look out of every fill (Tips.OnFill). Without Daylight UI it changes nothing.
+	Anchor(f, main)
 	if not pcall(f.SetHyperlink, f, row.rep) then return false end
 	-- (After SetHyperlink: clearing the tooltip hides the header, OnTooltipCleared.)
 	local header = Worn(row.rep) and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"]

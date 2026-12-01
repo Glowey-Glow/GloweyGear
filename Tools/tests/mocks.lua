@@ -599,6 +599,18 @@ function T.world()
 					name = name,
 					On = function(event, fn) w.handlers[event] = w.handlers[event] or {}; table.insert(w.handlers[event], fn) end,
 					RegisterCommand = function(word, fn, help) w.commands[word] = { fn = fn, help = help } return true end,
+					-- (me.Hook: after Daylight UI's function, by replacing it in its table, as
+					-- DaylightUI\API.lua addHook does.)
+					Hook = function(t, key, fn)
+						local orig = type(t) == "table" and t[key]
+						if type(orig) ~= "function" or type(fn) ~= "function" then return false end
+						t[key] = function(...)
+							local r = { orig(...) }
+							fn(...)
+							return unpack(r)
+						end
+						return { hook = true }
+					end,
 				}
 			end,
 		},

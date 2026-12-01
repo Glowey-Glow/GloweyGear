@@ -153,7 +153,7 @@ L["%s: has no switch we can use, so both show."] = "%s : n'a pas d'interrupteur 
 L["%s: its own is switched off."] = "%s : le sien est désactivé."
 L["Another addon adds upgrade lines to tooltips, and Gear Advice adds no row of its own."] = "Un autre addon ajoute des lignes d'amélioration aux infobulles, et Conseil d'équipement n'ajoute pas sa propre ligne."
 L["Another addon marks upgrades in your bags, and Gear Advice shows no mark of its own."] = "Un autre addon marque les améliorations dans vos sacs, et Conseil d'équipement n'affiche pas sa propre marque."
-L["Another addon of yours also points out gear upgrades. Pick who does it in each place: on = the other addon keeps its own, off = Gear Advice does it. You can change this any time on the options page."] = "Un autre de vos addons signale aussi les améliorations d'équipement. Choisissez qui s'en charge à chaque endroit : activé = l'autre addon garde le sien, désactivé = Conseil d'équipement s'en charge. Vous pouvez changer cela à tout moment dans la page d'options."
+L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."] = "Signale aussi les améliorations d'équipement : %s. Choisissez qui s'en charge à chaque endroit : activé = laisser faire %s, désactivé = Gear Advice s'en charge. Vous pouvez changer cela à tout moment dans la page d'options."
 L["Apply"] = "Appliquer"
 L["Ask Again"] = "Redemander"
 L["Ask Me Later"] = "Demander plus tard"

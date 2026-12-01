@@ -1526,14 +1526,21 @@ function Advisor.FitTab(C, D, b)
 	return was ~= nil and was ~= label
 end
 
+-- Daylight UI's own functions are followed through its plugin API's hook (me.Hook, API 1.3: after
+-- Daylight UI's function, on its own tables only, never hooksecurefunc). True when it's in.
+local function DuiHook(tbl, name, fn)
+	local hook = ns.me and ns.me.Hook
+	if type(hook) ~= "function" or type(tbl) ~= "table" or type(tbl[name]) ~= "function" then return false end
+	local ok, h = pcall(hook, tbl, name, fn)
+	return ok and h and true or false
+end
+
 -- (Daylight UI paints the name and level line as its window opens: the room is measured again
 -- then, and the tabs laid out again when the label changed. A hook put in once per window.)
 local function FitHook(C, D)
 	local Wn = C.Window
 	if S.fitHooked == Wn or type(Wn.PaintHeader) ~= "function" then return end
-	local hook = rawget(_G, "hooksecurefunc")
-	if type(hook) ~= "function" then return end
-	if pcall(hook, Wn, "PaintHeader", function()
+	if DuiHook(Wn, "PaintHeader", function()
 		local b = S.duiTab
 		if not b or S.duiWindow ~= C.window then return end
 		local ok, changed = pcall(Advisor.FitTab, C, D, b)
@@ -1865,9 +1872,7 @@ end
 local function OpenSoon(C)
 	local Wn = C.Window
 	if S.openHooked ~= Wn then
-		local hook = rawget(_G, "hooksecurefunc")
-		if type(Wn.Open) ~= "function" or type(hook) ~= "function" then return false end
-		if not pcall(hook, Wn, "Open", function()
+		if not DuiHook(Wn, "Open", function()
 			if not S.openPage then return end
 			S.openPage = nil
 			pcall(Wn.ShowPage, Advisor.PAGE)
@@ -1978,12 +1983,9 @@ local function HookFollow()
 	local D = rawget(_G, "DaylightUI")
 	local C = type(D) == "table" and rawget(D, "Char") or nil
 	local F = type(C) == "table" and C.Follow or nil
-	local hook = rawget(_G, "hooksecurefunc")
-	if type(F) ~= "table" or S.followHooked == F or type(hook) ~= "function" then return end
+	if type(F) ~= "table" or S.followHooked == F then return end
 	S.followHooked = F
-	for _, name in ipairs({ "Release", "Reclaim" }) do
-		if type(F[name]) == "function" then pcall(hook, F, name, AttachSoon) end
-	end
+	for _, name in ipairs({ "Release", "Reclaim" }) do DuiHook(F, name, AttachSoon) end
 end
 function Attach()
 	HookFollow()

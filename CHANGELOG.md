@@ -1,5 +1,10 @@
 # Glowey's Gear
 
+## 1.5.0
+- Under the hood, nothing to see: the Gear Advisor tab follows Daylight UI's character window (its header, its opening, and the switch between its window and the game's) through Daylight UI's plugin hooks (me.Hook) instead of hooksecurefunc on its functions.
+- New: Overlaps With Other Addons. At login Glowey's addons look for your other addons that do the same job as one of theirs (for Gear: the addons its own question already knows, Polestar, Pawn, Forever Leveling BiS and CheapUpgrades, for upgrade marks on bags and upgrade advice on tooltips), that claim the same slash command (/gear), or that move or hide Upgrades for Sale or the Gear Advisor. One window lists them for every Glowey's addon you have, with "Use Glowey's Gear" and "Use <the addon>", the picked one in your accent (the same choice as Gear's own question and the Leave ... to Them switches, so Polestar's switches are still taken and given back for each character), "Glowey's Gear Settings", "Polestar Settings" and Ignore. Gear's own question still asks as before. A note says so once at login, only when something new turns up since you last logged in; nothing is changed until you pick, and every pick can be changed back there. Open the window with /glowey overlaps (with Daylight UI also /dui overlaps), the Overlaps Window button on the Gear Advice page, or the button on each plugin's row under Glowey's in Daylight UI's options.
+- Fixed: with Daylight UI 2.5.4, the comparison beside an Upgrades for Sale row, when it stands on Glowey's Gear's own tooltip (the game's two comparison tooltips both in use), has Daylight UI's look and lines again: it is placed before it is filled, so Daylight UI no longer takes it for an addon's hidden scanner tooltip.
+
 ## 1.4.1
 - The Gear Advice row no longer runs past the tooltip's edge with Daylight UI's Card Width turned down: whether a verdict fits beside its label now follows that setting (it assumed the default width), and one that doesn't goes on a line of its own under the label.
 

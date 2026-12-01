@@ -153,7 +153,7 @@ L["%s: has no switch we can use, so both show."] = "%s: 우리가 쓸 수 있는
 L["%s: its own is switched off."] = "%s: 그 애드온의 표시를 끕니다."
 L["Another addon adds upgrade lines to tooltips, and Gear Advice adds no row of its own."] = "다른 애드온이 툴팁에 상위 장비 줄을 추가하며, 장비 조언은 자체 줄을 추가하지 않습니다."
 L["Another addon marks upgrades in your bags, and Gear Advice shows no mark of its own."] = "다른 애드온이 가방의 상위 장비를 표시하며, 장비 조언은 자체 표시를 하지 않습니다."
-L["Another addon of yours also points out gear upgrades. Pick who does it in each place: on = the other addon keeps its own, off = Gear Advice does it. You can change this any time on the options page."] = "다른 애드온도 상위 장비를 알려 줍니다. 각 위치에서 누가 맡을지 고르세요: 켜짐 = 다른 애드온이 자기 것을 유지, 꺼짐 = 장비 조언이 맡음. 옵션 페이지에서 언제든지 바꿀 수 있습니다."
+L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."] = "장비 업그레이드를 알려 주는 다른 애드온: %s. 각 위치에서 누가 할지 고르세요. 켜기 = %s에게 맡김, 끄기 = Gear Advice가 함. 옵션 페이지에서 언제든 바꿀 수 있습니다."
 L["Apply"] = "적용"
 L["Ask Again"] = "다시 묻기"
 L["Ask Me Later"] = "나중에 묻기"

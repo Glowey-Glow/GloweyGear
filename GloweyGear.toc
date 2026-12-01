@@ -43,6 +43,7 @@ Libs\GloweyLib\Settings.lua
 Libs\GloweyLib\AH.lua
 Libs\GloweyLib\Handover.lua
 Libs\GloweyLib\Notices.lua
+Libs\GloweyLib\Clash.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua
@@ -57,3 +58,4 @@ Advisor.lua
 Quest.lua
 Alert.lua
 Overlap.lua
+Clashes.lua

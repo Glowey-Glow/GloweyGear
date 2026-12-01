@@ -419,7 +419,7 @@ local function Build()
 	f.sub = API.Text(f, "body", "LEFT")
 	f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
 	f.sub:SetWidth(W - PAD * 2)
-	f.sub:SetText(L["Another addon of yours also points out gear upgrades. Pick who does it in each place: on = the other addon keeps its own, off = Gear Advice does it. You can change this any time on the options page."])
+	-- (Its words, naming the addons, are set in Overlap.Show.)
 	Ink(f.sub, "TEXT")
 
 	local close = API.Close(f, function() f:Hide() end)
@@ -478,6 +478,18 @@ function Overlap.Show(all)
 	end
 	frame = frame or Build()
 	if not frame then return false end
+	-- Named, never "the other addon": every rival loaded for the places shown.
+	local names, seen = {}, {}
+	for _, surface in ipairs(SURFACES) do
+		if want[surface] then
+			for _, rival in ipairs(Overlap.Rivals(surface)) do
+				local n = rival.name or rival.addon
+				if n and not seen[n] then seen[n] = true; names[#names + 1] = n end
+			end
+		end
+	end
+	local list = table.concat(names, ", ")
+	frame.sub:SetText(L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."]:format(list, list))
 	local y = PAD + (frame.title:GetStringHeight() or 20) + 8 + (frame.sub:GetStringHeight() or 40) + 14
 	for _, r in ipairs(rows) do
 		if want[r.surface] then

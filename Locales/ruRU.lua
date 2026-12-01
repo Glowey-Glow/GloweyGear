@@ -156,7 +156,7 @@ L["%s: has no switch we can use, so both show."] = "%s: нет переключ�
 L["%s: its own is switched off."] = "%s: его собственная отметка отключается."
 L["Another addon adds upgrade lines to tooltips, and Gear Advice adds no row of its own."] = "Другой аддон добавляет строки об улучшениях в подсказки, а «Советы по экипировке» не добавляют свою строку."
 L["Another addon marks upgrades in your bags, and Gear Advice shows no mark of its own."] = "Другой аддон отмечает улучшения в сумках, а «Советы по экипировке» не показывают свою отметку."
-L["Another addon of yours also points out gear upgrades. Pick who does it in each place: on = the other addon keeps its own, off = Gear Advice does it. You can change this any time on the options page."] = "Ещё один ваш аддон тоже указывает на улучшения экипировки. Выберите, кто делает это в каждом месте: вкл. = другой аддон оставляет своё, выкл. = это делают «Советы по экипировке». Изменить выбор можно в любое время на странице настроек."
+L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."] = "Улучшения снаряжения также показывает: %s. Выберите, кто делает это в каждом месте: вкл. = оставить %s, выкл. = это делает Gear Advice. Это можно изменить в любой момент на странице настроек."
 L["Apply"] = "Применить"
 L["Ask Again"] = "Спросить снова"
 L["Ask Me Later"] = "Спросить позже"
