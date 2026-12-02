@@ -3,7 +3,7 @@
     python -I Tools/locales.py
 
 For each of the six languages: every L["..."] key the code uses has a line, no line is left over
-(a key the code no longer uses), and each translation has the same string.format holes as its
+(a key neither the code nor GloweyLib uses), and each translation has the same string.format holes as its
 English key, in the same order. The Auction House buttons (DISTINCT) read differently from each
 other in every language (one German and one Korean word once stood for both Scan and Search).
 Keys ending in "#few" (Russian's third plural form) may exist in ruRU.lua only.
@@ -34,8 +34,23 @@ def used_keys():
     return keys
 
 
+# GloweyLib (Libs/GloweyLib) reads some of its words through Gear's language table (its tour,
+# Back, Okay, the update line...): a line whose key is a string in the library's code is used.
+QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def library_strings():
+    found = set()
+    for path in glob.glob(os.path.join(ROOT, "Libs", "GloweyLib", "*.lua")):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                found.update(QUOTED.findall(line))
+    return found
+
+
 def main():
     used = used_keys()
+    library = library_strings()
     findings = 0
     for lang in LANGS:
         have = {}
@@ -54,7 +69,7 @@ def main():
                 findings += 1
                 print("%s: missing (%s): %s" % (lang, where, key))
         for key, value in sorted(have.items()):
-            if key not in used:
+            if key not in used and key not in library:
                 findings += 1
                 print("%s: not used by the code: %s" % (lang, key))
             base = key[:-4] if key.endswith("#few") else key
