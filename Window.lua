@@ -66,6 +66,8 @@ if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
 local Game, Rank, Compare = ns.Game, ns.Rank, ns.Compare
+-- A button's name inside a status sentence, in the game's gold (the tour's key-point gold).
+local function Pop(text) return "|cffffd100" .. tostring(text) .. "|r" end
 
 local Window = {}
 ns.Window = Window
@@ -245,12 +247,12 @@ end
 --   market ("none" | "reading" | "ready"), hasList, done, total, dui (Daylight UI's Auction House
 --   is the one in use), other (the names of the addons whose full scan is the way, or nil), scoring (bool), left, listed, over (copper | nil), money(copper) -> text
 function Window.EmptyState(f)
-	if f.enabled == false then return "off", L["Gear advice is switched off in the options."] end
+	if f.enabled == false then return "off", L["Gear advice is off in the options."] end
 	if not f.who then
 		if f.whoWhy == "noweights" then
-			return "noweights", L["No stat weights for your class yet, so there is no gear advice."]
+			return "noweights", L["No stat weights for this class yet: no gear advice."]
 		end
-		return "notready", L["Your character isn't ready yet. Try again in a moment."]
+		return "notready", L["Character not loaded yet. Try again in a moment."]
 	end
 	if not f.hasList then
 		if f.market == "reading" then
@@ -261,16 +263,16 @@ function Window.EmptyState(f)
 		end
 		if f.sweep then return "sweeping", Window.SweepText(f.sweep) end
 		if f.dui then
-			return "nolist", L["No list of the Auction House yet. Run a full scan there, and the upgrades show up here."]
+			return "nolist", L["No Auction House list yet. Run a full scan there."]
 		end
 		if f.other then
-			return "nolistother", L["No list of the Auction House yet. Run a full scan in %s, and the upgrades show up here."]:format(f.other)
+			return "nolistother", L["No Auction House list yet. Run a full scan in %s."]:format(f.other)
 		end
-		return "nolistown", L["No list of the Auction House yet. Open the Auction House and press Scan the Auction House."]
+		return "nolistown", L["No Auction House list yet. At the Auction House, press %s."]:format(Pop(L["Scan the Auction House"]))
 	end
 	if (f.listed or 0) > 0 then return nil end
-	if f.fight then return "fight", L["Glowey's Gear doesn't check gear during a fight. The list fills in when it ends."] end
-	if f.scoring then return "scoring", L["Scoring the items for sale: %d left."]:format(f.left or 0) end
+	if f.fight then return "fight", L["No gear checks in combat. The list fills after the fight."] end
+	if f.scoring then return "scoring", L["Scoring items for sale: %d left."]:format(f.left or 0) end
 	-- (Max Spend for All Slots left every slot out: the cheapest pick it would take.)
 	if f.spend and (f.spend.nCut or 0) > 0 then
 		local cheapest
@@ -278,11 +280,11 @@ function Window.EmptyState(f)
 			if not cheapest or row.price < cheapest then cheapest = row.price end
 		end
 		local money = f.money or tostring
-		return "spend", L["No upgrades for sale fit the max spend for all slots. Raise it to %s to see one."]:format(money(cheapest))
+		return "spend", L["No upgrades fit the max spend. Raise it to %s to see one."]:format(money(cheapest))
 	end
 	if f.over then
 		local money = f.money or tostring
-		return "over", L["No upgrades for sale under the max price. Raise it to %s to see one."]:format(money(f.over))
+		return "over", L["No upgrades under the max price. Raise it to %s to see one."]:format(money(f.over))
 	end
 	return "nothing", L["No upgrades for sale right now."]
 end
@@ -293,9 +295,9 @@ function Window.SweepText(p)
 	local part = (p.total or 0) > 0 and math.min(1, (p.done or 0) / p.total) or 0
 	if p.paused then
 		if p.closed then
-			return L["Scan paused: the Auction House closed. Open it and press Resume Scan."], part
+			return L["Scan paused: Auction House closed. Reopen it and press %s."]:format(Pop(L["Resume Scan"])), part
 		end
-		return L["Scan paused. Press Resume Scan to go on."], part
+		return L["Scan paused. Press %s to continue."]:format(Pop(L["Resume Scan"])), part
 	end
 	if p.step == "browse" then
 		return L["Scanning weapons and armor: %d of %d categories, %d items found."]:format(p.done or 0, p.total or 0,
@@ -1109,7 +1111,7 @@ function Window.OutdatedOver(scroll, on, C)
 	local warn = C.WARN or { 1, 0.76, 0.28 }
 	o.title:SetTextColor(warn[1], warn[2], warn[3])
 	o.hint:SetWidth(w)
-	o.hint:SetText(L["Scan the Auction House again to update them."])
+	o.hint:SetText(L["Scan the Auction House again."])
 	local label = C.TEXT or { 0.9, 0.9, 0.9 }
 	o.hint:SetTextColor(label[1], label[2], label[3])
 	local th, hh = o.title:GetStringHeight() or 16, o.hint:GetStringHeight() or 12
@@ -1177,7 +1179,7 @@ local function RowEnter(self)
 		local tr, tg, tb = Rgb("TITLE", 1, 1, 1)
 		local lr, lg, lb = Rgb("LABEL", 0.72, 0.70, 0.66)
 		GameTooltip:SetText(L["Both Together"], tr, tg, tb)
-		GameTooltip:AddLine(L["Buying these two together is a bigger upgrade than either one alone."], lr, lg, lb, true)
+		GameTooltip:AddLine(L["Together: a bigger upgrade than either alone."], lr, lg, lb, true)
 		GameTooltip:AddDoubleLine(HandName("MAINHAND"), e.row.main.name or "", lr, lg, lb, QualityColor(e.row.main.quality))
 		GameTooltip:AddDoubleLine(HandName("OFFHAND"), e.row.off.name or "", lr, lg, lb, QualityColor(e.row.off.quality))
 		GameTooltip:Show()
@@ -1195,7 +1197,7 @@ local function RowEnter(self)
 	if checked then GameTooltip:AddLine(checked, lr, lg, lb, true) end
 	-- (With the tooltip row switched off, the "*" still gets its words.)
 	if ns.Get("tooltips") == false and Window.Uncounted(e.row) then
-		GameTooltip:AddLine(L["Glowey's Gear does not count this item's special effect."], lr, lg, lb, true)
+		GameTooltip:AddLine(L["Special effect not counted in the score."], lr, lg, lb, true)
 	end
 	-- (What a click does is said by the row's own Why? and Search buttons, not here.)
 	GameTooltip:Show()
@@ -1279,7 +1281,7 @@ local function SearchEnter(self)
 	local r = self:GetParent()
 	local e = r and r.entry
 	SmallTip(self, (e and Window.CanSearch(e)) and L["Searches the Auction House for this item."]
-		or L["Open the Auction House to search for it."])
+		or L["Open the Auction House first."])
 end
 local function SmallLeave() GameTooltip:Hide() end
 local SMALL_H = 18   -- a row's Why? and Search buttons
@@ -1499,7 +1501,7 @@ local function SubText(facts)
 	local who = ns.Who()
 	if who then
 		-- (Saying so when the player's own stat weights are in use: MyWeights.lua.)
-		parts[1] = ((who.custom or 0) > 0 and L["Scoring gear for %s, level %d, with custom stat weights."]
+		parts[1] = ((who.custom or 0) > 0 and L["Scoring gear for %s, level %d (custom weights)."]
 			or L["Scoring gear for %s, level %d."]):format(ns.SpecValues[who.spec] or who.spec, who.level)
 	end
 	if facts.market == "reading" and facts.hasList then
@@ -1538,7 +1540,7 @@ end
 function Window.SpendNote(facts)
 	local spend = facts.spend
 	if not spend then return nil end
-	local text = L["The picks cost %s in all, of the %s max spend."]:format(Money(spend.spent), Money(spend.budget))
+	local text = L["The picks cost %s in all, of %s max spend."]:format(Money(spend.spent), Money(spend.budget))
 	if (spend.nCut or 0) > 0 then
 		text = text .. " " .. ns.Plural(spend.nCut, L["%d more slot has an upgrade that would go over it."],
 			L["%d more slots have an upgrade that would go over it."], L["%d more slots have an upgrade that would go over it.#few"])
@@ -1999,7 +2001,7 @@ local function ScanClick()
 		if why == "closed" then
 			ns.Print(L["Open the Auction House to scan it."])
 		elseif why == "noapi" then
-			ns.Print(L["This game client doesn't let addons search the Auction House."])
+			ns.Print(L["This client blocks addon Auction House searches."])
 		end
 	end
 	Paint()
@@ -2158,7 +2160,7 @@ local function Build()
 	f.check = API.Button(f, L["Check Prices"], 22)
 	f.check:SetScript("OnClick", CheckClick)
 	f.check:SetScript("OnEnter", function(self)
-		local text = L["Searches the Auction House for each item shown, to see what it costs now and whether it is still for sale."]
+		local text = L["Searches each item shown: its price now, and whether it is still for sale."]
 		if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(text, 1, 1, 1, 1, true)
@@ -2173,8 +2175,8 @@ local function Build()
 		-- (Where it opens: a tab on the character window, or its own window with the tab option off.)
 		local A = ns.Advisor
 		local onChar = type(A) == "table" and type(A.TabWanted) == "function" and A.TabWanted()
-		local text = onChar and L["Opens the Gear Advisor on your character window: why each pick is an upgrade, stat by stat."]
-			or L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, stat by stat."]
+		local text = onChar and L["Opens the Gear Advisor on the character window: why each pick is an upgrade, stat by stat."]
+			or L["Opens the Gear Advisor in its own window: why each pick is an upgrade, stat by stat."]
 		if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(text, 1, 1, 1, 1, true)
@@ -2185,7 +2187,7 @@ local function Build()
 	f.scan = API.Button(f, L["Scan the Auction House"], 22)
 	f.scan:SetScript("OnClick", ScanClick)
 	f.scan:SetScript("OnEnter", function(self)
-		local text = L["Goes through every weapon and armor category of the Auction House, page by page, at the pace the game allows. Keep the Auction House open until it finishes: closing it pauses the scan."]
+		local text = L["Scans every weapon and armor category at the game's pace. Keep the Auction House open: closing it pauses the scan."]
 		if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(text, 1, 1, 1, 1, true)

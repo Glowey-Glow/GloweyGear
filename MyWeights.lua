@@ -304,7 +304,7 @@ end
 -- The line that says which weights are the player's own.
 local function Status()
 	local class, spec = Edited()
-	if not class then return L["No stat weights for your class yet, so there is no gear advice."] end
+	if not class then return L["No stat weights for this class yet: no gear advice."] end
 	local name = editValues[spec] or (ns.SpecValues and ns.SpecValues[spec]) or spec
 	local t = MyWeights.Get(class, spec)
 	local mine = {}
@@ -312,7 +312,7 @@ local function Status()
 		if t and t[s[1]] ~= nil then mine[#mine + 1] = s[2] end
 	end
 	if #mine == 0 then return L["Every weight for %s is Glowey's recommendation."]:format(name) end
-	return L["Custom weights for %s: %s. Every other weight is Glowey's recommendation."]:format(name,
+	return L["Custom weights for %s: %s. The rest are Glowey's recommendation."]:format(name,
 		table.concat(mine, ", "))
 end
 MyWeights.Status = Status
@@ -438,7 +438,7 @@ local function Tip(cell, owner)
 	local lines = { L["Glowey's recommendation: %s"]:format(RecommendedText(cell.stat)) }
 	if mine then lines[2] = L["Custom weight: %s"]:format(text) end
 	ns.Host.Tip(owner or cell.box, cell.name, lines,
-		L["Type a number of 0 or more, up to 4 decimals, then press Enter. Escape cancels; Tab goes to the next box."])
+		L["0 or more, up to 4 decimals; Enter saves. Escape cancels; Tab: next box."])
 end
 local function Untip() if GameTooltip then GameTooltip:Hide() end end
 
@@ -752,7 +752,7 @@ function MyWeights.Page()
 	gridOn = CanGrid()
 	local items = {
 		{ type = "dropdown", label = L["Spec to Edit"], values = editValues, order = editOrder,
-		  desc = L["Whose weights this page shows. It starts on the spec gear is scored for."],
+		  desc = L["Starts on the spec gear is scored for."],
 		  hidden = function()
 			FillSpecs()
 			return NoData()
@@ -771,7 +771,7 @@ function MyWeights.Page()
 		  end },
 		{ type = "text", label = Status },
 		{ type = "toggle", label = L["Show Every Stat"],
-		  desc = L["Also lists the stats this spec's recommendation leaves at nothing, so you can give them a weight."],
+		  desc = L["Also lists stats the recommendation weighs at 0."],
 		  hidden = NoData,
 		  get = function() return showAll end,
 		  set = function(value)
@@ -787,11 +787,11 @@ function MyWeights.Page()
 	  desc = L["Set custom stat weights, or keep Glowey's recommendation."],
 	  groups = {
 		{ label = L["Custom Stat Weights"],
-		  desc = L["What each stat is worth to the spec, with its main stat near 1. A weight you set is used at every level; the others follow Glowey's recommendation for your level."],
+		  desc = L["Each stat's worth to the spec; main stat near 1. Custom weights apply at every level; the rest follow Glowey's recommendation for the level."],
 		  items = items },
 		{ label = L["Glowey's Recommendation"], items = {
 			{ type = "button", label = L["Revert This Spec"], text = L["Revert"], confirm = true,
-			  desc = L["Puts every weight of the spec you are editing back to Glowey's recommendation."],
+			  desc = L["Resets this spec to Glowey's recommendation."],
 			  disabled = function()
 				local class, spec = Edited()
 				return not class or MyWeights.Get(class, spec) == nil
@@ -801,7 +801,7 @@ function MyWeights.Page()
 				if class then MyWeights.RevertSpec(class, spec) end
 			  end },
 			{ type = "button", label = L["Revert Every Spec"], text = L["Revert All"], confirm = true,
-			  desc = L["Puts the weights of every spec of every class back to Glowey's recommendation."],
+			  desc = L["Resets every spec of every class to Glowey's recommendation."],
 			  disabled = function() return not AnyAtAll() end,
 			  func = function() MyWeights.RevertAll() end },
 		} },

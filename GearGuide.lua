@@ -19,31 +19,31 @@ local L = ns.L
 local Pop = Guide.Pop
 
 -- What the welcome lists; the first version's "what's new" is the same three lines.
-local WINDOW = L["Upgrades for Sale: the best upgrade on the Auction House for each slot, by improvement per gold. /gear opens it."]
-local TOOLTIP = L["A Glowey's Gear row on item tooltips: how much better an item is than yours, or the level you can wear it at."]
-local BAGS = L["A green plus on bag and bank slots that hold an upgrade."]
+local WINDOW = L["Upgrades for Sale: each slot's best Auction House upgrade per gold. /gear opens it."]
+local TOOLTIP = L["Item tooltips: how much better than the equipped item, or the level to wear it."]
+local BAGS = L["A green plus on bag and bank upgrades."]
 
 -- What changed, newest first: shown once after an update ("What's New" in the options shows
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
 	{ version = "1.4.0", lines = {
-		L["Gear Advisor: a tab on your character window that explains why each upgrade is one. Click an item to see what it changes, stat by stat, with your spec's weights and what each gold buys."],
+		L["Gear Advisor: a character window tab showing why each upgrade is one, stat by stat, with the spec's weights and points per gold."],
 	} },
 	{ version = "1.2.0", lines = {
-		L["Comparison tooltips: hover an item in Upgrades for Sale and the piece it replaces shows beside it, with the stat changes."],
-		L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and ForeverForge Auction's full scans fill the list, and Gear's own scan is back beside Auctionator, TSM and Oribos Exchange."],
+		L["Comparison tooltips: hover a row in Upgrades for Sale to see the piece it replaces and the stat changes."],
+		L["Full scans from AuctionMaster, AHDB, Auctioneer and ForeverForge Auction fill the list; Gear's own scan works beside Auctionator, TSM and Oribos Exchange."],
 	} },
 	{ version = "1.1.0", lines = {
-		L["Your own stat weights: the Stat Weights page in Gear's options has a box for each stat. Change any; the rest keep Glowey's recommendation, and Revert puts yours back."],
-		L["Works without Daylight UI: its settings are in Glowey's settings (/glowey). In Blizzard Style the Upgrades for Sale window docks flush beside the Auction House."],
+		L["Custom stat weights: a box per stat on the Stat Weights page. The rest follow Glowey's recommendation; Revert restores it."],
+		L["Works without Daylight UI: settings in /glowey. In Blizzard Style, Upgrades for Sale docks beside the Auction House."],
 	} },
 	{ version = "1.0.0", lines = {
 		WINDOW,
 		TOOLTIP,
 		BAGS,
-		L["Stat weights for every class and talent tree, with their own values while you level."],
-		L["Quest rewards: a chat line names the best reward for you."],
+		L["Stat weights for every class and talent tree, with leveling values."],
+		L["Quest rewards: a chat line names the best one."],
 	} },
 }
 
@@ -52,15 +52,15 @@ Guide.Setup({
 	db = function() return _G.GloweyGearDB end,
 	-- (The guide ships with the first version: nobody had the plugin before it.)
 	existing = function() return false end,
-	intro = L["Glowey's Gear scores gear for your spec and tells you what is an upgrade over what you wear and carry."],
+	intro = L["Glowey's Gear scores gear for the spec and names upgrades over the equipped and bag gear."],
 	heading = L["What It Adds:"],
 	takes = function()
 		return {
 			WINDOW,
 			TOOLTIP,
 			BAGS,
-			ns.standalone and L["Stat weights are a starting point and can be wrong for your build. Pick your spec in Glowey's settings: /glowey, Gear."]
-				or L["Stat weights are a starting point and can be wrong for your build. Pick your spec in Daylight UI's options: Plugins > Gear."],
+			ns.standalone and L["Stat weights are a starting point and can be wrong. Set the spec in /glowey, Gear."]
+				or L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: Plugins > Gear."],
 		}
 	end,
 	tour = "gear",
@@ -89,16 +89,16 @@ Guide.AddTour("gear", {
 	finished = CloseWindow,
 	steps = {
 	{ title = "Glowey's Gear",
-	  text = L["Every piece of gear gets a score from its stats and your spec's stat weights."],
-	  key = L["An item is an upgrade when it beats the best you own for that slot, worn or in your bags."] },
+	  text = L["Each item's score: its stats times the spec's stat weights."],
+	  key = L["Upgrade: beats the best item for that slot, equipped or in bags."] },
 	{ title = L["Upgrades for Sale"],
 	  text = function()
-		return string.format(L["%s opens this list: the best upgrade on the Auction House for each slot, kept for later. A row's Why? button explains it; Search finds it."],
-			Pop("/gear"))
+		return string.format(L["%s opens this list: each slot's best Auction House upgrade. %s explains a row; %s finds it."],
+			Pop("/gear"), Pop(L["Why?"]), Pop(L["Search"]))
 	  end,
 	  key = function()
-		if ns.standalone then return L["It fills after you press Scan the Auction House at the Auction House."] end
-		return L["It fills after a full scan in Daylight UI's Auction House."]
+		if ns.standalone then return L["Press Scan the Auction House at the Auction House to fill it."] end
+		return L["Fills after a full scan in Daylight UI's Auction House."]
 	  end,
 	  -- (Shown for the card only when it was closed: a window the player had open stays open.)
 	  enter = function()
@@ -113,29 +113,29 @@ Guide.AddTour("gear", {
 		if f and f:IsShown() then return f end
 	  end },
 	{ title = L["Item Tooltips"],
-	  text = L["A Glowey's Gear row on gear tooltips says how much better an item is than yours, or the level you can wear it at. Gear your class can't wear gets no row."],
+	  text = L["A row says how much better than the equipped item, or the level to wear it. Gear the class can't wear gets none."],
 	  key = L["Point at any gear to see it."] },
 	{ title = L["Bag Slots"],
 	  text = function()
-		return string.format(L["%s in the options moves the mark to another corner."], Pop(L["Bag Corner"]))
+		return string.format(L["%s in the options moves the mark."], Pop(L["Bag Corner"]))
 	  end,
-	  key = L["A green plus on a bag or bank slot is an upgrade you already have: equip it."] },
+	  key = L["Green plus on a bag or bank slot: an upgrade. Equip it."] },
 	{ title = L["Quest Rewards"],
-	  text = L["When a quest lets you choose a reward, Glowey's Gear names the best one in chat and on its tooltip."],
-	  key = L["Pick the reward it names: it's your biggest upgrade."] },
+	  text = L["Reward choices: the best one is named in chat and on its tooltip."],
+	  key = L["Pick the named reward: the biggest upgrade."] },
 	{ title = L["Custom Stat Weights"],
 	  text = function()
-		return string.format(L["%s in the options has a box for each stat your spec's weights use: type your own. Only the ones you change are yours; the rest keep following Glowey's recommendation."],
+		return string.format(L["%s in the options: a box per stat the spec uses. Unchanged ones follow Glowey's recommendation."],
 			Pop(L["Stat Weights"]))
 	  end,
 	  key = function() return L["%s puts a spec's weights back to Glowey's."]:format(L["Revert This Spec"]) end },
 	{ title = L["About the Numbers"],
 	  text = function()
-		return string.format(L["Stat weights are a starting point, not a final answer: they can be wrong for your build. %s in the options shows this tour again."],
+		return string.format(L["Stat weights are a starting point and can be wrong. %s in the options replays this tour."],
 			Pop(L["Retake Tour"]))
 	  end,
 	  key = function()
-		if ns.standalone then return L["Check your spec in Glowey's settings: %s, Gear."]:format("/glowey") end
-		return L["Check your spec in Daylight UI's options: %s."]:format(L["Plugins > Gear"])
+		if ns.standalone then return L["Check the spec in %s, Gear."]:format("/glowey") end
+		return L["Check the spec in Daylight UI's options: %s."]:format(L["Plugins > Gear"])
 	  end },
 } })

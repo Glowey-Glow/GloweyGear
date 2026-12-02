@@ -161,13 +161,13 @@ end
 function Advisor.PriceText(money, perGold)
 	perGold = tonumber(perGold) or 0
 	if perGold >= 0.1 then
-		return L["It costs %s on the Auction House. That's %s points for every gold."]:format(money, Advisor.Points(perGold))
+		return L["Costs %s: %s points per gold."]:format(money, Advisor.Points(perGold))
 	end
 	local hundred = Advisor.Points(perGold * 100)
 	if hundred ~= "0" and perGold > 0 then
-		return L["It costs %s on the Auction House. That's %s points for every 100 gold."]:format(money, hundred)
+		return L["Costs %s: %s points per 100 gold."]:format(money, hundred)
 	end
-	return L["It costs %s on the Auction House."]:format(money)
+	return L["Costs %s."]:format(money)
 end
 
 -- A number to two significant figures, and never fewer whole digits ("0.63", "2.1", "12", "150").
@@ -379,7 +379,7 @@ function Advisor.Words(ex, w)
 		end
 	end
 	if ex.empty then
-		say("score", L["Total points: %s. The slot is empty, so there's nothing to compare with and no percent."]:format(
+		say("score", L["Total points: %s. Empty slot: no percent."]:format(
 			Advisor.Points(ex.gain)))
 	elseif shown then
 		say("score", L["Total points: %s for a %s%% increase."]:format(Advisor.Points(ex.gain), pct))
@@ -387,16 +387,16 @@ function Advisor.Words(ex, w)
 		say("score", L["Total points: %s."]:format(Advisor.Points(ex.gain, ex.gain < 0)))
 	end
 	if shown and ex.floored then
-		say("percent", L["What you wear there now barely helps you, so we compare it with a normal piece of gear instead. That's how we get %s%% better."]:format(pct))
+		say("percent", L["The equipped item barely helps, so %s%% is measured against a typical item."]:format(pct))
 	end
 	if ex.cap < 0 then
-		say("cap", L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."]:format(Advisor.Points(-ex.cap)))
+		say("cap", L["Hit already capped: %s points taken off."]:format(Advisor.Points(-ex.cap)))
 	elseif ex.cap > 0 then
-		say("cap", L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."]:format(Advisor.Points(ex.cap)))
+		say("cap", L["The Hit lost was over the cap: %s points given back."]:format(Advisor.Points(ex.cap)))
 	end
 	if ex.dual and ex.dual ~= 0 then
-		say("dual", (ex.dualOn and L["Holding two weapons changes how much Hit is worth: %s points."]
-			or L["Holding one weapon instead of two changes how much Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
+		say("dual", (ex.dualOn and L["Two weapons change Hit's worth: %s points."]
+			or L["One weapon instead of two changes Hit's worth: %s points."]):format(Advisor.Points(ex.dual, true)))
 	end
 	-- The off-hand talent (Spec.lua, "The off hand"): said when an off-hand weapon goes on or comes
 	-- off (a second weapon, or a two-hander in place of two), as that is where it changes the sum.
@@ -432,21 +432,21 @@ function Advisor.Words(ex, w)
 		say("replace", L["Replacing %s with %s takes %s: not an upgrade."]:format(old, new, takes))
 	end
 	if w.spec and w.spec ~= "" then
-		say("how", L["Every stat gets points for how much it helps %s, and we add them up."]:format(w.spec))
+		say("how", L["Each stat earns points by its worth to %s; they add up."]:format(w.spec))
 	else
-		say("how", L["Every stat gets points for how much it helps you, and we add them up."])
+		say("how", L["Each stat earns points by its worth to the spec; they add up."])
 	end
 	if ex.perGold and w.money then
 		say("price", Advisor.PriceText(w.money(ex.price), ex.perGold))
 		-- (The list read 24 hours ago or more, as Upgrades for Sale says "Prices Outdated".)
 		if w.outdated then
-			say("outdated", L["This price is from an old Auction House scan, so it may have changed. Scan again to check."])
+			say("outdated", L["Price from an old scan. Scan again to check."])
 		end
 	end
 	if ex.kind == "bags" then
-		say("source", L["It is in the bags already: equip it."])
+		say("source", L["In bags: equip it."])
 	elseif ex.kind == "quest" then
-		say("source", L["It is a reward of the quest you are turning in: choose it."])
+		say("source", L["Quest reward: choose it."])
 	end
 	-- (A pair: both new pieces' levels, against the one or two they replace.)
 	local pair = type(w.levels) == "table" and #w.levels >= 2 and w.levels or nil
@@ -976,7 +976,7 @@ local function RowEnter(self)
 	if e.kind == "set" then
 		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		GameTooltip:SetText(L["Both Together"])
-		GameTooltip:AddLine(L["Buying these two together is a bigger upgrade than either one alone."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Together: a bigger upgrade than either alone."], 1, 1, 1, true)
 		GameTooltip:Show()
 		HostCall("PlaceTip", GameTooltip, self, { frame = HostFrame() })
 		return
@@ -1306,7 +1306,7 @@ local function StatTable(ex, y, w, C, spec)
 	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape", L["No stat this spec uses changes."])
 end
 
--- What It Does for You: the character sheet's numbers now and with the item on (Advisor.Effects).
+-- Character Sheet: the character sheet's numbers now and with the item on (Advisor.Effects).
 -- Nothing when no row changes or the game doesn't know the stats yet (then it waits for them:
 -- WaitForStats).
 local WaitForStats
@@ -1323,9 +1323,8 @@ local function EffectsTable(ex, y, w, C)
 		cells[#cells + 1] = { r.label, Advisor.SheetText(r, r.now), Advisor.SheetText(r, r.with, false, r.about),
 			Advisor.SheetText(r, r.change, true, r.about), tones = { [3] = r.change > 0 and good or bad } }
 	end
-	y = Heading(L["What It Does for You"], y, w, C)
-	y = Paragraph(ex.kind == "set" and L["Character sheet now and with these items on."]
-		or L["Character sheet now and with this item on."], y - 2, w, C, "OFF")
+	-- (The heading and the Now / With It columns say what it is: no sentence under it.)
+	y = Heading(L["Character Sheet"], y, w, C)
 	return Grid("", { L["Now"], L["With It"], L["Change"] }, cells, {}, y - 2, w, C, "effectsShape")
 end
 
@@ -1335,9 +1334,9 @@ local function PaintDetail(ex, why, w, C)
 	if not ex then
 		V.frame.tableRule:Hide()
 		if V.frame.back then V.frame.back:Hide() end
-		local text = why == "busy" and L["Glowey's Gear doesn't check gear during a fight. The list fills in when it ends."]
-			or why == "missing" and L["That item isn't on the list of upgrades for sale anymore. Pick another one."]
-			or L["This item is still loading. It shows in a moment."]
+		local text = why == "busy" and L["No gear checks in combat. The list fills after the fight."]
+			or why == "missing" and L["No longer for sale. Pick another item."]
+			or L["Item still loading."]
 		y = Paragraph(text, y, w, C, "TEXT", "body")
 		EndDetail()
 		return y
@@ -1492,7 +1491,7 @@ local function BuildView()
 	f.lookButton = API.Button(f, "", 22)
 	f.lookButton:SetScript("OnClick", function(self) Advisor.PickLook(self) end)
 	f.lookButton:SetScript("OnEnter", function(self)
-		local text = L["How the Gear Advisor shows a pick. Each look has Show the Math for the full details; Full Details shows them at once."]
+		local text = L["How a pick shows. Full Details shows every number; the other looks have Show the Math."]
 		if HostCall("Tip", self, L["Advisor Look"], text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Advisor Look"], 1, 1, 1)
@@ -1581,7 +1580,7 @@ local function PaintNow()
 	f.sub:ClearAllPoints()
 	f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
 	f.sub:SetWidth(math.max(60, W - 2 * EDGE - lbW - 10))
-	f.sub:SetText(who and L["Why each pick is an upgrade for %s, level %d. Click one to see what it gains you."]:format(
+	f.sub:SetText(who and L["Upgrades for %s, level %d. Click one to see why."]:format(
 		ns.SpecValues[who.spec] or who.spec, who.level) or "")
 	ink(f.sub, C.LABEL)
 	top = top + math.ceil(math.max(f.sub:GetStringHeight() or 12, lb:GetHeight() or 22)) + 10
@@ -1623,7 +1622,7 @@ local function PaintNow()
 		f.staleNote:ClearAllPoints()
 		f.staleNote:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
 		f.staleNote:SetWidth(listW - 12)
-		f.staleNote:SetText(L["%s: %s"]:format(L["Prices Outdated"], L["Scan the Auction House again to update them."]))
+		f.staleNote:SetText(L["%s: %s"]:format(L["Prices Outdated"], L["Scan the Auction House again."]))
 		ink(f.staleNote, C.WARN or { 1, 0.76, 0.28 })
 		f.staleNote:Show()
 		listTop = top + math.ceil(f.staleNote:GetStringHeight() or 12) + 6
@@ -1645,11 +1644,11 @@ local function PaintNow()
 		if facts and ns.Window and ns.Window.EmptyState then key, text = ns.Window.EmptyState(facts) end
 		-- (The bags are looked at too, unless nothing is: Gear Advice off, no weights, no character
 		-- yet, a fight.)
-		if text and not Advisor.NO_BAGS[key] then text = text .. " " .. L["Upgrades in the bags show here too."] end
+		if text and not Advisor.NO_BAGS[key] then text = text .. " " .. L["Bag upgrades show here too."] end
 		f.empty:ClearAllPoints()
 		f.empty:SetPoint("TOPLEFT", f.listChild, "TOPLEFT", 6, 0)
 		f.empty:SetWidth(listW - 12)
-		f.empty:SetText(text or L["No upgrades right now: what you wear and carry is the best Glowey's Gear knows of."])
+		f.empty:SetText(text or L["No upgrades: the equipped and bag gear is the best known."])
 		ink(f.empty, C.TEXT)
 		f.empty:Show()
 		y = math.ceil(f.empty:GetStringHeight() or 13) + 8

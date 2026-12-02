@@ -85,7 +85,7 @@ T.case("a quest's reward page: one line, once, never in a fight", function()
 	T.eq(#w.chat, lines, "not in the same instant (the choices can come a moment after the page)")
 	w.advance(0.5)
 	T.eq(#w.chat, lines + 1, "one line")
-	T.check(said():find("Big", 1, true) and said():find(L["Best quest reward for you: %s (%s)."]:match("^[^%%]+"), 1, true), "naming the biggest upgrade: " .. said())
+	T.check(said():find("Big", 1, true) and said():find(L["Best quest reward: %s (%s)."]:match("^[^%%]+"), 1, true), "naming the biggest upgrade: " .. said())
 	T.check(said():find("100% better", 1, true), "with the verdict the tooltip row gives: " .. said())
 	T.eq(Quest.Best(), Stats.Key(big), "and the pick is known to the tooltip")
 	w.fire("QUEST_ITEM_UPDATE"); w.fire("QUEST_ITEM_UPDATE")
@@ -257,9 +257,9 @@ T.case("who else marks upgrades, and whose switch is flipped", function()
 	-- (Pilot, Gear-2: each addon named, what happens to its own said in plain words.)
 	T.eq(Overlap.Names({ "A" }), "A", "one name"); T.eq(Overlap.Names({ "A", "B" }), "A and B", "two")
 	T.eq(Overlap.Names({ "A", "B", "C" }), "A, B and C", "three")
-	T.eq(Overlap.What("bags"), "Polestar's own arrows are turned off while Glowey's Gear does it, and back on if you pick Polestar."
-		.. " Pawn can't be turned off from here: with Glowey's Gear picked, both show.", "bags: Polestar switched, Pawn not")
-	T.check(Overlap.What("tips"):find("Pawn and CheapUpgrades can't be turned off from here: with Glowey's Gear picked, all of them show.", 1, true),
+	T.eq(Overlap.What("bags"), "Polestar's arrows stay off while Glowey's Gear does it; picking Polestar turns them back on."
+		.. " Pawn can't be turned off here: with Glowey's Gear, both show.", "bags: Polestar switched, Pawn not")
+	T.check(Overlap.What("tips"):find("Pawn and CheapUpgrades can't be turned off here: with Glowey's Gear, all show.", 1, true),
 		"tips: the two that can't, and all of them show: " .. Overlap.What("tips"))
 	local label, desc = Overlap.Label("bags")
 	T.eq(label, "Use Bag Marks From Polestar and Pawn", "the options switch names both")
@@ -620,7 +620,7 @@ T.case("the overlap window is built from Daylight UI's widgets and filled", func
 	sub = sub and sub:GetText() or ""
 	T.check(sub:find("Pawn also points out gear upgrades.", 1, true) == 1, "the popup names Pawn first: " .. sub)
 	T.check(not sub:find("on = ", 1, true), "no on/off code")
-	T.check(sub:find("under Overlaps With Other Addons.", 1, true), "and says where to change it")
+	T.check(sub:find("Overlaps With Other Addons.", 1, true), "and says where to change it")
 	T.check(made.buttons[L["Apply"]] and made.buttons[L["Ask Me Later"]], "Apply and Ask Me Later")
 	local frame = rawget(_G, "GloweyGearOverlap") or w.frames_[#w.frames_]
 	T.check(frame ~= nil, "a frame was made")

@@ -841,7 +841,7 @@ T.case("/gear says when the player's own weights are in use", function()
 	local open = NS.OpenWindow
 	NS.OpenWindow = nil
 	commands.gear.fn("")
-	T.check(DEFAULT_CHAT_FRAME.lines[1]:find("with custom stat weights", 1, true), "says so: " .. tostring(DEFAULT_CHAT_FRAME.lines[1]))
+	T.check(DEFAULT_CHAT_FRAME.lines[1]:find("(custom weights)", 1, true), "says so: " .. tostring(DEFAULT_CHAT_FRAME.lines[1]))
 	local printed = {}
 	print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
 	commands.gear.fn("debug")

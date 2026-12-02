@@ -168,11 +168,11 @@ T.case("an empty slot: everything is new, nothing comes off", function()
 	local ids, order = {}, {}
 	for _, s in ipairs(words) do ids[s.id] = s.text; order[#order + 1] = s.id end
 	T.eq(ids.why, "Highest contributor: +5 Strength, 5 points.", "the highest contributor, with no percent")
-	T.eq(ids.score, "Total points: 8. The slot is empty, so there's nothing to compare with and no percent.", "the total, and why no percent")
+	T.eq(ids.score, "Total points: 8. Empty slot: no percent.", "the total, and why no percent")
 	T.eq(ids.replace, "Filling the empty Head slot with Azure Silk Hood gives +5 Strength and +6 Stamina.", "what filling it gives")
 	T.eq(table.concat(order, ",", 1, 4), "why,score,replace,how", "in that order")
 	for _, s in ipairs(words) do T.check(not s.text:find("%%"), "no percent anywhere: " .. s.text) end
-	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in the bags already: equip it.", "from the bags")
+	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "In bags: equip it.", "from the bags")
 end)
 
 T.case("weapons: a two-hander against a pair, and a one-hander with the other hand kept", function()
@@ -276,7 +276,7 @@ T.case("the hit cap's share is its own line, so the table adds up to the gain", 
 	T.near(ex.sum + ex.cap, v.gain, "the lines and the cap add up to the gain")
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
-	T.check(ids.cap and ids.cap:find("all the Hit you need", 1, true), "the sentence for it: " .. tostring(ids.cap))
+	T.check(ids.cap and ids.cap:find("Hit already capped", 1, true), "the sentence for it: " .. tostring(ids.cap))
 	-- (The highest contributor is the hit: what it adds up to the cap, and that share of the percent.)
 	T.eq(ex.top[1].stat, "HIT", "the hit adds the most by its weight")
 	local upTo = Advisor.Points(40 + ex.cap)
@@ -316,7 +316,7 @@ T.case("taking up two weapons: the hit already worn is worth more, said as that 
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Fury", slot = "Main Hand", pct = "10" })) do ids[s.id] = s.text end
 	T.eq(ids.cap, nil, "no cap sentence")
-	T.eq(ids.dual, "Holding two weapons changes how much Hit is worth: +15 points.", "the two weapons, plainly")
+	T.eq(ids.dual, "Two weapons change Hit's worth: +15 points.", "the two weapons, plainly")
 	-- and back to a two-hander from two weapons: the other way round
 	c = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
 		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
@@ -326,7 +326,7 @@ T.case("taking up two weapons: the hit already worn is worth more, said as that 
 	T.near(ex.sum + ex.cap + ex.dual, v.gain, "adds up")
 	ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Two-Hand" })) do ids[s.id] = s.text end
-	T.eq(ids.dual, "Holding one weapon instead of two changes how much Hit is worth: -15 points.", "said the other way")
+	T.eq(ids.dual, "One weapon instead of two changes Hit's worth: -15 points.", "said the other way")
 	-- hit on the new piece past the cap with no switch: the cap, as before
 	local HC = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
 		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
@@ -353,14 +353,14 @@ T.case("the sentences: highest contributor, total, replacing, how, price, level,
 	T.eq(ids.score, "Total points: 9 for a 57% increase.", "the total and the percent")
 	T.eq(ids.replace, "Replacing Old Vest with New Vest gives +6 Strength and +5 Agility, and takes 2 Stamina: 57% better in all.",
 		"what replacing gives and takes, in one sentence")
-	T.eq(ids.how, "Every stat gets points for how much it helps Arms, and we add them up.", "how a score is made, for the spec")
+	T.eq(ids.how, "Each stat earns points by its worth to Arms; they add up.", "how a score is made, for the spec")
 	T.eq(ids.summary, nil, "no summary line above any more"); T.eq(ids.lost, nil, "nor a give-up line")
 	T.eq(ids.percent, nil, "no separate percent line (not the floor)")
 	-- (Every line's share, the same pct x points / gain, adds up to the percent.)
 	local shares = 0
 	for _, l in ipairs(ex.lines) do shares = shares + ex.pct * l.value / ex.gain end
 	T.near(shares + ex.pct * (ex.cap + ex.dual) / ex.gain, 57, "the shares add up to the item's percent")
-	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold.", 1, true), "the price and points per gold")
+	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points per gold.", 1, true), "the price and points per gold")
 	T.eq(ids.level, "Item level 24, against 20 now.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
 	T.eq(ids.outdated, nil, "a fresh list: no word about the price's age")
@@ -375,7 +375,7 @@ T.case("the sentences: highest contributor, total, replacing, how, price, level,
 	for _, s2 in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", money = function(c) return c .. "c" end, outdated = true })) do
 		stale[s2.id] = s2.text
 	end
-	T.check(stale.outdated and stale.outdated:find("old Auction House scan", 1, true), "an old list: the price may have changed")
+	T.check(stale.outdated and stale.outdated:find("old scan", 1, true), "an old list: the price may have changed")
 	-- far better: no percent to share; the replacing line says so
 	ex.far = true
 	local far = {}
@@ -387,17 +387,17 @@ T.case("the sentences: highest contributor, total, replacing, how, price, level,
 	ex.far, ex.floored = false, true
 	local floored = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do floored[s.id] = s.text end
-	T.check(floored.percent and floored.percent:find("a normal piece of gear", 1, true), "the floor is said: " .. tostring(floored.percent))
+	T.check(floored.percent and floored.percent:find("a typical item", 1, true), "the floor is said: " .. tostring(floored.percent))
 	T.eq(floored.score, "Total points: 9 for a 57% increase.", "and the total still has its percent")
 	ex.floored = false
 	-- no spec known: "helps you"
 	for _, s in ipairs(Advisor.Words(ex, {})) do
-		if s.id == "how" then T.eq(s.text, "Every stat gets points for how much it helps you, and we add them up.", "no spec: you") end
+		if s.id == "how" then T.eq(s.text, "Each stat earns points by its worth to the spec; they add up.", "no spec: you") end
 	end
 	ex.kind = "quest"
 	local quest
 	for _, s in ipairs(Advisor.Words(ex, {})) do if s.id == "source" then quest = s.text end end
-	T.eq(quest, "It is a reward of the quest you are turning in: choose it.", "a quest reward")
+	T.eq(quest, "Quest reward: choose it.", "a quest reward")
 	for _, s in ipairs(words) do T.check(s.text:match("[%.!]$") or s.id == "bind", "a whole sentence: " .. s.text) end
 end)
 
@@ -454,7 +454,7 @@ T.case("points per gold use the real price, even under the pocket floor", functi
 		for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "40", money = function(cp) return cp .. "c" end })) do
 			if s.id == "price" then said = s.text end
 		end
-		T.check(said and said:find(Advisor.Points(v.gain / (price / 10000)) .. " points for every gold", 1, true),
+		T.check(said and said:find(Advisor.Points(v.gain / (price / 10000)) .. " points per gold", 1, true),
 			"the sentence says it: " .. tostring(said))
 	end
 end)
@@ -462,11 +462,11 @@ end)
 -- (Pilot, Gear-1: per gold only reads for cheap items; a dear one said "0 points for every gold".)
 T.case("the price sentence picks the scale that reads", function()
 	local m = "3600g"
-	T.eq(Advisor.PriceText(m, 10), "It costs 3600g on the Auction House. That's 10 points for every gold.", "a cheap item: per gold")
-	T.eq(Advisor.PriceText(m, 0.1), "It costs 3600g on the Auction House. That's 0.1 points for every gold.", "0.1 still reads per gold")
-	T.eq(Advisor.PriceText(m, 0.0013), "It costs 3600g on the Auction House. That's 0.13 points for every 100 gold.", "a dear one: per 100 gold")
-	T.eq(Advisor.PriceText(m, 0.00001), "It costs 3600g on the Auction House.", "too small for either: the cost alone")
-	T.eq(Advisor.PriceText(m, 0), "It costs 3600g on the Auction House.", "nothing gained: the cost alone")
+	T.eq(Advisor.PriceText(m, 10), "Costs 3600g: 10 points per gold.", "a cheap item: per gold")
+	T.eq(Advisor.PriceText(m, 0.1), "Costs 3600g: 0.1 points per gold.", "0.1 still reads per gold")
+	T.eq(Advisor.PriceText(m, 0.0013), "Costs 3600g: 0.13 points per 100 gold.", "a dear one: per 100 gold")
+	T.eq(Advisor.PriceText(m, 0.00001), "Costs 3600g.", "too small for either: the cost alone")
+	T.eq(Advisor.PriceText(m, 0), "Costs 3600g.", "nothing gained: the cost alone")
 	for _, pg in ipairs({ 10, 0.0013, 0.00001 }) do
 		T.check(not Advisor.PriceText(m, pg):find(" 0 points", 1, true), "never says 0 points: " .. pg)
 	end
@@ -793,7 +793,7 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	T.check(Window.frame ~= nil, "the Upgrades for Sale window was built")
 	T.check(Window.frame.advisor ~= nil, "with a Gear Advisor button")
 	Window.frame.advisor.scripts.OnEnter(Window.frame.advisor)
-	T.check(tip.words and tip.words:find("on your character window", 1, true), "its tooltip: the character window")
+	T.check(tip.words and tip.words:find("on the character window", 1, true), "its tooltip: the character window")
 	Window.frame.advisor:Click()
 	T.eq(C.seen.alone[1], Advisor.PAGE, "opened alone on the Gear Advisor page")
 	T.eq(f.current, Advisor.PAGE, "the page shows")
@@ -821,7 +821,7 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	T.eq(f.tabs[3].tabShown, false, "the tab is hidden"); T.eq(f.current, "character", "and the window goes back to Character")
 	T.eq(Advisor.Mode(), "free", "the advisor opens in a window of its own")
 	Window.frame.advisor.scripts.OnEnter(Window.frame.advisor)
-	T.check(tip.words and tip.words:find("in a window of its own", 1, true), "the button's tooltip says so: " .. tostring(tip.words))
+	T.check(tip.words and tip.words:find("in its own window", 1, true), "the button's tooltip says so: " .. tostring(tip.words))
 	T.eq(Advisor.Open(), true, "it still opens")
 	T.check(Advisor.S.mode == "free" and NS.Advisor.S ~= nil, "on its own")
 	-- Gear Advice off: the list says so, and only that
@@ -829,7 +829,7 @@ T.case("Daylight UI's character window: a Gear Advisor tab, its page, and the li
 	w.frames(2)
 	local view
 	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisorView" then view = fr end end
-	T.eq(view.empty.words, "Gear advice is switched off in the options.", "no word about the bags when nothing is looked at")
+	T.eq(view.empty.words, "Gear advice is off in the options.", "no word about the bags when nothing is looked at")
 	w.set("enabled", true)
 	w.frames(2)
 	Advisor.Close()
@@ -1453,8 +1453,8 @@ T.case("what it does for you: drawn between the stat table and how it's worked o
 	Advisor.Open({ key = Stats.Key(cand), kind = "bags" })
 	w.frames(3)
 	local at = shown()
-	T.check(at["What It Does for You"], "the heading shows")
-	T.check(at["What It Changes"] < at["What It Does for You"] and at["What It Does for You"] < at["How It's Worked Out"],
+	T.check(at["Character Sheet"], "the heading shows")
+	T.check(at["What It Changes"] < at["Character Sheet"] and at["Character Sheet"] < at["How It's Worked Out"],
 		"between the stat table and how it's worked out")
 	T.check(at["Health"] and at["Attack Power"], "its rows")
 	T.check(at["Total"] == nil, "no Total row: it is the same as Gain")
@@ -1462,7 +1462,7 @@ T.case("what it does for you: drawn between the stat table and how it's worked o
 	sheet({ health = false })
 	Advisor.Paint()
 	at = shown()
-	T.check(at["What It Does for You"] == nil and at["Health"] == nil, "nothing shows")
+	T.check(at["Character Sheet"] == nil and at["Health"] == nil, "nothing shows")
 	T.check(at["How It's Worked Out"], "the rest does")
 	local waiter
 	for _, fr in ipairs(w.frames_) do if fr.events and fr.events.UNIT_STATS then waiter = fr end end
@@ -1472,7 +1472,7 @@ T.case("what it does for you: drawn between the stat table and how it's worked o
 	T.eq(waiter.events.UNIT_STATS, nil, "and stops listening once it has come")
 	w.frames(2)
 	at = shown()
-	T.check(at["What It Does for You"], "painted again with the stats")
+	T.check(at["Character Sheet"], "painted again with the stats")
 	-- (A fight that keeps the stats secret: it waits for the fight's end, not for every stat change.)
 	WORLD.combat = true
 	sheet({ health = false })

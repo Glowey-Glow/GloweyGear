@@ -82,7 +82,7 @@ Marks.COLOR = COLOR
 local COLOR_OF = { up = "good", far = "good", better = "good", empty = "good", same = "soft", none = "soft",
 	later = "wait", skill = "wait", prof = "wait" }
 local MARKED = { up = true, far = true, better = true, empty = true }
-Marks.NOTE = L["Glowey's Gear does not count this item's special effect."]
+Marks.NOTE = L["Special effect not counted in the score."]
 -- The tooltip row's label: the addon's name (not translated).
 Marks.LABEL = "Glowey's Gear"
 
@@ -196,10 +196,10 @@ function Marks.Advice(v, minGain)
 		if type(v.needName) == "string" and tonumber(v.needRank) then
 			text = L["Needs %s (%d)"]:format(v.needName, v.needRank)
 		else
-			text = L["Needs a profession skill you do not have"]
+			text = L["Needs a profession skill"]
 		end
 	else
-		text = L["Needs a weapon skill you have not trained"]
+		text = L["Needs an untrained weapon skill"]
 	end
 	return text, COLOR[COLOR_OF[kind]], kind
 end
@@ -642,7 +642,7 @@ local function OnItemTooltip(lines, data)
 	local Q = ns.Quest
 	if Q and type(lines.Text) == "function" then
 		local best = Q.Best()
-		if best and best == ns.Stats.Key(link) then lines.Text(L["Best reward of this quest for you."], COLOR.good) end
+		if best and best == ns.Stats.Key(link) then lines.Text(L["Best reward of this quest."], COLOR.good) end
 	end
 end
 Marks.OnItemTooltip = OnItemTooltip

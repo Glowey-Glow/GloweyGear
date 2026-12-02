@@ -106,8 +106,8 @@ end
 function Quest.Line(pick)
 	if pick.kind == "upgrade" then
 		local advice = ns.Marks and ns.Marks.Advice(pick.v, 0) or nil
-		if advice then return L["Best quest reward for you: %s (%s)."]:format(pick.link, advice) end
-		return L["Best quest reward for you: %s."]:format(pick.link)
+		if advice then return L["Best quest reward: %s (%s)."]:format(pick.link, advice) end
+		return L["Best quest reward: %s."]:format(pick.link)
 	end
 	return L["No quest reward is an upgrade. %s sells for the most (%s)."]:format(pick.link, Money(pick.total))
 end

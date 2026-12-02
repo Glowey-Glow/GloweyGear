@@ -195,13 +195,15 @@ T.case("the model: shoulders against shoulders", function()
 	T.eq(m.head, "Elite Shoulders wins", "the headline"); T.eq(m.headTone, "GOOD", "in GOOD")
 	T.eq(m.price, NS.Money(10500), "the price")
 	T.eq(#m.say, 2, "two lines")
-	T.check(m.say[1]:find("^You gain ") and m.say[1]:find("+4 Strength", 1, true), "what you gain, in the stat's words: " .. m.say[1])
+	T.check(m.say[1]:find("^Gain ") and m.say[1]:find("+4 Strength", 1, true), "what you gain, in the stat's words: " .. m.say[1])
 	T.check(m.say[1]:find("|cffff6b59", 1, true), "Strength's number in Strength's color")
-	T.check(m.say[2]:find("^You give up ") and m.say[2]:find("3 Agility", 1, true), "what you give up: " .. m.say[2])
+	T.check(m.say[2]:find("^Lose ") and m.say[2]:find("3 Agility", 1, true), "what you give up: " .. m.say[2])
 	T.eq(m.score, Advisor.Points(ex.score), "Gear Score: the pick's points"); T.eq(m.base, Advisor.Points(ex.base), "and yours")
 	-- (With the character sheet: the sheet's numbers, in the color of the stat behind them.)
-	local said = Looks.Say(ex, { { label = "Attack Power", key = "ap", change = 8, now = 300, with = 308 },
+	T.eq(m.sheetSay, false, "these lines are the stats' own (Classic RPG leaves them out: its Status rows say them)")
+	local said, fromSheet = Looks.Say(ex, { { label = "Attack Power", key = "ap", change = 8, now = 300, with = 308 },
 		{ label = "Melee Crit Chance", key = "crit", change = -0.15, pct = true, now = 5, with = 4.85 } })
+	T.eq(fromSheet, true, "the character sheet's lines are marked as such (Classic RPG keeps them)")
 	T.check(said[1]:find("+8 Attack Power", 1, true) and said[1]:find("|cffff8c4d", 1, true), "+8 Attack Power, in AP's orange: " .. said[1])
 	T.check(said[2]:find("0.15% Melee Crit Chance", 1, true) and said[2]:find("|cffffd133", 1, true), "the crit given up, in gold: " .. said[2])
 end)
@@ -488,7 +490,12 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 			T.check(s and s.look == look, at .. ": Looks drew it")
 			T.eq(s.winner, "new", at .. ": the pick wins")
 			T.eq(s.buttons, 1, at .. ": Show the Math")
-			T.check(s.head and s.say and #s.say >= 1 and #s.say <= 2, at .. ": a headline and one or two lines")
+			if look == "rpg" and not s.model.sheetSay then
+				-- (Lines from the stats would only repeat the Status rows: none.)
+				T.check(s.head and s.say and #s.say == 0, at .. ": a headline, and no line repeating Status")
+			else
+				T.check(s.head and s.say and #s.say >= 1 and #s.say <= 2, at .. ": a headline and one or two lines")
+			end
 			inside(at)
 			if c[1] == "pair" then
 				if look == "cards" then T.eq(s.minis, 2, at .. ": the pair as two small cards") end

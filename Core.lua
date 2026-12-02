@@ -584,14 +584,14 @@ local function Status()
 	local w, why = ns.Who()
 	if not w then
 		if why == "noweights" then
-			ns.Print(L["No stat weights for your class yet, so there is no gear advice."])
+			ns.Print(L["No stat weights for this class yet: no gear advice."])
 		else
-			ns.Print(L["Your character isn't ready yet. Try again in a moment."])
+			ns.Print(L["Character not loaded yet. Try again in a moment."])
 		end
 		return
 	end
 	if (w.custom or 0) > 0 then
-		ns.Print(L["Scoring gear for %s, level %d, with custom stat weights."]:format(specValues[w.spec] or w.spec, w.level))
+		ns.Print(L["Scoring gear for %s, level %d (custom weights)."]:format(specValues[w.spec] or w.spec, w.level))
 	else
 		ns.Print(L["Scoring gear for %s, level %d."]:format(specValues[w.spec] or w.spec, w.level))
 	end
@@ -683,7 +683,7 @@ if type(slashes) == "table" then
 	slashes.GLOWEYGEAR = function(msg) Command(msg) end
 end
 pcall(function()
-	me.RegisterCommand("gear", Command, L["Gear advice for your spec"])
+	me.RegisterCommand("gear", Command, L["Gear advice and upgrades"])
 end)
 
 -- ---------------------------------------------------------------------------------------------
@@ -725,13 +725,13 @@ local function NoDaylight() return ns.standalone == true end
 
 local pages = {
 	{ id = "gear", label = L["Gear Advice"],
-	  desc = L["Scores gear for your spec and finds the best upgrades for your gold."],
+	  desc = L["Scores gear for the spec; finds the best upgrades per gold."],
 	  groups = {
 		{ label = L["Gear Advice"], items = {
 			{ type = "toggle", key = "enabled", label = L["Show Gear Advice"],
-			  desc = L["Scores gear for your spec and compares it with what you wear and carry."] },
+			  desc = L["Scores gear against what is equipped and in bags."] },
 			{ type = "dropdown", label = L["Spec"], values = specValues, order = specOrder,
-			  desc = L["Which spec to score gear for. Auto follows the talent tree you have the most points in."],
+			  desc = L["Auto: the talent tree with the most points."],
 			  get = function()
 				local choice = Spec.GetChoice()
 				return specValues[choice] and choice or "auto"
@@ -744,54 +744,54 @@ local pages = {
 			  end,
 			  default = function() return "auto" end, disabled = Off },
 			{ type = "slider", key = "minGain", label = L["Smallest Gain to Show"], min = 0, max = 20, step = 1,
-			  desc = L["Upgrades smaller than this many percent are left out."], disabled = Off },
-			{ type = "toggle", key = "bestArmor", label = L["Only My Best Armor Type"],
-			  desc = L["Leaves out armor lighter than the heaviest type your class wears at your level."], disabled = Off },
+			  desc = L["Hides upgrades under this percent."], disabled = Off },
+			{ type = "toggle", key = "bestArmor", label = L["Best Armor Type Only"],
+			  desc = L["Hides armor lighter than the heaviest type the class wears at this level."], disabled = Off },
 		} },
 		{ label = L["Upgrades for Sale"], items = {
 			-- (Money boxes, as in the window's footer: a slider could only show whole gold. Window.MoneyRow.)
 			MoneyItem("maxPrice", L["Max Price per Item"],
-				L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."], "StepPrice"),
+				L["Pricier items are never suggested. Type 1g 50s, 50s or 25c; empty: no limit."], "StepPrice"),
 			MoneyItem("maxSpend", L["Max Spend for All Slots"],
-				L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."], "StepSpend"),
+				L["The most all picks may cost together, chosen by gain per gold. Empty: no limit."], "StepSpend"),
 			{ type = "dropdown", key = "mode", label = L["Best Pick"], values = MODES, order = { "perGold", "biggest" },
-			  desc = L["Most per Gold: the most improvement for each gold spent. Biggest Gain: the biggest improvement within your max price."],
+			  desc = L["Most per Gold: most gain per gold. Biggest Gain: most gain under the max price."],
 			  disabled = Off },
 			{ type = "toggle", key = "dock", label = L["Dock to the Auction House"],
-			  desc = L["The Upgrades for Sale window sits against the Auction House window while that is open."], disabled = Off },
+			  desc = L["Upgrades for Sale sits beside the open Auction House."], disabled = Off },
 			{ type = "toggle", key = "alert", label = L["Chat Alert"],
-			  desc = L["One chat line when the Auction House has a better buy for a slot than last time."], disabled = Off },
+			  desc = L["A chat line when a slot has a better buy than last scan."], disabled = Off },
 		} },
 		{ label = L["Quest Rewards"], items = {
 			{ type = "toggle", key = "questPick", label = L["Best Reward in Chat"],
-			  desc = L["When a quest lets you choose a reward, a chat line names the biggest upgrade."], disabled = Off },
+			  desc = L["A chat line names the quest reward that is the biggest upgrade."], disabled = Off },
 			{ type = "toggle", key = "questSell", label = L["Vendor Value Hint"],
-			  desc = L["With no upgrade among the rewards, names the one that sells for the most."],
+			  desc = L["No upgrade among the rewards: names the one that sells for the most."],
 			  disabled = function(get) return get("enabled") == false or get("questPick") == false end },
 		} },
 		{ label = L["Shows On"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],
-			  desc = L["One row on a gear tooltip says whether the item is better than yours, and by how much."],
+			  desc = L["A tooltip row: how much better than the equipped item."],
 			  disabled = function(get) return get("enabled") == false or NoTooltips() end },
 			{ type = "toggle", key = "advisorTab", label = L["Gear Advisor Tab"],
-			  desc = L["A Gear Advisor tab on your character window explains why each upgrade is one: click an item to see what it gains you. Off: the Gear Advisor button in Upgrades for Sale opens it in a window of its own."],
+			  desc = L["A character window tab: why each upgrade is one. Off: Upgrades for Sale opens it in its own window."],
 			  disabled = Off },
 			{ type = "dropdown", key = "advisorLook", label = L["Advisor Look"], values = ADVISOR_LOOKS,
 			  order = { "cards", "chips", "rpg", "full" },
-			  desc = L["How the Gear Advisor shows a pick. Each look has Show the Math for the full details; Full Details shows them at once."],
+			  desc = L["How a pick shows. Full Details shows every number; the other looks have Show the Math."],
 			  disabled = Off },
 			{ type = "toggle", key = "bagMarks", label = L["Bag Slots"],
-			  desc = L["A small mark on bag and bank slots that hold an upgrade."],
+			  desc = L["Marks bag and bank slots holding an upgrade."],
 			  hidden = NoDaylight,
 			  disabled = function(get) return get("enabled") == false or NoBags() end },
 			{ type = "dropdown", key = "bagCorner", label = L["Bag Corner"], values = CORNERS,
 			  order = { "top_left", "top_right", "bottom_left", "bottom_right" },
-			  desc = L["Which corner of the slot the mark sits in."],
+			  desc = L["Where the mark sits in the slot."],
 			  hidden = NoDaylight,
 			  disabled = function(get) return get("enabled") == false or get("bagMarks") == false or NoBags() end },
 		} },
 		{ label = L["About the Numbers"], items = {
-			{ type = "text", label = L["Stat weights are starting values, not final answers. Level 60 weights for many specs are based on the WoWSims simulator (wowsims.com); the rest, and all weights below level 60, are our own."] },
+			{ type = "text", label = L["Stat weights are a starting point. Many level 60 specs use WoWSims (wowsims.com) values; the rest, and all below level 60, are Glowey's."] },
 		} },
 	  } },
 }
@@ -840,7 +840,7 @@ local ok, err = pcall(function()
 			needs = { 1, 12 },
 			short = L["Gear"],
 			color = { 0.37, 0.83, 0.55 },
-			blurb = L["Gear advice for your spec, and the best upgrades for sale by improvement per gold."],
+			blurb = L["Gear advice, and the best upgrades for sale per gold."],
 		},
 		module = { plugin = ADDON, label = L["Gear"], defaults = DEFAULTS, options = { pages = pages } },
 		words = { open = L["Open"], pages = L["Its settings, a page each."] },

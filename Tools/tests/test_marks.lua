@@ -240,11 +240,11 @@ T.case("the words for every kind of verdict, in English", function()
 	T.eq(text, "Wearable at level 40", "later"); T.eq(color, C.wait, "in the waiting color"); T.eq(kind, "later", "kind")
 
 	text, color, kind = M.Advice({ group = "MAINHAND", usable = false, reason = "skill", atLevel = 1, gain = 1 }, 3)
-	T.eq(text, "Needs a weapon skill you have not trained", "an untrained weapon"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
+	T.eq(text, "Needs an untrained weapon skill", "an untrained weapon"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
 	text, color, kind = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150, needName = "Engineering" }, 3)
 	T.eq(text, "Needs Engineering (150)", "a profession's item"); T.eq(color, C.wait, "waiting"); T.eq(kind, "prof", "kind")
 	text = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150 }, 3)
-	T.eq(text, "Needs a profession skill you do not have", "with no name from the game")
+	T.eq(text, "Needs a profession skill", "with no name from the game")
 
 	for _, reason in ipairs({ "armor", "weapon", "tool", "lighter", "dualwield" }) do
 		T.eq(M.Advice(v({ usable = false, reason = reason }), 3), nil, "no row for: " .. reason)
@@ -281,10 +281,10 @@ T.case("every language fills its holes", function()
 		{ "%s%% worse than the %s", { "PCT", "SLOT" }, { "PCT", "SLOT" } },
 		{ "Wearable at level %d", { 40 }, { "40" } },
 		{ "No stats this spec uses", {}, {} },
-		{ "Needs a weapon skill you have not trained", {}, {} },
+		{ "Needs an untrained weapon skill", {}, {} },
 		{ "Empty Slot", {}, {} },
 		{ "Gear Advice", {}, {} },
-		{ "Glowey's Gear does not count this item's special effect.", {}, {} },
+		{ "Special effect not counted in the score.", {}, {} },
 	}
 	for _, lang in ipairs({ "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
 		local M = boot({ lang = lang })
@@ -649,7 +649,7 @@ T.case("an effect the score leaves out is said on the tooltip, in words (the aud
 	local use = T.item({ equipLoc = "INVTYPE_TRINKET", raw = { ITEM_MOD_STRENGTH_SHORT = 9 }, effects = { use = 1 } })
 	rows, texts = tip(use)
 	T.eq(#rows, 1, "the row"); T.eq(#texts, 1, "and one more line")
-	T.eq(texts[1].text, "Glowey's Gear does not count this item's special effect.", "in plain words")
+	T.eq(texts[1].text, "Special effect not counted in the score.", "in plain words")
 	T.eq(texts[1].text, NS.Marks.NOTE, "the one sentence, shared with the window")
 	local equip = T.item({ equipLoc = "INVTYPE_TRINKET", raw = { ITEM_MOD_STRENGTH_SHORT = 9 }, effects = { equip = 1 } })
 	rows, texts = tip(equip)
@@ -670,11 +670,11 @@ end)
 T.case("a verdict too long for the card's row goes on a line of its own, under its label", function()
 	-- Daylight UI's Rich card for an item is 290 wide at most, 258 inside; a row keeps its value
 	-- whole and cuts the LABEL to what is left (DaylightUI_Tooltip\Rich\Panel.lua:34, :25,
-	-- :766-777). "Needs a weapon skill you have not trained" left no room for the label.
+	-- :766-777). "Needs an untrained weapon skill" left no room for the label.
 	local M = boot({ shim = "own" })
 	T.eq(M.LABEL, "Glowey's Gear", "the row's label is the addon's name")
 	T.check(M.Fits(M.LABEL, "12% better than the Chest"), "a short verdict fits beside its label")
-	T.check(not M.Fits(M.LABEL, "Needs a weapon skill you have not trained"), "a long one does not")
+	T.check(not M.Fits(M.LABEL, "Needs an untrained weapon skill"), "a long one does not")
 	T.check(M.Fits("x", "y", function() return 100 end), "measured widths are used when there are any: 100 + 100 fits")
 	T.check(not M.Fits("x", "y", function() return 130 end), "130 + 130 does not")
 	T.check(not M.Fits("장비 조언", "훈련하지 않은 무기 숙련이 필요합니다"), "wide characters count wide")
@@ -685,7 +685,7 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 		local L = NS.L
 		local label = Ml.LABEL
 		for _, key in ipairs({ "%s%% better than the %s", "Far better than the %s", "Better than the %s", "Fills the empty %s slot",
-			"No better than the %s", "No stats this spec uses", "Wearable at level %d", "Needs a weapon skill you have not trained" }) do
+			"No better than the %s", "No stats this spec uses", "Wearable at level %d", "Needs an untrained weapon skill" }) do
 			local text = L[key]:gsub("%%s%%%%", "12%%%%"):gsub("%%s", "Main Hand"):gsub("%%d", "60"):gsub("%%%%", "%%")
 			local w = Ml.Width(label) + Ml.Width(text)
 			if Ml.Fits(label, text) then

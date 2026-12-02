@@ -364,13 +364,13 @@ function Overlap.What(surface)
 	local parts = {}
 	for _, name in ipairs(can) do
 		parts[#parts + 1] = (surface == "bags"
-			and L["%s's own arrows are turned off while Glowey's Gear does it, and back on if you pick %s."]
-			or L["%s's own tooltip line is turned off while Glowey's Gear does it, and back on if you pick %s."]):format(name, name)
+			and L["%s's arrows stay off while Glowey's Gear does it; picking %s turns them back on."]
+			or L["%s's tooltip line stays off while Glowey's Gear does it; picking %s turns it back on."]):format(name, name)
 	end
 	if #cannot > 0 then
 		parts[#parts + 1] = (#cannot == 1
-			and L["%s can't be turned off from here: with Glowey's Gear picked, both show."]
-			or L["%s can't be turned off from here: with Glowey's Gear picked, all of them show."]):format(Overlap.Names(cannot))
+			and L["%s can't be turned off here: with Glowey's Gear, both show."]
+			or L["%s can't be turned off here: with Glowey's Gear, all show."]):format(Overlap.Names(cannot))
 	end
 	return table.concat(parts, " ")
 end
@@ -566,8 +566,8 @@ function Overlap.Show(all)
 	-- (The addon named first, then what to do and where to change it later.)
 	local who = (#names == 1 and L["%s also points out gear upgrades."] or L["%s also point out gear upgrades."]):format(Overlap.Names(names))
 	frame.sub:SetText(who .. " " .. (ns.standalone
-		and L["Pick which addon does it in each place. You can change this later in Glowey's settings (/glowey), Gear, under Overlaps With Other Addons."]
-		or L["Pick which addon does it in each place. You can change this later on the Gear Advice options page, under Overlaps With Other Addons."]))
+		and L["Pick the addon for each place. Change it later in /glowey, Gear, Overlaps With Other Addons."]
+		or L["Pick the addon for each place. Change it later on the Gear Advice page, Overlaps With Other Addons."]))
 	local y = PAD + (frame.title:GetStringHeight() or 20) + 8 + (frame.sub:GetStringHeight() or 40) + 14
 	for _, r in ipairs(rows) do
 		if want[r.surface] then

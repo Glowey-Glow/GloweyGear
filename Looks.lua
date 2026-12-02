@@ -14,7 +14,8 @@
 --            now and new; the new shape a gem in the stats' colors, now a clear outline, a loss the
 --            dent between them), and the verdict.
 --   "full"   Full Details: Advisor.lua's own detail (the stat table and every sentence), as before.
--- Every look ends with the verdict (a headline, the price, at most two lines) and the buttons Search
+-- Every look ends with the verdict (a headline, the price, at most two lines; in Classic RPG only the
+-- character sheet's, as the stats' own are its Status rows) and the buttons Search
 -- Auction House (an item for sale) and Show the Math (Advisor.ShowMath: the full details of the same
 -- pick, with Back to the look at their top).
 --
@@ -143,6 +144,7 @@ local function Amount(s, n, signed) return Advisor.Amount(s.stat, n, signed) end
 -- The verdict's lines: what you gain, then what you give up (at most two lines, at most two
 -- numbers each), each number in its stat's color. From What It Does for You (the character
 -- sheet: "+8 Attack Power") when the game gives it, else from the stats themselves ("+4 Strength").
+-- Returns the lines and whether they came from the character sheet.
 function Looks.Say(ex, sheet)
 	local ups, downs = {}, {}
 	if type(sheet) == "table" and #sheet > 0 then
@@ -152,6 +154,7 @@ function Looks.Say(ex, sheet)
 			if r.change > 0 then ups[#ups + 1] = entry else downs[#downs + 1] = entry end
 		end
 	end
+	local fromSheet = #ups + #downs > 0
 	if #ups == 0 and #downs == 0 then
 		for _, s in ipairs(Looks.Order(ex, 99, false)) do
 			if s.gain then ups[#ups + 1] = { text = Amount(s, s.delta, true) .. " " .. s.name, color = s.color }
@@ -166,10 +169,10 @@ function Looks.Say(ex, sheet)
 	end
 	local out = {}
 	local gain, give = two(ups), two(downs)
-	if gain then out[#out + 1] = L["You gain %s."]:format(gain) end
-	if give then out[#out + 1] = L["You give up %s."]:format(give) end
+	if gain then out[#out + 1] = L["Gain %s."]:format(gain) end
+	if give then out[#out + 1] = L["Lose %s."]:format(give) end
 	if #out == 0 then out[1] = L["No stat this spec uses changes."] end
-	return out
+	return out, fromSheet
 end
 
 local function Percent(pct)
@@ -206,7 +209,7 @@ function Looks.Model(ex, opts)
 	else
 		m.price = Advisor.SourceText(e.kind)
 	end
-	m.say = Looks.Say(ex, opts.sheet)
+	m.say, m.sheetSay = Looks.Say(ex, opts.sheet)
 	m.cards = Looks.Order(ex, MAX_CARD, true)
 	m.chips = Looks.Order(ex, MAX_CHIPS, false)
 	m.score = Advisor.Points(ex.score)
@@ -652,7 +655,7 @@ local function Buttons(x, y, w)
 		buttons.search = API.Button(D.holder.front, L["Search Auction House"], 24)
 		buttons.search:SetScript("OnClick", function() Advisor.Search() end)
 		buttons.search:SetScript("OnEnter", function(self)
-			local text = Advisor.CanSearch() and L["Searches the Auction House for this item."] or L["Open the Auction House to search for it."]
+			local text = Advisor.CanSearch() and L["Searches the Auction House for this item."] or L["Open the Auction House first."]
 			local H = ns.Host
 			if H and H.Tip and H.Tip(self, nil, text, nil, "ANCHOR_TOP") then return end
 			local tip = rawget(_G, "GameTooltip")
@@ -1616,6 +1619,9 @@ function Looks.Paint(look, ex, parent, w, C)
 	elseif look == "rpg" then
 		local ctx = ns.Context and ns.Context()
 		y = Rpg(m, ex, w, C, ctx)
+		-- (Lines from the stats themselves only repeat the Status rows: Classic RPG leaves them out.
+		-- The character sheet's numbers are not on screen, so they stay.)
+		if not m.sheetSay then m.say = {} end
 		y = y + Verdict(m, 0, y, w, C, true)
 	else
 		y = Cards(m, ex, w, C)
