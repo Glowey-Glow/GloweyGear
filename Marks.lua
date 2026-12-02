@@ -27,7 +27,7 @@
 -- (Stats.Uncounted).
 --   same    wearable now, no better than the best owned               "12% worse than your Chest"
 --           (the same score as the best owned: "No better than your Chest")
---   none    wearable, but it has no stat the spec's weights count     "No stats your spec uses"
+--   none    wearable, but it has no stat the spec's weights count     "No stats this spec uses"
 --   later   only the level is missing                                 "Wearable at level 40"
 --   skill   a weapon type the class can train and has not             "Needs a weapon skill ..."
 --   prof    a profession the item asks for and you lack (or too low)  "Needs Engineering (150)"
@@ -172,23 +172,23 @@ function Marks.Advice(v, minGain)
 	if not kind then return nil end
 	local text
 	if kind == "up" or kind == "small" then
-		text = L["%s%% better than your %s"]:format(Marks.Percent(v.pct), Marks.YourName(v))
+		text = L["%s%% better than the %s"]:format(Marks.Percent(v.pct), Marks.YourName(v))
 	elseif kind == "far" then
-		text = L["Far better than your %s"]:format(Marks.YourName(v))
+		text = L["Far better than the %s"]:format(Marks.YourName(v))
 	elseif kind == "better" then
-		text = L["Better than your %s"]:format(Marks.YourName(v))
+		text = L["Better than the %s"]:format(Marks.YourName(v))
 	elseif kind == "empty" then
-		text = L["Fills your empty %s slot"]:format(Marks.SlotName(v.group))
+		text = L["Fills the empty %s slot"]:format(Marks.SlotName(v.group))
 	elseif kind == "same" then
 		-- (Worse: by how much, as an upgrade says how much better. The same score: no better.)
 		local pct = tonumber(v.pct)
 		if pct and pct < 0 and math.floor(-pct * 10 + 0.5) >= 1 then
-			text = L["%s%% worse than your %s"]:format(Marks.Percent(-pct), Marks.YourName(v))
+			text = L["%s%% worse than the %s"]:format(Marks.Percent(-pct), Marks.YourName(v))
 		else
-			text = L["No better than your %s"]:format(Marks.YourName(v))
+			text = L["No better than the %s"]:format(Marks.YourName(v))
 		end
 	elseif kind == "none" then
-		text = L["No stats your spec uses"]
+		text = L["No stats this spec uses"]
 	elseif kind == "later" then
 		text = L["Wearable at level %d"]:format(tonumber(v.atLevel) or 0)
 	elseif kind == "prof" then

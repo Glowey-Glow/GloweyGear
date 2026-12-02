@@ -1,5 +1,5 @@
 -- CompareTip.lua on stand-ins for the game's tooltips: hovering an upgrade shows the piece it
--- replaces beside the item's tooltip, headed "Equipped" when it is worn and "In Your Bags" when
+-- replaces beside the item's tooltip, headed "Equipped" when it is worn and "In Bags" when
 -- it is carried, with the game's stat-change lines; nothing for an empty slot; it goes with the
 -- item's tooltip.
 -- With Daylight UI loaded it is in the game's own ShoppingTooltip1 (or 2, beside the game's own
@@ -141,9 +141,9 @@ T.case("without Daylight UI: our own tooltip beside the item, Equipped, the game
 	T.eq(side(), "TOPLEFT", "on the right of the item's tooltip: more room there (1020 > 600)")
 end)
 
-T.case("a piece in the bags is headed In Your Bags", function()
+T.case("a piece in the bags is headed In Bags", function()
 	Tip.Show(main, { link = "item:201", replaces = { link = "item:300" } })
-	T.eq(tip.CompareHeader.Label.text, "In Your Bags", "carried")
+	T.eq(tip.CompareHeader.Label.text, "In Bags", "carried")
 end)
 
 T.case("the side: room, away from the window, away from the game's own comparison", function()

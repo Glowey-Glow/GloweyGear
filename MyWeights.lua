@@ -312,7 +312,7 @@ local function Status()
 		if t and t[s[1]] ~= nil then mine[#mine + 1] = s[2] end
 	end
 	if #mine == 0 then return L["Every weight for %s is Glowey's recommendation."]:format(name) end
-	return L["Your own weights for %s: %s. Every other weight is Glowey's recommendation."]:format(name,
+	return L["Custom weights for %s: %s. Every other weight is Glowey's recommendation."]:format(name,
 		table.concat(mine, ", "))
 end
 MyWeights.Status = Status
@@ -436,7 +436,7 @@ local function Tip(cell, owner)
 	if not (ns.Host and ns.Host.Tip) then return end
 	local text, mine = MyWeights.Display(cell.stat)
 	local lines = { L["Glowey's recommendation: %s"]:format(RecommendedText(cell.stat)) }
-	if mine then lines[2] = L["Your weight: %s"]:format(text) end
+	if mine then lines[2] = L["Custom weight: %s"]:format(text) end
 	ns.Host.Tip(owner or cell.box, cell.name, lines,
 		L["Type a number of 0 or more, up to 4 decimals, then press Enter. Escape cancels; Tab goes to the next box."])
 end
@@ -784,9 +784,9 @@ function MyWeights.Page()
 	for _, s in ipairs(LIST) do items[#items + 1] = SliderRow(s) end
 
 	return { id = "weights", label = L["Stat Weights"],
-	  desc = L["Set your own stat weights, or keep Glowey's recommendation."],
+	  desc = L["Set custom stat weights, or keep Glowey's recommendation."],
 	  groups = {
-		{ label = L["Your Stat Weights"],
+		{ label = L["Custom Stat Weights"],
 		  desc = L["What each stat is worth to the spec, with its main stat near 1. A weight you set is used at every level; the others follow Glowey's recommendation for your level."],
 		  items = items },
 		{ label = L["Glowey's Recommendation"], items = {

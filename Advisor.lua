@@ -94,6 +94,9 @@ local _, ns = ...
 if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
+
+-- The game's own word for a worn piece ("Equipped"), in the player's language.
+local function EquippedWord() return rawget(_G, "EQUIPPED") or "Equipped" end
 local Game, Compare, Stats = ns.Game, ns.Compare, ns.Stats
 
 local Advisor = {}
@@ -392,15 +395,15 @@ function Advisor.Words(ex, w)
 		say("cap", L["You lose some Hit you didn't need anyway, so that hardly hurts: %s points given back."]:format(Advisor.Points(ex.cap)))
 	end
 	if ex.dual and ex.dual ~= 0 then
-		say("dual", (ex.dualOn and L["Holding two weapons changes how much your Hit is worth: %s points."]
-			or L["Holding one weapon instead of two changes how much your Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
+		say("dual", (ex.dualOn and L["Holding two weapons changes how much Hit is worth: %s points."]
+			or L["Holding one weapon instead of two changes how much Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
 	end
 	-- The off-hand talent (Spec.lua, "The off hand"): said when an off-hand weapon goes on or comes
 	-- off (a second weapon, or a two-hander in place of two), as that is where it changes the sum.
 	local oh = w.offHand
 	if type(oh) == "table" and (tonumber(oh.rank) or 0) > 0 and Advisor.OffHandWeighed(ex) then
-		say("offhand", L["%s (%d of %d): your off hand's damage counts for %s%% more."]:format(
-			oh.name or L["Your off-hand talent"], oh.rank, oh.max or oh.rank, percent((tonumber(oh.bonus) or 0) * 100)))
+		say("offhand", L["%s (%d of %d): off-hand damage counts for %s%% more."]:format(
+			oh.name or L["Off-hand talent"], oh.rank, oh.max or oh.rank, percent((tonumber(oh.bonus) or 0) * 100)))
 	end
 	-- What replacing gives and takes (every stat that changes) and how it comes out.
 	local gains, losses = {}, {}
@@ -413,7 +416,7 @@ function Advisor.Words(ex, w)
 	for _, p in ipairs(ex.gone) do olds[#olds + 1] = p.rec.name or "" end
 	local new, old, gives, takes = listOf(news), listOf(olds), listOf(gains), listOf(losses)
 	if ex.empty or not old then
-		if new and gives then say("replace", L["Filling your empty %s slot with %s gives %s."]:format(w.slot or "", new, gives)) end
+		if new and gives then say("replace", L["Filling the empty %s slot with %s gives %s."]:format(w.slot or "", new, gives)) end
 	elseif new and gives then
 		if takes then gives = L["%s, and takes %s"]:format(gives, takes) end
 		if ex.gain <= 0 then
@@ -441,7 +444,7 @@ function Advisor.Words(ex, w)
 		end
 	end
 	if ex.kind == "bags" then
-		say("source", L["It is in your bags already: equip it."])
+		say("source", L["It is in the bags already: equip it."])
 	elseif ex.kind == "quest" then
 		say("source", L["It is a reward of the quest you are turning in: choose it."])
 	end
@@ -449,11 +452,11 @@ function Advisor.Words(ex, w)
 	local pair = type(w.levels) == "table" and #w.levels >= 2 and w.levels or nil
 	local mine = type(w.oldLevels) == "table" and both(w.oldLevels, tostring) or nil
 	if pair and mine then
-		say("level", L["Item levels %d and %d, against %s for yours."]:format(pair[1], pair[2], mine))
+		say("level", L["Item levels %d and %d, against %s now."]:format(pair[1], pair[2], mine))
 	elseif pair then
 		say("level", L["Item levels %d and %d."]:format(pair[1], pair[2]))
 	elseif w.level and w.oldLevel then
-		say("level", L["Item level %d, against %d for yours."]:format(w.level, w.oldLevel))
+		say("level", L["Item level %d, against %d now."]:format(w.level, w.oldLevel))
 	elseif w.level then
 		say("level", L["Item level %d."]:format(w.level))
 	end
@@ -1019,7 +1022,7 @@ local function Row(i)
 end
 
 local function SourceText(kind)
-	if kind == "bags" then return L["In Your Bags"] end
+	if kind == "bags" then return L["In Bags"] end
 	if kind == "quest" then return L["Quest Reward"] end
 	if kind == "sale" or kind == "set" then return L["For Sale"] end
 	return ""
@@ -1150,7 +1153,7 @@ local function Paragraph(text, y, w, C, role, size)
 end
 
 -- A piece with its icon, its name, and under it the hand or slot it is in and where it is
--- ("Equipped", in the game's word; "In Your Bags"; "For Sale" for a pair's new pieces).
+-- ("Equipped", in the game's word; "In Bags"; "For Sale" for a pair's new pieces).
 local function PieceLine(p, y, w, C)
 	local b = ItemButton(24)
 	b.link, b.replaces = p.rec.link, nil
@@ -1161,7 +1164,7 @@ local function PieceLine(p, y, w, C)
 	name:SetText(p.rec.name or "")
 	name:SetTextColor(QualityColor(p.rec.quality))
 	name:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, 0)
-	local where = p.new and SourceText("sale") or (p.slot and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"])
+	local where = p.new and SourceText("sale") or (p.slot and EquippedWord() or L["In Bags"])
 	local hand = p.off and slotName("OFFHAND") or slotName(Compare.GROUP_OF[p.rec.equipLoc] or "")
 	local line = Fs("small")
 	line:SetWidth(w - 32)
@@ -1298,9 +1301,9 @@ function Advisor.StatRows(ex, spec, C)
 	return cells, tail
 end
 local function StatTable(ex, y, w, C, spec)
-	local COLS = { L["You Have"], L["New"], L["Change"], L["Value Each"], L["Adds"] }
+	local COLS = { EquippedWord(), L["New"], L["Change"], L["Value Each"], L["Adds"] }
 	local cells, tail = Advisor.StatRows(ex, spec, C)
-	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape", L["No stat your spec uses changes."])
+	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape", L["No stat this spec uses changes."])
 end
 
 -- What It Does for You: the character sheet's numbers now and with the item on (Advisor.Effects).
@@ -1321,8 +1324,8 @@ local function EffectsTable(ex, y, w, C)
 			Advisor.SheetText(r, r.change, true, r.about), tones = { [3] = r.change > 0 and good or bad } }
 	end
 	y = Heading(L["What It Does for You"], y, w, C)
-	y = Paragraph(ex.kind == "set" and L["Your character sheet now and with these items on."]
-		or L["Your character sheet now and with this item on."], y - 2, w, C, "OFF")
+	y = Paragraph(ex.kind == "set" and L["Character sheet now and with these items on."]
+		or L["Character sheet now and with this item on."], y - 2, w, C, "OFF")
 	return Grid("", { L["Now"], L["With It"], L["Change"] }, cells, {}, y - 2, w, C, "effectsShape")
 end
 
@@ -1642,7 +1645,7 @@ local function PaintNow()
 		if facts and ns.Window and ns.Window.EmptyState then key, text = ns.Window.EmptyState(facts) end
 		-- (The bags are looked at too, unless nothing is: Gear Advice off, no weights, no character
 		-- yet, a fight.)
-		if text and not Advisor.NO_BAGS[key] then text = text .. " " .. L["Upgrades in your bags show here too."] end
+		if text and not Advisor.NO_BAGS[key] then text = text .. " " .. L["Upgrades in the bags show here too."] end
 		f.empty:ClearAllPoints()
 		f.empty:SetPoint("TOPLEFT", f.listChild, "TOPLEFT", 6, 0)
 		f.empty:SetWidth(listW - 12)

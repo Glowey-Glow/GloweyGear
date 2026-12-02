@@ -76,7 +76,7 @@ function Alert.Line(row)
 	local slot = M and (M.YourName and M.YourName(row) or M.SlotName(row.group)) or row.group
 	local gain = ns.Window and ns.Window.GainText(row) or ""
 	local money = ns.Money and ns.Money(row.price) or tostring(row.price)
-	return L["New best upgrade for sale: %s for your %s (%s, %s)."]:format(Alert.Link(row), slot, gain, money)
+	return L["New best upgrade for sale: %s for the %s (%s, %s)."]:format(Alert.Link(row), slot, gain, money)
 end
 
 -- `owned` (optional): a signature of what is worn and carried (Window.lua's), so that a

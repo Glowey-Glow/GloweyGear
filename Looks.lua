@@ -51,6 +51,9 @@ local _, ns = ...
 if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
+
+-- The game's own word for a worn piece ("Equipped"), in the player's language.
+local function EquippedWord() return rawget(_G, "EQUIPPED") or "Equipped" end
 local Advisor = ns.Advisor
 if type(Advisor) ~= "table" then return end
 
@@ -165,7 +168,7 @@ function Looks.Say(ex, sheet)
 	local gain, give = two(ups), two(downs)
 	if gain then out[#out + 1] = L["You gain %s."]:format(gain) end
 	if give then out[#out + 1] = L["You give up %s."]:format(give) end
-	if #out == 0 then out[1] = L["No stat your spec uses changes."] end
+	if #out == 0 then out[1] = L["No stat this spec uses changes."] end
 	return out
 end
 
@@ -187,7 +190,7 @@ function Looks.Model(ex, opts)
 	m.name = e.kind == "set" and L["Both Together"] or (e.name or (ex.rec and ex.rec.name) or "")
 	if m.empty then
 		m.ribbon = L["Fills a Slot"]
-		m.head = L["%s fills your empty %s slot"]:format(m.name, m.slot)
+		m.head = L["%s fills the empty %s slot"]:format(m.name, m.slot)
 	elseif m.win then
 		if ex.far then m.ribbon = L["Far Better"]
 		elseif ex.pct then m.ribbon = L["%s%% Better"]:format(Percent(ex.pct))
@@ -881,7 +884,7 @@ local function Cards(m, ex, w, C)
 	end
 	local rlabel = Advisor.SourceText(e.kind)
 	local lx, rx = 0, across and (cw + GAP + VS + GAP) or 0
-	local la = Txt("small", L["You Have"], C.LABEL, lx, 0)
+	local la = Txt("small", EquippedWord(), C.LABEL, lx, 0)
 	if across then Txt("small", rlabel, C.LABEL, rx, 0) end
 	local leftTop = TH(la) + 4
 	-- What you have.
@@ -1064,7 +1067,7 @@ local function Chips(m, ex, w, C)
 		return 42 + math.min(maxTile - 44, math.max(nw, sw))
 	end
 	local leftW = 0
-	for _, p in ipairs(olds) do leftW = math.max(leftW, tileW(p.rec, p, L["You Have"])) end
+	for _, p in ipairs(olds) do leftW = math.max(leftW, tileW(p.rec, p, EquippedWord())) end
 	if #olds == 0 then leftW = Measure("body", L["Empty %s Slot"]:format(m.slot)) + 42 end
 	local newRec = ex.added and ex.added[1] and ex.added[1].rec or ex.rec
 	local rightW = tileW(newRec, ex.added and ex.added[1], Advisor.SourceText(e.kind))
@@ -1078,7 +1081,7 @@ local function Chips(m, ex, w, C)
 		ty = ty + math.max(38, TH(t) + 13)
 	else
 		for _, p in ipairs(olds) do
-			local _, h = Tile(p, p.rec, x, ty, maxTile, C, L["You Have"], m.win)
+			local _, h = Tile(p, p.rec, x, ty, maxTile, C, EquippedWord(), m.win)
 			ty = ty + h + 4
 		end
 	end
@@ -1342,7 +1345,7 @@ local function Status(rows, x, y, w, C)
 		list[#list + 1] = s.stat
 	end
 	if #rows == 0 then
-		ly = ly + TH(Txt("body", L["No stat your spec uses changes."], C.OFF, x + 10, ly, w - 20)) + 2
+		ly = ly + TH(Txt("body", L["No stat this spec uses changes."], C.OFF, x + 10, ly, w - 20)) + 2
 	end
 	return ly + 8
 end

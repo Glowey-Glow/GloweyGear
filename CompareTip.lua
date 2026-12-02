@@ -2,7 +2,7 @@
 -- the game's tooltip for the item for sale (Window.lua); this file stands a second tooltip beside
 -- it with the piece Gear says it replaces (the row's `replaces`, Compare.Evaluate: the best you
 -- own for that place, worn or in your bags; for rings and trinkets the weaker of the two), headed
--- "Equipped" or "In Your Bags" as the game heads its own, with the game's own list of the stat
+-- "Equipped" or "In Bags" as the game heads its own, with the game's own list of the stat
 -- changes the swap makes. A row that fills an empty slot has nothing to compare and shows none.
 --
 --   CompareTip.Show(main, row)   main = GameTooltip, already showing the row's item
@@ -248,7 +248,7 @@ local function Fill(f, main)
 	Anchor(f, main)
 	if not pcall(f.SetHyperlink, f, row.rep) then return false end
 	-- (After SetHyperlink: clearing the tooltip hides the header, OnTooltipCleared.)
-	local header = Worn(row.rep) and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Your Bags"]
+	local header = Worn(row.rep) and (rawget(_G, "EQUIPPED") or "Equipped") or L["In Bags"]
 	local h = f.CompareHeader
 	if type(h) == "table" and h.Label then
 		h.Label:SetText(header)

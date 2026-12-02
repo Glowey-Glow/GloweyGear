@@ -691,7 +691,7 @@ T.case("own weights: set, scored, shown, reverted", function()
 	armor.set(1)   -- shown per 100 armor
 	T.near(GloweyGearDB.weights.WARRIOR.ARMS.ARMOR, 0.01, "Armor is saved per point")
 	T.near(armor.get(), 1, "and shown per 100")
-	T.check(status.label():find("Your own weights for Arms: Hit, Armor.", 1, true), "the status line names them: " .. status.label())
+	T.check(status.label():find("Custom weights for Arms: Hit, Armor.", 1, true), "the status line names them: " .. status.label())
 	local fired = 0
 	NS.On("WhoChanged", function() fired = fired + 1 end)
 	tick()
@@ -841,7 +841,7 @@ T.case("/gear says when the player's own weights are in use", function()
 	local open = NS.OpenWindow
 	NS.OpenWindow = nil
 	commands.gear.fn("")
-	T.check(DEFAULT_CHAT_FRAME.lines[1]:find("with your own stat weights", 1, true), "says so: " .. tostring(DEFAULT_CHAT_FRAME.lines[1]))
+	T.check(DEFAULT_CHAT_FRAME.lines[1]:find("with custom stat weights", 1, true), "says so: " .. tostring(DEFAULT_CHAT_FRAME.lines[1]))
 	local printed = {}
 	print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
 	commands.gear.fn("debug")

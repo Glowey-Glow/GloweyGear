@@ -591,7 +591,7 @@ local function Status()
 		return
 	end
 	if (w.custom or 0) > 0 then
-		ns.Print(L["Scoring gear for %s, level %d, with your own stat weights."]:format(specValues[w.spec] or w.spec, w.level))
+		ns.Print(L["Scoring gear for %s, level %d, with custom stat weights."]:format(specValues[w.spec] or w.spec, w.level))
 	else
 		ns.Print(L["Scoring gear for %s, level %d."]:format(specValues[w.spec] or w.spec, w.level))
 	end

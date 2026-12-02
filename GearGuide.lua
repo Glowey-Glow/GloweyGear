@@ -123,7 +123,7 @@ Guide.AddTour("gear", {
 	{ title = L["Quest Rewards"],
 	  text = L["When a quest lets you choose a reward, Glowey's Gear names the best one in chat and on its tooltip."],
 	  key = L["Pick the reward it names: it's your biggest upgrade."] },
-	{ title = L["Your Own Stat Weights"],
+	{ title = L["Custom Stat Weights"],
 	  text = function()
 		return string.format(L["%s in the options has a box for each stat your spec's weights use: type your own. Only the ones you change are yours; the rest keep following Glowey's recommendation."],
 			Pop(L["Stat Weights"]))

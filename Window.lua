@@ -278,11 +278,11 @@ function Window.EmptyState(f)
 			if not cheapest or row.price < cheapest then cheapest = row.price end
 		end
 		local money = f.money or tostring
-		return "spend", L["No upgrades for sale fit your max spend for all slots. Raise it to %s to see one."]:format(money(cheapest))
+		return "spend", L["No upgrades for sale fit the max spend for all slots. Raise it to %s to see one."]:format(money(cheapest))
 	end
 	if f.over then
 		local money = f.money or tostring
-		return "over", L["No upgrades for sale under your max price. Raise it to %s to see one."]:format(money(f.over))
+		return "over", L["No upgrades for sale under the max price. Raise it to %s to see one."]:format(money(f.over))
 	end
 	return "nothing", L["No upgrades for sale right now."]
 end
@@ -1499,7 +1499,7 @@ local function SubText(facts)
 	local who = ns.Who()
 	if who then
 		-- (Saying so when the player's own stat weights are in use: MyWeights.lua.)
-		parts[1] = ((who.custom or 0) > 0 and L["Scoring gear for %s, level %d, with your own stat weights."]
+		parts[1] = ((who.custom or 0) > 0 and L["Scoring gear for %s, level %d, with custom stat weights."]
 			or L["Scoring gear for %s, level %d."]):format(ns.SpecValues[who.spec] or who.spec, who.level)
 	end
 	if facts.market == "reading" and facts.hasList then
@@ -1538,7 +1538,7 @@ end
 function Window.SpendNote(facts)
 	local spend = facts.spend
 	if not spend then return nil end
-	local text = L["The picks cost %s in all, of your %s max spend."]:format(Money(spend.spent), Money(spend.budget))
+	local text = L["The picks cost %s in all, of the %s max spend."]:format(Money(spend.spent), Money(spend.budget))
 	if (spend.nCut or 0) > 0 then
 		text = text .. " " .. ns.Plural(spend.nCut, L["%d more slot has an upgrade that would go over it."],
 			L["%d more slots have an upgrade that would go over it."], L["%d more slots have an upgrade that would go over it.#few"])

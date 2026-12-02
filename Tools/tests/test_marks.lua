@@ -186,55 +186,55 @@ T.case("the words for every kind of verdict, in English", function()
 		return out
 	end
 	local text, color, kind = M.Advice(v({ gain = 12, pct = 12.4, replaces = {} }), 3)
-	T.eq(text, "12% better than your Chest", "an upgrade"); T.eq(color, C.good, "in the good color"); T.eq(kind, "up", "kind")
+	T.eq(text, "12% better than the Chest", "an upgrade"); T.eq(color, C.good, "in the good color"); T.eq(kind, "up", "kind")
 	-- (A two-hander is weighed in the main hand's group, but is called Two-Hand, as its tooltip says,
 	-- and is measured against what it would replace: both hands, or a worn two-hander.)
 	T.eq(M.ItemSlot({ group = "MAINHAND", twoHand = true }), "Two-Hand", "a two-hander is Two-Hand")
 	T.eq(M.ItemSlot({ group = "MAINHAND" }), "Main Hand", "a main hand is Main Hand")
 	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "WEAPONS", gain = 2, pct = 7.2, replaces = {} }), 0),
-		"7.2% better than your Main Hand and Off Hand", "against both hands, both are named")
+		"7.2% better than the Main Hand and Off Hand", "against both hands, both are named")
 	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "TWOHAND", gain = 2, pct = 7.2, replaces = {} }), 0),
-		"7.2% better than your Two-Hand", "against a worn two-hander")
+		"7.2% better than the Two-Hand", "against a worn two-hander")
 	T.eq(M.Advice(v({ group = "MAINHAND", against = "TWOHAND", gain = -2, pct = -7.2, replaces = {} }), 0),
-		"7.2% worse than your Two-Hand", "a one-hander worse than the worn two-hander")
+		"7.2% worse than the Two-Hand", "a one-hander worse than the worn two-hander")
 	T.eq(M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3), "12% better", "its short form")
 	T.eq(select(2, M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3)), C.good, "the short form's color")
 
 	text, color, kind = M.Advice(v({ gain = 2, pct = 2.5, replaces = {} }), 3)
-	T.eq(text, "2.5% better than your Chest", "a gain under Smallest Gain to Show keeps its number"); T.eq(kind, "small", "kind")
+	T.eq(text, "2.5% better than the Chest", "a gain under Smallest Gain to Show keeps its number"); T.eq(kind, "small", "kind")
 	T.eq(color, nil, "in the tooltip's own color"); T.eq(M.Text(v({ gain = 2, pct = 2.5, replaces = {} }), 3), nil, "and has no short form")
 	T.eq(select(3, M.Advice(v({ gain = 2, pct = 2.5, replaces = {} }), 0)), "up", "with the smallest gain at 0 it is an upgrade")
 
 	text, color, kind = M.Advice({ group = "FINGER", usable = true, gain = 5, score = 5, base = 0, empty = true }, 3)
-	T.eq(text, "Fills your empty Finger slot", "nothing owned for the slot"); T.eq(color, C.good, "good"); T.eq(kind, "empty", "kind")
+	T.eq(text, "Fills the empty Finger slot", "nothing owned for the slot"); T.eq(color, C.good, "good"); T.eq(kind, "empty", "kind")
 	T.eq(M.Text({ group = "FINGER", usable = true, gain = 5, score = 5, base = 0, empty = true }, 3), "Empty Slot", "short form")
 
 	-- a slot that holds an item worth nothing to the spec is not empty (the audit's M3)
 	local zero = { group = "TRINKET", usable = true, gain = 5, score = 5, base = 0, empty = false, replaces = {} }
 	text, color, kind = M.Advice(zero, 3)
-	T.eq(text, "Better than your Trinket", "better than something, with nothing to measure a percent against"); T.eq(kind, "better", "kind"); T.eq(color, C.good, "good")
+	T.eq(text, "Better than the Trinket", "better than something, with nothing to measure a percent against"); T.eq(kind, "better", "kind"); T.eq(color, C.good, "good")
 	T.eq(M.Text(zero, 3), "Better", "its short form is not 'Empty Slot'")
 	-- beyond what a percent can say (the audit's M2)
 	local far = { group = "NECK", usable = true, gain = 15, score = 15, base = 0.07, pct = 340, far = true, empty = false, replaces = {} }
 	text, color, kind = M.Advice(far, 3)
-	T.eq(text, "Far better than your Neck", "words, not a four-digit percent"); T.eq(kind, "far", "kind"); T.eq(color, C.good, "good")
+	T.eq(text, "Far better than the Neck", "words, not a four-digit percent"); T.eq(kind, "far", "kind"); T.eq(color, C.good, "good")
 	T.eq(M.Text(far, 3), "Far Better", "short form")
 	-- an empty slot is said in words even when a percent exists
 	text, color, kind = M.Advice({ group = "FINGER", usable = true, gain = 5, score = 5, base = 0, pct = 40, empty = true }, 3)
-	T.eq(kind, "empty", "empty wins over a percent"); T.eq(text, "Fills your empty Finger slot", "its words"); T.eq(color, C.good, "good")
+	T.eq(kind, "empty", "empty wins over a percent"); T.eq(text, "Fills the empty Finger slot", "its words"); T.eq(color, C.good, "good")
 	-- a dual wielder's off-hand upgrade names the off hand (the audit's M4)
 	text = M.Advice({ group = "OFFHAND", offHand = true, usable = true, gain = 8, score = 26, base = 18, pct = 44.4, empty = false, replaces = {} }, 3)
-	T.eq(text, "44% better than your Off Hand", "the hand it would go in")
+	T.eq(text, "44% better than the Off Hand", "the hand it would go in")
 
 	text, color, kind = M.Advice(v({ gain = -3, pct = -30, replaces = {} }), 3)
-	T.eq(text, "30% worse than your Chest", "worse: by how much (2026-11-28)"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
-	T.eq(M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0), "No better than your Chest", "the same score: no better")
-	T.eq(M.Advice(v({ gain = -0.01, pct = -0.01, replaces = {} }), 0), "No better than your Chest", "a loss that rounds to nothing: no better")
+	T.eq(text, "30% worse than the Chest", "worse: by how much (2026-11-28)"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
+	T.eq(M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0), "No better than the Chest", "the same score: no better")
+	T.eq(M.Advice(v({ gain = -0.01, pct = -0.01, replaces = {} }), 0), "No better than the Chest", "a loss that rounds to nothing: no better")
 	T.eq(M.Text(v({ gain = -3, pct = -30, replaces = {} }), 3), nil, "no short form")
 	T.eq(select(3, M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0)), "same", "an equal item is not an upgrade, even at 0")
 
 	text, color, kind = M.Advice({ group = "NECK", usable = true, gain = 0, score = 0, base = 0, empty = true }, 3)
-	T.eq(text, "No stats your spec uses", "nothing the weights count"); T.eq(color, C.soft, "soft"); T.eq(kind, "none", "kind")
+	T.eq(text, "No stats this spec uses", "nothing the weights count"); T.eq(color, C.soft, "soft"); T.eq(kind, "none", "kind")
 
 	text, color, kind = M.Advice(v({ usable = false, reason = "level", atLevel = 40, gain = 9, pct = 90 }), 3)
 	T.eq(text, "Wearable at level 40", "later"); T.eq(color, C.wait, "in the waiting color"); T.eq(kind, "later", "kind")
@@ -274,13 +274,13 @@ end)
 T.case("every language fills its holes", function()
 	local KEYS = {
 		{ "%s%% better", { "12" }, { "12", "%" } },
-		{ "%s%% better than your %s", { "12", "SLOT" }, { "12", "%", "SLOT" } },
-		{ "Better than your %s", { "SLOT" }, { "SLOT" } },
-		{ "Fills your empty %s slot", { "SLOT" }, { "SLOT" } },
-		{ "No better than your %s", { "SLOT" }, { "SLOT" } },
-		{ "%s%% worse than your %s", { "PCT", "SLOT" }, { "PCT", "SLOT" } },
+		{ "%s%% better than the %s", { "12", "SLOT" }, { "12", "%", "SLOT" } },
+		{ "Better than the %s", { "SLOT" }, { "SLOT" } },
+		{ "Fills the empty %s slot", { "SLOT" }, { "SLOT" } },
+		{ "No better than the %s", { "SLOT" }, { "SLOT" } },
+		{ "%s%% worse than the %s", { "PCT", "SLOT" }, { "PCT", "SLOT" } },
 		{ "Wearable at level %d", { 40 }, { "40" } },
-		{ "No stats your spec uses", {}, {} },
+		{ "No stats this spec uses", {}, {} },
 		{ "Needs a weapon skill you have not trained", {}, {} },
 		{ "Empty Slot", {}, {} },
 		{ "Gear Advice", {}, {} },
@@ -322,10 +322,10 @@ T.case("the tooltip row's contract", function()
 
 	local rows = tooltip(better)
 	T.eq(#rows, 1, "one row"); T.eq(rows[1].label, "Glowey's Gear", "its label")
-	T.eq(rows[1].value, "50% better than your Head", "the verdict in words"); T.eq(rows[1].color, M.COLOR.good, "its color is a { r, g, b } table")
+	T.eq(rows[1].value, "50% better than the Head", "the verdict in words"); T.eq(rows[1].color, M.COLOR.good, "its color is a { r, g, b } table")
 	T.eq(#rows[1].color, 3, "three numbers")
 	rows = tooltip(worse)
-	T.eq(rows[1].value, "50% worse than your Head", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
+	T.eq(rows[1].value, "50% worse than the Head", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
 	T.eq(#tooltip(worn), 0, "what is worn gets no row")
 	T.eq(#tooltip(cloth), 1, "lighter armor is still gear for the class")
 	T.eq(#tooltip(potion), 0, "not gear: no row")
@@ -334,7 +334,7 @@ T.case("the tooltip row's contract", function()
 	T.eq(rows[1] and rows[1].value, "Wearable at level 70", "wearable later"); T.eq(rows[1] and rows[1].color, M.COLOR.wait, "waiting color")
 	T.eq(#tooltip(nil), 0, "a secret or missing link: nothing")
 	T.eq(#tooltip(T.item({ equipLoc = "INVTYPE_HEAD", loaded = false })), 0, "item data not here yet: nothing, the tooltip fills again")
-	T.eq(tooltip(better, true)[1].value, "50% better than your Head", "a Daylight UI without Row gets the same through Line")
+	T.eq(tooltip(better, true)[1].value, "50% better than the Head", "a Daylight UI without Row gets the same through Line")
 	-- nothing breaks on odd arguments
 	T.check(pcall(tipLines[1].fn, nil, nil), "no lines, no data")
 	T.check(pcall(tipLines[1].fn, {}, { link = better }), "lines with no Row or Line")
@@ -342,8 +342,8 @@ T.case("the tooltip row's contract", function()
 	-- an item that is itself in the bags is compared with the rest, not with itself
 	WORLD.bags = { better }
 	owned()
-	T.eq(tooltip(better)[1].value, "50% better than your Head", "hovering the carried copy: still an upgrade over what is worn")
-	T.eq(tooltip(worse)[1].value, "67% worse than your Head", "others are compared with the best owned")
+	T.eq(tooltip(better)[1].value, "50% better than the Head", "hovering the carried copy: still an upgrade over what is worn")
+	T.eq(tooltip(worse)[1].value, "67% worse than the Head", "others are compared with the best owned")
 
 	-- the switches
 	set("tooltips", false)
@@ -355,7 +355,7 @@ T.case("the tooltip row's contract", function()
 	set("enabled", nil)
 	set("minGain", 60)
 	rows = tooltip(better)
-	T.eq(rows[1].value, "50% better than your Head", "under a higher smallest gain the number stays"); T.eq(rows[1].color, nil, "but not in the good color")
+	T.eq(rows[1].value, "50% better than the Head", "under a higher smallest gain the number stays"); T.eq(rows[1].color, nil, "but not in the good color")
 	set("minGain", nil)
 end)
 
@@ -436,7 +436,7 @@ T.case("what refreshes, and that a burst is one repaint", function()
 	fire("PLAYER_EQUIPMENT_CHANGED"); tick(); tick()
 	T.eq(bags.repaints, before + 4, "an equipment change repaints")
 	T.eq(#tooltip(better), 0, "the helm now worn has no row")
-	T.eq(tooltip(worn)[1].value, "33% worse than your Head", "the old one, now in the bags, is no upgrade")
+	T.eq(tooltip(worn)[1].value, "33% worse than the Head", "the old one, now in the bags, is no upgrade")
 	-- settings of ours
 	local n = bags.repaints
 	for _, path in ipairs({ "minGain", "bestArmor", "bagMarks", "bagCorner", "enabled", "tooltips" }) do
@@ -539,7 +539,7 @@ T.case("in a fight nothing is worked out", function()
 	verdicts = 0
 	local items, repaints = WORLD.calls.ItemInstant, bags.repaints
 	combat = true
-	T.eq(tooltip(better)[1].value, "50% better than your Head", "what was known before the fight still shows")
+	T.eq(tooltip(better)[1].value, "50% better than the Head", "what was known before the fight still shows")
 	T.eq(slot("bottom_right", better, 0), true, "on the bag slot too")
 	T.eq(#tooltip(other), 0, "an item not seen before: no row in a fight")
 	T.eq(slot("bottom_right", other, 0), false, "and no mark (false: Daylight UI is not asked to try again)")
@@ -551,7 +551,7 @@ T.case("in a fight nothing is worked out", function()
 	combat = false
 	fire("PLAYER_REGEN_ENABLED"); tick()
 	T.eq(bags.repaints, repaints + 1, "the fight ends: one repaint")
-	T.eq(tooltip(other)[1].value, "20% better than your Head", "and the answers come (against the best owned, the carried helm)")
+	T.eq(tooltip(other)[1].value, "20% better than the Head", "and the answers come (against the best owned, the carried helm)")
 	T.eq(slot("bottom_right", other, 0), true, "on the bags too")
 	local n = bags.repaints
 	fire("PLAYER_REGEN_ENABLED"); tick()
@@ -564,7 +564,7 @@ T.case("without Daylight UI's bags there is no mark, and no error", function()
 	local worn, better = helm(10), helm(15)
 	WORLD.worn[1] = worn
 	owned()
-	T.eq(tooltip(better)[1].value, "50% better than your Head", "the tooltip row works all the same")
+	T.eq(tooltip(better)[1].value, "50% better than the Head", "the tooltip row works all the same")
 	local waiting = #timers
 	M.Refresh(); M.Refresh()
 	T.eq(#timers, waiting, "a refresh schedules nothing")
@@ -673,7 +673,7 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	-- :766-777). "Needs a weapon skill you have not trained" left no room for the label.
 	local M = boot({ shim = "own" })
 	T.eq(M.LABEL, "Glowey's Gear", "the row's label is the addon's name")
-	T.check(M.Fits(M.LABEL, "12% better than your Chest"), "a short verdict fits beside its label")
+	T.check(M.Fits(M.LABEL, "12% better than the Chest"), "a short verdict fits beside its label")
 	T.check(not M.Fits(M.LABEL, "Needs a weapon skill you have not trained"), "a long one does not")
 	T.check(M.Fits("x", "y", function() return 100 end), "measured widths are used when there are any: 100 + 100 fits")
 	T.check(not M.Fits("x", "y", function() return 130 end), "130 + 130 does not")
@@ -684,8 +684,8 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 		local Ml = boot({ shim = "own", lang = lang })
 		local L = NS.L
 		local label = Ml.LABEL
-		for _, key in ipairs({ "%s%% better than your %s", "Far better than your %s", "Better than your %s", "Fills your empty %s slot",
-			"No better than your %s", "No stats your spec uses", "Wearable at level %d", "Needs a weapon skill you have not trained" }) do
+		for _, key in ipairs({ "%s%% better than the %s", "Far better than the %s", "Better than the %s", "Fills the empty %s slot",
+			"No better than the %s", "No stats this spec uses", "Wearable at level %d", "Needs a weapon skill you have not trained" }) do
 			local text = L[key]:gsub("%%s%%%%", "12%%%%"):gsub("%%s", "Main Hand"):gsub("%%d", "60"):gsub("%%%%", "%%")
 			local w = Ml.Width(label) + Ml.Width(text)
 			if Ml.Fits(label, text) then
@@ -710,19 +710,19 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	end
 	local rows, texts = tip(helm(15))
 	T.eq(#rows, 1, "a short verdict: one row"); T.eq(rows[1].label, "Glowey's Gear", "label on the left")
-	T.eq(rows[1].value, "50% better than your Head", "value on the right"); T.eq(#texts, 0, "and no line besides")
+	T.eq(rows[1].value, "50% better than the Head", "value on the right"); T.eq(#texts, 0, "and no line besides")
 	-- a weapon for an empty hand: a sentence too long for the row
 	local sword = T.item({ equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 7, raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } })
 	rows, texts = tip(sword)
 	T.eq(#rows, 1, "a long verdict: the label has a row to itself"); T.eq(rows[1].label, "Glowey's Gear", "the label")
 	T.eq(rows[1].value, "", "with no value beside it")
 	T.eq(#texts, 1, "and the sentence on a line of its own, where it can wrap")
-	T.eq(texts[1] and texts[1].text, "Fills your empty Main Hand slot", "the whole sentence")
+	T.eq(texts[1] and texts[1].text, "Fills the empty Main Hand slot", "the whole sentence")
 	T.check(texts[1] and texts[1].color ~= nil, "in the verdict's color")
 	-- an older Daylight UI without lines.Text: the row as before, rather than nothing
 	local got = {}
 	tipLines[1].fn({ Row = function(label, value) got[#got + 1] = value end }, { link = sword, itemID = 1 })
-	T.eq(got[1], "Fills your empty Main Hand slot", "without lines.Text the row carries the sentence")
+	T.eq(got[1], "Fills the empty Main Hand slot", "without lines.Text the row carries the sentence")
 end)
 
 T.case("GloweyGearAPI: another addon's question, answered and kept", function()

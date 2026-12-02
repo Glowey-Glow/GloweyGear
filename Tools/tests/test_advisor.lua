@@ -169,10 +169,10 @@ T.case("an empty slot: everything is new, nothing comes off", function()
 	for _, s in ipairs(words) do ids[s.id] = s.text; order[#order + 1] = s.id end
 	T.eq(ids.why, "Highest contributor: +5 Strength, 5 points.", "the highest contributor, with no percent")
 	T.eq(ids.score, "Total points: 8. The slot is empty, so there's nothing to compare with and no percent.", "the total, and why no percent")
-	T.eq(ids.replace, "Filling your empty Head slot with Azure Silk Hood gives +5 Strength and +6 Stamina.", "what filling it gives")
+	T.eq(ids.replace, "Filling the empty Head slot with Azure Silk Hood gives +5 Strength and +6 Stamina.", "what filling it gives")
 	T.eq(table.concat(order, ",", 1, 4), "why,score,replace,how", "in that order")
 	for _, s in ipairs(words) do T.check(not s.text:find("%%"), "no percent anywhere: " .. s.text) end
-	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in your bags already: equip it.", "from the bags")
+	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in the bags already: equip it.", "from the bags")
 end)
 
 T.case("weapons: a two-hander against a pair, and a one-hander with the other hand kept", function()
@@ -223,12 +223,12 @@ T.case("the off-hand talent: one plain line, only when an off-hand weapon is wei
 	local c = ctx({ [16] = m, [17] = o }, {}, "WARRIOR")
 	-- a two-hander in place of two weapons: the off hand comes off
 	local ex = explain(arm("INVTYPE_2HWEAPON", 40), c)
-	T.eq(said(ex, talent), "Dual Wield Specialization (3 of 5): your off hand's damage counts for 15% more.", "said for a two-hander")
+	T.eq(said(ex, talent), "Dual Wield Specialization (3 of 5): off-hand damage counts for 15% more.", "said for a two-hander")
 	-- a new off hand
 	ex = explain(arm("INVTYPE_WEAPON", 26), c)
 	T.check(said(ex, talent) ~= nil, "said for a new off hand")
 	-- the game gave no name: our words
-	T.eq(said(ex, { rank = 2, max = 2, bonus = 0.5 }), "Your off-hand talent (2 of 2): your off hand's damage counts for 50% more.", "no name")
+	T.eq(said(ex, { rank = 2, max = 2, bonus = 0.5 }), "Off-hand talent (2 of 2): off-hand damage counts for 50% more.", "no name")
 	-- not said: no rank, no talent, nothing off-hand in the comparison
 	T.eq(said(ex, { rank = 0, max = 5, bonus = 0, name = "X" }), nil, "rank 0: nothing to say")
 	T.eq(said(ex, nil), nil, "no talent: nothing")
@@ -246,7 +246,7 @@ T.case("the off-hand talent: one plain line, only when an off-hand weapon is wei
 	c = ctx({ [16] = m, [17] = o }, {}, "WARRIOR")
 	local ids = {}
 	for _, s in ipairs(Advisor.WordsFor(explain(arm("INVTYPE_2HWEAPON", 40), c))) do ids[s.id] = s.text end
-	T.eq(ids.offhand, "Dual Wield Specialization (3 of 5): your off hand's damage counts for 15% more.", "WordsFor says it")
+	T.eq(ids.offhand, "Dual Wield Specialization (3 of 5): off-hand damage counts for 15% more.", "WordsFor says it")
 	WORLD.talents = nil
 	w.fire("PLAYER_TALENT_UPDATE"); w.advance(1)
 end)
@@ -316,7 +316,7 @@ T.case("taking up two weapons: the hit already worn is worth more, said as that 
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Fury", slot = "Main Hand", pct = "10" })) do ids[s.id] = s.text end
 	T.eq(ids.cap, nil, "no cap sentence")
-	T.eq(ids.dual, "Holding two weapons changes how much your Hit is worth: +15 points.", "the two weapons, plainly")
+	T.eq(ids.dual, "Holding two weapons changes how much Hit is worth: +15 points.", "the two weapons, plainly")
 	-- and back to a two-hander from two weapons: the other way round
 	c = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
 		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
@@ -326,7 +326,7 @@ T.case("taking up two weapons: the hit already worn is worth more, said as that 
 	T.near(ex.sum + ex.cap + ex.dual, v.gain, "adds up")
 	ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Two-Hand" })) do ids[s.id] = s.text end
-	T.eq(ids.dual, "Holding one weapon instead of two changes how much your Hit is worth: -15 points.", "said the other way")
+	T.eq(ids.dual, "Holding one weapon instead of two changes how much Hit is worth: -15 points.", "said the other way")
 	-- hit on the new piece past the cap with no switch: the cap, as before
 	local HC = Compare.Context({ class = "WARRIOR", level = 60, weights = HW, hitMod = { melee = 5, spell = 0 } },
 		{ [1] = helm, [16] = arm("INVTYPE_WEAPON", 20), [17] = arm("INVTYPE_WEAPON", 15) }, {}, {})
@@ -361,7 +361,7 @@ T.case("the sentences: highest contributor, total, replacing, how, price, level,
 	for _, l in ipairs(ex.lines) do shares = shares + ex.pct * l.value / ex.gain end
 	T.near(shares + ex.pct * (ex.cap + ex.dual) / ex.gain, 57, "the shares add up to the item's percent")
 	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold.", 1, true), "the price and points per gold")
-	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
+	T.eq(ids.level, "Item level 24, against 20 now.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
 	T.eq(ids.outdated, nil, "a fresh list: no word about the price's age")
 	-- (The share is written as the list writes a percent: the percent function it's given.)
@@ -478,10 +478,10 @@ T.case("a pair's item levels: both hands, against what they replace", function()
 	local function level(words)
 		for _, s in ipairs(Advisor.Words(ex, words)) do if s.id == "level" then return s.text end end
 	end
-	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55 } }), "Item levels 60 and 58, against 55 for yours.", "one replaced")
-	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55, 50 } }), "Item levels 60 and 58, against 55 and 50 for yours.", "two replaced")
+	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55 } }), "Item levels 60 and 58, against 55 now.", "one replaced")
+	T.eq(level({ levels = { 60, 58 }, oldLevels = { 55, 50 } }), "Item levels 60 and 58, against 55 and 50 now.", "two replaced")
 	T.eq(level({ levels = { 60, 58 }, oldLevels = {} }), "Item levels 60 and 58.", "nothing in the hands")
-	T.eq(level({ level = 60, oldLevel = 55 }), "Item level 60, against 55 for yours.", "one item as before")
+	T.eq(level({ level = 60, oldLevel = 55 }), "Item level 60, against 55 now.", "one item as before")
 end)
 
 T.case("amounts, points and weights as they are written", function()
@@ -1367,7 +1367,8 @@ T.case("the stat table fits the detail's width, however long the headings and ho
 	WORLD.bags = { cand }
 	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
 	-- (Headings as long as some languages make them.)
-	local long = { ["You Have"] = "What You Have Now", New = "With the New One", Change = "How Much It Changes",
+	rawset(_G, "EQUIPPED", "What You Have Now")
+	local long = { New = "With the New One", Change = "How Much It Changes",
 		["Value Each"] = "Points for Each One", Adds = "What It Is Worth" }
 	for k, v in pairs(long) do rawset(NS.L, k, v) end
 	local panel, view
