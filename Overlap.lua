@@ -3,8 +3,8 @@
 -- Other addons also mark upgrades in the bags or add upgrade lines to item tooltips. The
 -- owner's standing rule for such overlaps: ask once, our side by default, every choice can be
 -- changed back. One question per SURFACE, not per addon:
---     Upgrade Marks on Bags      (setting yieldBags: false = Gear Advice has them)
---     Upgrade Advice on Tooltips (setting yieldTips: false = Gear Advice has it)
+--     Upgrade Marks on Bags      (setting yieldBags: false = Glowey's Gear has them)
+--     Upgrade Advice on Tooltips (setting yieldTips: false = Glowey's Gear has it)
 -- "Ours" shows ours and, where the other addon has a switch of its own that an outside addon
 -- may flip, turns its copy off (its value from before is kept and put back when the choice is
 -- reversed). "Theirs" hides ours on that surface and puts their switches back.
@@ -13,6 +13,8 @@
 --   Overlap.Yields(surface)   -> true when ours stands down there ("bags" | "tips")
 --   Overlap.Apply()           makes the other addons' switches follow the two settings
 --   Overlap.Show(all)         the question window (all: also what was answered before)
+--   Overlap.Names(list)       -> "Polestar", "Polestar and Pawn", "A, B and C"
+--   Overlap.Relabel()         the options page's two switches name the addons loaded (Core.lua)
 --   Overlap.Unasked()         -> the surfaces with a rival not asked about yet
 --
 -- WHO, AND WHAT CAN BE SWITCHED (each read in the addon's own files where its license lets
@@ -336,22 +338,80 @@ function Overlap.Choose(surface, theirs)
 	Overlap.Apply()
 end
 
--- The sentence under a row: who the others are, and what "ours" does about each.
+-- Names said together: "Polestar", "Polestar and Pawn", "Pawn, Forever Leveling BiS and CheapUpgrades".
+function Overlap.Names(list)
+	local n = #list
+	if n == 0 then return "" end
+	if n == 1 then return list[1] end
+	local head = {}
+	for i = 1, n - 1 do head[i] = list[i] end
+	return L["%s and %s"]:format(table.concat(head, ", "), list[n])
+end
+
+local function RivalNames(surface)
+	local names = {}
+	for _, rival in ipairs(Overlap.Rivals(surface)) do names[#names + 1] = rival.name or rival.addon end
+	return names
+end
+
+-- The sentence under a row of the question window: what happens to each other addon's own, in
+-- plain words (each addon named).
 function Overlap.What(surface)
 	local can, cannot = {}, {}
 	for _, rival in ipairs(Overlap.Rivals(surface)) do
 		if rival.can then can[#can + 1] = rival.name else cannot[#cannot + 1] = rival.name end
 	end
 	local parts = {}
-	if #can > 0 then parts[#parts + 1] = L["%s: its own is switched off."]:format(table.concat(can, ", ")) end
-	if #cannot > 0 then parts[#parts + 1] = L["%s: has no switch we can use, so both show."]:format(table.concat(cannot, ", ")) end
+	for _, name in ipairs(can) do
+		parts[#parts + 1] = (surface == "bags"
+			and L["%s's own arrows are turned off while Glowey's Gear does it, and back on if you pick %s."]
+			or L["%s's own tooltip line is turned off while Glowey's Gear does it, and back on if you pick %s."]):format(name, name)
+	end
+	if #cannot > 0 then
+		parts[#parts + 1] = (#cannot == 1
+			and L["%s can't be turned off from here: with Glowey's Gear picked, both show."]
+			or L["%s can't be turned off from here: with Glowey's Gear picked, all of them show."]):format(Overlap.Names(cannot))
+	end
 	return table.concat(parts, " ")
+end
+
+-- The options page's switch for a surface: its label and its one-line description, naming the
+-- addons loaded there; nil when there are none (the switch is hidden then).
+function Overlap.Label(surface)
+	local names = RivalNames(surface)
+	if #names == 0 then return nil end
+	local who = Overlap.Names(names)
+	local allCan = true
+	for _, rival in ipairs(Overlap.Rivals(surface)) do allCan = allCan and rival.can == true end
+	local label, on, off
+	if surface == "bags" then
+		label = #names == 1 and L["Use %s's Bag Marks"] or L["Use Bag Marks From %s"]
+		on = #names == 1 and L["On: only %s's marks."] or L["On: only the marks from %s."]
+		off = allCan and L["Off: only Glowey's Gear's marks."] or L["Off: Glowey's Gear marks them too."]
+	else
+		label = #names == 1 and L["Use %s's Tooltip Advice"] or L["Use Tooltip Advice From %s"]
+		on = #names == 1 and L["On: only %s's lines."] or L["On: only the lines from %s."]
+		off = allCan and L["Off: only Glowey's Gear's row."] or L["Off: Glowey's Gear adds its row too."]
+	end
+	return label:format(who), on:format(who) .. " " .. off
+end
+
+-- Writes the two switches' words into the options page's items (Core.lua's ns.YieldItems): Daylight
+-- UI's options take only strings there, read as the page is built.
+function Overlap.Relabel()
+	local items = ns.YieldItems
+	if type(items) ~= "table" then return end
+	for surface, item in pairs(items) do
+		local label, desc = Overlap.Label(surface)
+		if label then item.label, item.desc = label, desc end
+	end
 end
 
 -- ---------------------------------------------------------------------------------------------
 -- The window
 -- ---------------------------------------------------------------------------------------------
 local W, PAD, ROW = 520, 18, 58
+local THEIRS_W = 84    -- the switch's right-hand name: the other addon(s), wrapping in this column
 local LABEL = { bags = L["Upgrade Marks on Bags"], tips = L["Upgrade Advice on Tooltips"] }
 local frame
 local rows = {}
@@ -425,6 +485,9 @@ local function Build()
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
 
+	-- Each row: the place, what happens to the other addon's own under it, and on the right a
+	-- switch with a name on each side: "Glowey's Gear [switch] Polestar". On picks the right-hand
+	-- name; the side picked is in the bright ink, the other dim.
 	for i, surface in ipairs(SURFACES) do
 		local r = CreateFrame("Frame", nil, f)
 		r:SetHeight(ROW)
@@ -435,10 +498,25 @@ local function Build()
 		r.name:SetText(LABEL[surface])
 		r.what = API.Text(r, "small", "LEFT")
 		r.what:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
-		r.what:SetWidth(W - PAD * 2 - 70)
+		r.what:SetWordWrap(true)
+		r.theirs = API.Text(r, "small", "LEFT")
+		r.theirs:SetWidth(THEIRS_W)
+		r.theirs:SetWordWrap(true)
+		r.theirs:SetPoint("RIGHT", r, "RIGHT", -4, 0)
 		r.switch = API.Switch(r)
-		r.switch:SetPoint("RIGHT", -4, 0)
-		r.switch:SetScript("OnClick", function(self) self.SetOn(not self.on) end)
+		r.switch:SetPoint("RIGHT", r.theirs, "LEFT", -8, 0)
+		r.ours = API.Text(r, "small", "RIGHT")
+		r.ours:SetText("Glowey's Gear")
+		r.ours:SetPoint("RIGHT", r.switch, "LEFT", -8, 0)
+		function r.Sides()
+			local on = r.switch.on == true
+			Ink(r.ours, on and "OFF" or "VALUE")
+			Ink(r.theirs, on and "VALUE" or "OFF")
+		end
+		r.switch:SetScript("OnClick", function(self)
+			self.SetOn(not self.on)
+			r.Sides()
+		end)
 		r:SetScript("OnMouseUp", function(self, button) if button == "LeftButton" then self.switch:Click() end end)
 		rows[i] = r
 	end
@@ -472,10 +550,7 @@ function Overlap.Show(all)
 	for _, surface in ipairs(all and SURFACES or Overlap.Unasked()) do
 		if #Overlap.Rivals(surface) > 0 then want[surface] = true end
 	end
-	if not next(want) then
-		if all then ns.Print(L["None of your addons points out gear upgrades the way Gear Advice does."]) end
-		return false
-	end
+	if not next(want) then return false end
 	frame = frame or Build()
 	if not frame then return false end
 	-- Named, never "the other addon": every rival loaded for the places shown.
@@ -488,8 +563,11 @@ function Overlap.Show(all)
 			end
 		end
 	end
-	local list = table.concat(names, ", ")
-	frame.sub:SetText(L["Also pointing out gear upgrades: %s. Pick who does it in each place: on = leave it to %s, off = Gear Advice does it. You can change this any time on the options page."]:format(list, list))
+	-- (The addon named first, then what to do and where to change it later.)
+	local who = (#names == 1 and L["%s also points out gear upgrades."] or L["%s also point out gear upgrades."]):format(Overlap.Names(names))
+	frame.sub:SetText(who .. " " .. (ns.standalone
+		and L["Pick which addon does it in each place. You can change this later in Glowey's settings (/glowey), Gear, under Overlaps With Other Addons."]
+		or L["Pick which addon does it in each place. You can change this later on the Gear Advice options page, under Overlaps With Other Addons."]))
 	local y = PAD + (frame.title:GetStringHeight() or 20) + 8 + (frame.sub:GetStringHeight() or 40) + 14
 	for _, r in ipairs(rows) do
 		if want[r.surface] then
@@ -497,10 +575,16 @@ function Overlap.Show(all)
 			r:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
 			r:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
 			Ink(r.name, "VALUE")
+			r.theirs:SetText(Overlap.Names(RivalNames(r.surface)))
+			-- (The sentence takes what the switch and its two names leave.)
+			local side = math.ceil(r.ours:GetStringWidth() or 80) + 8 + math.ceil(r.switch:GetWidth() or 40) + 8 + THEIRS_W + 4
+			r.what:SetWidth(math.max(160, W - PAD * 2 - side - 16))
 			r.what:SetText(Overlap.What(r.surface))
 			Ink(r.what, "TEXT")
 			r.switch.SetOn(ns.Get(SETTING[r.surface]) == true)
-			r:SetHeight(math.max(ROW, 6 + (r.name:GetStringHeight() or 14) + 3 + (r.what:GetStringHeight() or 12) + 10))
+			r.Sides()
+			local textH = 6 + (r.name:GetStringHeight() or 14) + 3 + (r.what:GetStringHeight() or 12) + 10
+			r:SetHeight(math.max(ROW, textH, (r.theirs:GetStringHeight() or 12) + 16))
 			r:Show()
 			y = y + r:GetHeight()
 		else
@@ -522,8 +606,9 @@ if ns.me and type(ns.me.On) == "function" then
 	ns.me.On("Login", function()
 		-- (Twice: some addons read their settings a little after login, and Daylight UI's bags
 		-- take our mark at login too.)
-		C_Timer.After(1, function() Overlap.Changed() Overlap.Apply() end)
-		C_Timer.After(6, function() Overlap.Changed() Overlap.Apply() end)
+		C_Timer.After(1, function() Overlap.Changed() Overlap.Apply() Overlap.Relabel() end)
+		C_Timer.After(6, function() Overlap.Changed() Overlap.Apply() Overlap.Relabel() end)
+		Overlap.loggedIn = true
 		-- (The waiting has an end: after LOOKS looks, about ten minutes, it is asked at the
 		-- next login instead; no timer runs for the whole session.)
 		local waited, freeSince, looks = nil, nil, 0
@@ -561,9 +646,14 @@ ns.On("Setting", function(path)
 		for _, rival in ipairs(Overlap.Rivals(surface)) do o.asked[rival.addon .. ":" .. surface] = true end
 	end
 	Overlap.Apply()
+	Overlap.Relabel()
 end)
 
--- An addon loaded later (load on demand): who is there is worked out again.
+-- An addon loaded later (load on demand): who is there is worked out again, and the options
+-- page's switches name it (Daylight UI shows the new words on a page not built yet).
 local watcher = CreateFrame("Frame")
 pcall(watcher.RegisterEvent, watcher, "ADDON_LOADED")
-watcher:SetScript("OnEvent", Overlap.Changed)
+watcher:SetScript("OnEvent", function()
+	Overlap.Changed()
+	if Overlap.loggedIn then pcall(Overlap.Relabel) end
+end)

@@ -9,6 +9,8 @@
 -- nothing on screen to point at (a tooltip and a bag slot only exist while the player makes
 -- them), so their cards sit in the middle. On a controller the cards, the welcome and What's
 -- New take the D-pad through Guide.lua's own ns.Pad.
+-- Each card's one thing to do or remember is its `key` (Guide.lua draws it as a band under the
+-- words, in the bright ink); the words above it don't say it again.
 
 local _, ns = ...
 local Guide = ns.Guide
@@ -18,7 +20,7 @@ local Pop = Guide.Pop
 
 -- What the welcome lists; the first version's "what's new" is the same three lines.
 local WINDOW = L["Upgrades for Sale: the best upgrade on the Auction House for each slot, by improvement per gold. /gear opens it."]
-local TOOLTIP = L["A Gear Advice row on item tooltips: how much better an item is than yours, or the level you can wear it at."]
+local TOOLTIP = L["A Glowey's Gear row on item tooltips: how much better an item is than yours, or the level you can wear it at."]
 local BAGS = L["A green plus on bag and bank slots that hold an upgrade."]
 
 -- What changed, newest first: shown once after an update ("What's New" in the options shows
@@ -86,15 +88,17 @@ end
 Guide.AddTour("gear", {
 	finished = CloseWindow,
 	steps = {
-	{ title = L["Gear Advice"],
-	  text = L["Every piece of gear gets a score from its stats and your spec's stat weights. An item is an upgrade when it beats the best you own for that slot, worn or in your bags."] },
+	{ title = "Glowey's Gear",
+	  text = L["Every piece of gear gets a score from its stats and your spec's stat weights."],
+	  key = L["An item is an upgrade when it beats the best you own for that slot, worn or in your bags."] },
 	{ title = L["Upgrades for Sale"],
 	  text = function()
-		if ns.standalone then
-			return string.format(L["%s opens this list: the best upgrade on the Auction House for each slot. It fills after %s at the Auction House, and keeps the list for later."],
-				Pop("/gear"), Pop(L["Scan the Auction House"]))
-		end
-		return string.format(L["%s opens this list: the best upgrade on the Auction House for each slot. It fills after a Full scan in Daylight UI's Auction House, and keeps the list for later."], Pop("/gear"))
+		return string.format(L["%s opens this list: the best upgrade on the Auction House for each slot, kept for later. A row's Why? button explains it; Search finds it."],
+			Pop("/gear"))
+	  end,
+	  key = function()
+		if ns.standalone then return L["It fills after you press Scan the Auction House at the Auction House."] end
+		return L["It fills after a full scan in Daylight UI's Auction House."]
 	  end,
 	  -- (Shown for the card only when it was closed: a window the player had open stays open.)
 	  enter = function()
@@ -109,25 +113,29 @@ Guide.AddTour("gear", {
 		if f and f:IsShown() then return f end
 	  end },
 	{ title = L["Item Tooltips"],
-	  text = L["Point at any gear: the Gear Advice row says how much better it is than yours, or the level you can wear it at. Gear your class can't wear gets no row."] },
+	  text = L["A Glowey's Gear row on gear tooltips says how much better an item is than yours, or the level you can wear it at. Gear your class can't wear gets no row."],
+	  key = L["Point at any gear to see it."] },
 	{ title = L["Bag Slots"],
 	  text = function()
-		return string.format(L["A green plus in a corner of a bag or bank slot marks an upgrade you already have. %s in the options moves it to another corner."], Pop(L["Bag Corner"]))
-	  end },
+		return string.format(L["%s in the options moves the mark to another corner."], Pop(L["Bag Corner"]))
+	  end,
+	  key = L["A green plus on a bag or bank slot is an upgrade you already have: equip it."] },
 	{ title = L["Quest Rewards"],
-	  text = L["When a quest lets you choose a reward, a chat line names the biggest upgrade for you, and that reward's tooltip says so too."] },
+	  text = L["When a quest lets you choose a reward, Glowey's Gear names the best one in chat and on its tooltip."],
+	  key = L["Pick the reward it names: it's your biggest upgrade."] },
 	{ title = L["Your Own Stat Weights"],
 	  text = function()
-		return string.format(L["%s in the options has a box for each stat your spec's weights use: type your own. Only the ones you change are yours; the rest keep following Glowey's recommendation, and %s puts a spec's back."],
-			Pop(L["Stat Weights"]), Pop(L["Revert This Spec"]))
-	  end },
+		return string.format(L["%s in the options has a box for each stat your spec's weights use: type your own. Only the ones you change are yours; the rest keep following Glowey's recommendation."],
+			Pop(L["Stat Weights"]))
+	  end,
+	  key = function() return L["%s puts a spec's weights back to Glowey's."]:format(L["Revert This Spec"]) end },
 	{ title = L["About the Numbers"],
 	  text = function()
-		if ns.standalone then
-			return string.format(L["Stat weights are a starting point, not a final answer: they can be wrong for your build. Your spec and the other settings are in Glowey's settings: %s. %s there shows this tour again."],
-				Pop("/glowey"), Pop(L["Retake Tour"]))
-		end
-		return string.format(L["Stat weights are a starting point, not a final answer: they can be wrong for your build. Your spec and the other settings are in Daylight UI's options: %s. %s there shows this tour again."],
-			Pop(L["Plugins > Gear"]), Pop(L["Retake Tour"]))
+		return string.format(L["Stat weights are a starting point, not a final answer: they can be wrong for your build. %s in the options shows this tour again."],
+			Pop(L["Retake Tour"]))
+	  end,
+	  key = function()
+		if ns.standalone then return L["Check your spec in Glowey's settings: %s, Gear."]:format("/glowey") end
+		return L["Check your spec in Daylight UI's options: %s."]:format(L["Plugins > Gear"])
 	  end },
 } })

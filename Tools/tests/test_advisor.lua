@@ -288,7 +288,7 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	T.eq(ids.how, "Every stat gets points for how much it helps you, and we add them up.", "how a score is made, plainly")
 	T.check(ids.score:find("What you wear now gets", 1, true) and ids.score:find("points better", 1, true), "the score against what it replaces")
 	T.eq(ids.percent, "Those extra points make it 57% better than what you wear now.", "how the percent is made")
-	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold you spend", 1, true), "the price and points per gold")
+	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold.", 1, true), "the price and points per gold")
 	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
 	T.eq(ids.outdated, nil, "a fresh list: no word about the price's age")
@@ -326,6 +326,19 @@ T.case("points per gold use the real price, even under the pocket floor", functi
 		end
 		T.check(said and said:find(Advisor.Points(v.gain / (price / 10000)) .. " points for every gold", 1, true),
 			"the sentence says it: " .. tostring(said))
+	end
+end)
+
+-- (Pilot, Gear-1: per gold only reads for cheap items; a dear one said "0 points for every gold".)
+T.case("the price sentence picks the scale that reads", function()
+	local m = "3600g"
+	T.eq(Advisor.PriceText(m, 10), "It costs 3600g on the Auction House. That's 10 points for every gold.", "a cheap item: per gold")
+	T.eq(Advisor.PriceText(m, 0.1), "It costs 3600g on the Auction House. That's 0.1 points for every gold.", "0.1 still reads per gold")
+	T.eq(Advisor.PriceText(m, 0.0013), "It costs 3600g on the Auction House. That's 0.13 points for every 100 gold.", "a dear one: per 100 gold")
+	T.eq(Advisor.PriceText(m, 0.00001), "It costs 3600g on the Auction House.", "too small for either: the cost alone")
+	T.eq(Advisor.PriceText(m, 0), "It costs 3600g on the Auction House.", "nothing gained: the cost alone")
+	for _, pg in ipairs({ 10, 0.0013, 0.00001 }) do
+		T.check(not Advisor.PriceText(m, pg):find(" 0 points", 1, true), "never says 0 points: " .. pg)
 	end
 end)
 
@@ -1095,8 +1108,8 @@ T.case("the stat table fits the detail's width, however long the headings and ho
 	WORLD.bags = { cand }
 	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
 	-- (Headings as long as some languages make them.)
-	local long = { Yours = "What You Have Now", New = "With the New One", Change = "How Much It Changes",
-		Weight = "Points for Each One", Worth = "What It Is Worth" }
+	local long = { ["You Have"] = "What You Have Now", New = "With the New One", Change = "How Much It Changes",
+		["Value Each"] = "Points for Each One", Adds = "What It Is Worth" }
 	for k, v in pairs(long) do rawset(NS.L, k, v) end
 	local panel, view
 	for _, fr in ipairs(w.frames_) do
@@ -1113,7 +1126,7 @@ T.case("the stat table fits the detail's width, however long the headings and ho
 					local text = tostring(t.words or "")
 					local right = p[4] + math.max(t.width or 0, t.wrap and 0 or #text * 6)
 					if right > worst then worst = right end
-					if long.Weight == text and t.wrap then wrapped = true end
+					if long["Value Each"] == text and t.wrap then wrapped = true end
 				end
 			end
 		end

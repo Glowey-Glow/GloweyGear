@@ -86,7 +86,7 @@ T.case("a quest's reward page: one line, once, never in a fight", function()
 	w.advance(0.5)
 	T.eq(#w.chat, lines + 1, "one line")
 	T.check(said():find("Big", 1, true) and said():find(L["Best quest reward for you: %s (%s)."]:match("^[^%%]+"), 1, true), "naming the biggest upgrade: " .. said())
-	T.check(said():find("+100%", 1, true), "with the verdict the tooltip row gives: " .. said())
+	T.check(said():find("100% better", 1, true), "with the verdict the tooltip row gives: " .. said())
 	T.eq(Quest.Best(), Stats.Key(big), "and the pick is known to the tooltip")
 	w.fire("QUEST_ITEM_UPDATE"); w.fire("QUEST_ITEM_UPDATE")
 	w.advance(1)
@@ -185,7 +185,7 @@ T.case("one quiet line, and when it keeps silent", function()
 	Alert.Check(view({ HEAD = { b } }))
 	T.eq(#w.chat, lines + 1, "after the fight: one line")
 	T.check(said():find("|Hitem:2|h[2]|h", 1, true), "with a link the chat can show: " .. said())
-	T.check(said():find("+12%", 1, true), "its gain: " .. said())
+	T.check(said():find("12% better", 1, true), "its gain, with what it is: " .. said())
 	T.check(said():find("12345c", 1, true), "and its price")
 	local e = row("9", 50, 9, "HEAD")
 	Alert.Check(view({ HEAD = { e } }))
@@ -254,6 +254,25 @@ T.case("who else marks upgrades, and whose switch is flipped", function()
 	Overlap.Apply()
 	T.eq(sets.n, 0, "not answered yet: Polestar's settings are left alone")
 	T.check(Overlap.What("tips"):find("Polestar", 1, true) and Overlap.What("tips"):find("Pawn", 1, true), "the row names them: " .. Overlap.What("tips"))
+	-- (Pilot, Gear-2: each addon named, what happens to its own said in plain words.)
+	T.eq(Overlap.Names({ "A" }), "A", "one name"); T.eq(Overlap.Names({ "A", "B" }), "A and B", "two")
+	T.eq(Overlap.Names({ "A", "B", "C" }), "A, B and C", "three")
+	T.eq(Overlap.What("bags"), "Polestar's own arrows are turned off while Glowey's Gear does it, and back on if you pick Polestar."
+		.. " Pawn can't be turned off from here: with Glowey's Gear picked, both show.", "bags: Polestar switched, Pawn not")
+	T.check(Overlap.What("tips"):find("Pawn and CheapUpgrades can't be turned off from here: with Glowey's Gear picked, all of them show.", 1, true),
+		"tips: the two that can't, and all of them show: " .. Overlap.What("tips"))
+	local label, desc = Overlap.Label("bags")
+	T.eq(label, "Use Bag Marks From Polestar and Pawn", "the options switch names both")
+	T.eq(desc, "On: only the marks from Polestar and Pawn. Off: Glowey's Gear marks them too.", "and both sides in one line")
+	label, desc = Overlap.Label("tips")
+	T.eq(label, "Use Tooltip Advice From Polestar, Pawn and CheapUpgrades", "three on tooltips")
+	local items = { bags = { label = "x", desc = "x" }, tips = { label = "y", desc = "y" } }
+	local was = NS.YieldItems
+	NS.YieldItems = items
+	Overlap.Relabel()
+	T.eq(items.bags.label, "Use Bag Marks From Polestar and Pawn", "Relabel writes the words into the page's items")
+	T.eq(items.tips.desc, desc, "and the description")
+	NS.YieldItems = was
 	-- the answer "ours" for bags, with our mark really in Daylight UI's bags
 	Overlap.Choose("bags", false)
 	T.eq(theirs["gear.bagArrows"], false, "ours on bags: Polestar's bag arrows are switched off")
@@ -417,7 +436,7 @@ T.case("the pair has one row under the two hands, and opens to its two items", f
 	T.eq(#model, 3, "three rows: chest, the pair, ranged")
 	T.eq(model[2].group, "WEAPONS", "the pair sits where the hands are, before the ranged slot"); T.eq(model[2].row.isSet, true, "marked as a pair")
 	T.eq(model[2].row.price, 500, "priced as a set"); T.eq(model[2].row.name, L["Both Together"], "named in words")
-	T.eq(Window.GainText(model[2].row), L["+%s%%"]:format("8"), "with the pair's gain")
+	T.eq(Window.GainText(model[2].row), L["%s%% better"]:format("8"), "with the pair's gain")
 	model = Window.Model(v, "WEAPONS", set)
 	T.eq(#model, 5, "opened: its two items under it")
 	T.eq(model[3].row.name, "Sword", "the main hand"); T.eq(model[4].row.name, "Board", "the off hand")
@@ -595,6 +614,13 @@ T.case("the overlap window is built from Daylight UI's widgets and filled", func
 	rawset(_G, "UIParent", w.widget())
 	T.eq(Overlap.Show(false), true, "there is something to ask: the window shows")
 	T.eq(made.switches, 2, "one switch per surface")
+	-- (Pilot, Gear-2: the addon named first, no on/off code, where to change it later.)
+	local sub
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearOverlap" then sub = fr.sub end end
+	sub = sub and sub:GetText() or ""
+	T.check(sub:find("Pawn also points out gear upgrades.", 1, true) == 1, "the popup names Pawn first: " .. sub)
+	T.check(not sub:find("on = ", 1, true), "no on/off code")
+	T.check(sub:find("under Overlaps With Other Addons.", 1, true), "and says where to change it")
 	T.check(made.buttons[L["Apply"]] and made.buttons[L["Ask Me Later"]], "Apply and Ask Me Later")
 	local frame = rawget(_G, "GloweyGearOverlap") or w.frames_[#w.frames_]
 	T.check(frame ~= nil, "a frame was made")
@@ -634,7 +660,7 @@ T.case("a rival's feature the player turned off is no rival: ours shows, nothing
 	w.dui("Login")
 	local rows = {}
 	NS.Marks.OnItemTooltip({ Row = function(label, value) rows[#rows + 1] = label .. ": " .. value end, Text = function() end }, { link = better })
-	T.eq(#rows, 1, "the Gear Advice row shows")
+	T.eq(#rows, 1, "the Glowey's Gear row shows")
 	-- only one of its two switches off: no rival there, a rival on the other surface
 	fresh()
 	theirs = { ["gear.tooltip"] = false }
@@ -643,6 +669,9 @@ T.case("a rival's feature the player turned off is no rival: ours shows, nothing
 	Overlap.Changed()
 	T.eq(#Overlap.Rivals("tips"), 0, "its tooltip line off: no rival on tooltips")
 	T.eq(#Overlap.Rivals("bags"), 1, "its bag arrows on: a rival on bags")
+	T.eq((Overlap.Label("bags")), "Use Polestar's Bag Marks", "one addon: its name on the switch")
+	T.eq(select(2, Overlap.Label("bags")), "On: only Polestar's marks. Off: only Glowey's Gear's marks.", "Polestar's can be switched: only ours when off")
+	T.eq(Overlap.Label("tips"), nil, "no rival on tooltips: no words (the switch is hidden)")
 	rawset(_G, "Polestar", false)
 end)
 
@@ -763,7 +792,7 @@ T.case("a quest reward's tooltip that comes without a link still gets its row", 
 	local lines = { Row = function(label, value) rows[#rows + 1] = label .. ": " .. value end, Text = function() end }
 	NS.Marks.OnItemTooltip(lines, { link = nil, itemID = Stats.ItemID(reward) })
 	T.eq(#rows, 1, "the link is found among the quest's rewards by the item's ID")
-	T.check(rows[1] and rows[1]:find("+100%", 1, true), "and the row is the reward's: " .. tostring(rows[1]))
+	T.check(rows[1] and rows[1]:find("100% better", 1, true), "and the row is the reward's: " .. tostring(rows[1]))
 	rows = {}
 	NS.Marks.OnItemTooltip(lines, { link = nil, itemID = 424242 })
 	T.eq(#rows, 0, "an item that is no reward of the page: no row, no error")

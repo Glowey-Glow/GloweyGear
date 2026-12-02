@@ -303,7 +303,9 @@ T.case("the window moves the row, drops what is gone and scores nothing again", 
 	searched(a)
 	w.advance(1.1)
 	T.eq(shownNames(), "B=21000,Legs=20000", "A dropped out"); T.eq(Window.Facts().gone, 1, "and is counted")
-	T.check(Window.SubText(Window.Facts()):find(NS.L["%d is no longer for sale."]:format(1), 1, true), "the line under the title says so: " .. Window.SubText(Window.Facts()))
+	-- (Pilot, Gear-3: said in the note under the list, not in the line under the title.)
+	T.check((Window.ListNote(Window.Facts()) or ""):find(NS.L["%d is no longer for sale."]:format(1), 1, true), "the note under the list says so: " .. tostring(Window.ListNote(Window.Facts())))
+	T.check(not Window.SubText(Window.Facts()):find(NS.L["%d is no longer for sale."]:format(1), 1, true), "and the line under the title keeps to who and how old")
 	T.eq(job.seen, seen, "still nothing scored again")
 	-- a refresh (new job from the saved list) keeps the truth: A stays out, B at its price
 	Window.Refresh(true)
@@ -325,8 +327,10 @@ T.case("times in words", function()
 	T.reset()
 	T.eq(Window.CheckedText(nil), nil, "no time, no words")
 	T.eq(Window.CheckedText(1000, 1030), NS.L["Price checked just now."], "under a minute")
-	T.eq(Window.CheckedText(1000, 1000 + 185), NS.L["Price checked %d min ago."]:format(3), "minutes")
-	T.eq(Window.CheckedText(1000, 1000 + 7300), NS.L["Price checked %d h ago."]:format(2), "hours")
+	T.eq(Window.CheckedText(1000, 1000 + 185), "Price checked 3 minutes ago.", "minutes, in a whole word")
+	T.eq(Window.CheckedText(1000, 1000 + 7300), "Price checked 2 hours ago.", "hours, in a whole word")
+	T.eq(Window.CheckedText(1000, 1000 + 61), "Price checked 1 minute ago.", "one minute")
+	T.eq(Window.CheckedText(1000, 1000 + 3600), "Price checked 1 hour ago.", "one hour")
 end)
 
 T.case("Check Prices: one search at a time through Daylight UI, never during a purchase", function()
@@ -348,7 +352,8 @@ T.case("Check Prices: one search at a time through Daylight UI, never during a p
 	T.eq(#w.searches, 1, "the next waits for the answer")
 	local running, done, total = Check.State()
 	T.eq(running, true, "running"); T.eq(done, 0, "none done"); T.eq(total, 3, "of three")
-	T.check(Window.SubText(Window.Facts()):find(NS.L["Checking prices: %d of %d."]:format(1, 3), 1, true), "the window says how far it is")
+	T.eq(Window.CheckingText(), NS.L["Checking prices: %d of %d."]:format(1, 3), "the window says how far it is, above its Stop button")
+	T.check(not Window.SubText(Window.Facts()):find("Checking prices", 1, true), "not in the line under the title")
 	-- the first answer: only the Bear is left of that item; Daylight UI's search covers every roll
 	local first = w.searches[1].itemID
 	T.eq(first, ids[1], "in the order shown")

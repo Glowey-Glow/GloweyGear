@@ -1,4 +1,4 @@
--- Glowey's Gear: the verdict where the player meets an item. One "Gear Advice" row on item
+-- Glowey's Gear: the verdict where the player meets an item. One "Glowey's Gear" row on item
 -- tooltips, and a small mark in a corner of bag and bank slots that hold an upgrade.
 --
 --   Marks.Kind(verdict, minGain)   -> "up" | "far" | "better" | "empty" | "small" | "same" |
@@ -82,7 +82,9 @@ Marks.COLOR = COLOR
 local COLOR_OF = { up = "good", far = "good", better = "good", empty = "good", same = "soft", none = "soft",
 	later = "wait", skill = "wait", prof = "wait" }
 local MARKED = { up = true, far = true, better = true, empty = true }
-Marks.NOTE = L["Gear Advice does not count this item's special effect."]
+Marks.NOTE = L["Glowey's Gear does not count this item's special effect."]
+-- The tooltip row's label: the addon's name (not translated).
+Marks.LABEL = "Glowey's Gear"
 
 -- Compare's group -> the game's word for the slot (a global string every client has in its own
 -- language; ours when it is missing). Single source for the global names: the game's
@@ -139,7 +141,7 @@ end
 -- The short form, for a list or a corner: only an upgrade has one.
 function Marks.Text(v, minGain)
 	local kind = Marks.Kind(v, minGain)
-	if kind == "up" then return L["+%s%%"]:format(Marks.Percent(v.pct)), COLOR.good end
+	if kind == "up" then return L["%s%% better"]:format(Marks.Percent(v.pct)), COLOR.good end
 	if kind == "far" then return L["Far Better"], COLOR.good end
 	if kind == "better" then return L["Better"], COLOR.good end
 	if kind == "empty" then return L["Empty Slot"], COLOR.good end
@@ -152,7 +154,7 @@ function Marks.Advice(v, minGain)
 	if not kind then return nil end
 	local text
 	if kind == "up" or kind == "small" then
-		text = L["+%s%% over your %s"]:format(Marks.Percent(v.pct), Marks.SlotName(v.group))
+		text = L["%s%% better than your %s"]:format(Marks.Percent(v.pct), Marks.SlotName(v.group))
 	elseif kind == "far" then
 		text = L["Far better than your %s"]:format(Marks.SlotName(v.group))
 	elseif kind == "better" then
@@ -606,7 +608,8 @@ local function OnItemTooltip(lines, data)
 	if not entry then return end
 	local row = lines.Row or lines.Line   -- (Row is API 1.12; Line is the same piece since 1.7)
 	if type(row) == "function" then
-		local label = L["Gear Advice"]
+		-- (The addon's name: a name is not translated, as Overlap.lua's window title.)
+		local label = Marks.LABEL
 		if type(lines.Text) ~= "function" or Marks.Fits(label, entry.text) then
 			row(label, entry.text, entry.color)
 		else

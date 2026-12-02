@@ -263,7 +263,7 @@ T.case("scoring in slices, then arranging again without scoring again", function
 	T.eq(view.groups.CHEST[1].name, "Cheap", "most per gold first"); T.eq(view.groups.CHEST[2].name, "Big", "then the next")
 	T.eq(view.groups.HEAD[1].name, "Helm", "the empty slot's pick")
 	T.eq(Window.GainText(view.groups.HEAD[1]), "Empty Slot", "an empty slot in words")
-	T.eq(Window.GainText(view.groups.CHEST[1]), "+20%", "a gain as a percent")
+	T.eq(Window.GainText(view.groups.CHEST[1]), "20% better", "a gain as a percent, with what it is")
 	T.eq(Window.Over(view), 4000000, "what the max price hides")
 	local model = Window.S.model
 	T.eq(#model, 2, "two slot rows"); T.eq(model[1].group, "HEAD", "in slot order"); T.eq(model[2].more, 1, "chest has one alternative")
@@ -657,14 +657,52 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	f.spend:SetFocus(); f.spend:SetText("750"); f.spend.scripts.OnEnterPressed(f.spend)
 	T.eq(NS.Get("maxSpend"), 750, "a typed max spend")
 	f.spendPlus:Click(); T.eq(NS.Get("maxSpend"), 1000, "its plus steps up")
+	w.frames(3)
+	-- (Pilot, Gear-3: what the picks cost sits right above the Max Spend box, not under the title.)
+	T.check(f.spendNote.shown and (f.spendNote:GetText() or ""):find("in all, of your", 1, true), "the spend note above its box: " .. tostring(f.spendNote:GetText()))
+	T.check(not f.sub:GetText():find("max spend", 1, true), "and not in the line under the title")
 	f.spend:SetFocus(); f.spend:SetText(""); f.spend.scripts.OnEnterPressed(f.spend)
 	T.eq(NS.Get("maxSpend"), 0, "emptied: no limit")
+	w.frames(3)
+	T.check(not f.spendNote.shown, "no max spend: no spend note")
 	f.value:SetFocus(); f.value:SetText("999"); f.value.scripts.OnEscapePressed(f.value)
 	T.eq(NS.Get("maxPrice"), 150, "Escape keeps the setting as it was")
 	f.mode:Click(); T.eq(NS.Get("mode"), "biggest", "the Best Pick button switches")
 	local tabs, at = f.padTabs()
 	T.eq(at, 2, "LB / RB know which is on"); tabs[1]:Click(); T.eq(NS.Get("mode"), "perGold", "and switch it")
-	T.eq(f.padSelect(chest), nil, "A is plain Select away from the Auction House")
+	-- (Pilot, Gear-3: A on a slot row only shows or hides its choices, wherever the window is.)
+	T.eq(f.padSelect(chest), NS.L["Show Choices"], "A shows a closed slot's choices")
+	chest:Click()
+	T.eq(f.padSelect(chest), NS.L["Hide Choices"], "and hides them once open")
+	local alt
+	for _, child in ipairs(w.frames_) do
+		if child.entry and child.entry.kind == "alt" and child.shown then alt = child end
+	end
+	T.check(alt ~= nil, "an alternative row is drawn")
+	T.eq(f.padSelect(alt), false, "A on an alternative does nothing, so it says nothing")
+	alt:Click()
+	T.eq(Window.S.selected, "CHEST", "and a click on it leaves the choices as they are")
+	chest:Click()
+	T.eq(Window.S.selected, nil, "closed again")
+	-- every row: a second line with Why? and Search, which the D-pad skips (X and Y do the same)
+	T.check(chest.search ~= nil and chest.search.shown, "Search on the row")
+	T.check(chest.why ~= nil, "a Why? button on the row")
+	T.eq(chest.why.shown, Window.CanAdvise(chest.entry), "shown where the Gear Advisor can show the row")
+	local Y, X
+	for _, k in ipairs(f.padKeys) do
+		if k.key == "Y" then Y = k end
+		if k.key == "X" then X = k end
+	end
+	T.check(X ~= nil and X.label == NS.L["Why?"], "X is Why?")
+	T.check(Y ~= nil and Y.label == NS.L["Search"], "Y is Search")
+	-- the rows are taller by the buttons' line, and the list's height is theirs added up
+	local sum = 0
+	for _, child in ipairs(w.frames_) do
+		if child.entry and child.shown and child.parent == f.child then sum = sum + (child.height or 0) end
+	end
+	T.eq(chest.height, 42, "a slot row: name, then the slot's name beside its buttons (13 + 3 + 18, 8 round)")
+	T.eq(f.child.height, sum, "the scrolled list is as tall as its rows")
+	T.eq(f.range, math.max(0, sum - 364), "and scrolls by what is past the 364 px it shows")
 
 	-- the X closes a window on its own
 	f.close:Click()
@@ -691,9 +729,16 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(f.padSecond, true, "beside the Auction House it does not take the controller's cursor")
 	T.eq(hosted[f].room(), false, "docked: not in the window room"); T.eq(f:GetScale(), 1, "nor Daylight UI's scale on top of the host's")
 	T.check((hosted.moved or 0) > 0, "the room is told it docked")
-	T.eq(f.padSelect(chest), "Search", "A says Search there")
+	T.eq(f.padSelect(chest), NS.L["Show Choices"], "A still only shows choices there")
+	T.check(Y.when(chest), "Y searches there")
 	chest:Click()
-	T.eq(host.searched, "B", "a click searches the best pick in the Buy page")
+	T.eq(host.searched, nil, "a click on the row no longer searches")
+	chest:Click()
+	chest.search:Click()
+	T.eq(host.searched, "B", "the row's Search searches the best pick in the Buy page")
+	host.searched = nil
+	Y.run(chest)
+	T.eq(host.searched, "B", "and so does Y on a controller")
 
 	-- folded: only the tab, at the host's corner; remembered
 	f.close:Click()
@@ -800,7 +845,7 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(Window.S.mode, "docked", "docked to the game's window"); T.eq(Window.S.side, "right", "on its right")
 	T.check(f.points[1][1] == "TOPLEFT" and f.points[1][2] == game and f.points[1][3] == "TOPRIGHT" and f.points[1][4] == 0
 		and f.points[1][5] == 0, "flush against its right edge, tops level")
-	T.eq(f.padSelect(chest), NS.L["Search"], "the controller's Search there too")
+	T.check(Y.when(chest), "the controller's Search there too")
 	-- a click searches in the game's window: Buy tab, no category, the name, the search
 	local did = {}
 	rawset(_G, "AuctionHouseFrameDisplayMode", { Buy = "buy", ItemBuy = "itembuy", CommoditiesBuy = "cbuy", ItemSell = "sell" })
@@ -846,12 +891,14 @@ T.case("a list 24 hours old or more is Prices Outdated; a fresher one is not", f
 	T.eq(Window.Outdated(24 * 3600), true, "a day exactly")
 	T.eq(Window.OutdatedText(24 * 3600), "Prices Outdated", "the line")
 	T.eq(Window.OutdatedText(72 * 3600), "Prices Outdated", "three days")
-	T.eq(Window.AgeText(30 * 3600), "List read 30 h ago.", "the age line keeps to the age")
+	T.eq(Window.AgeText(30 * 3600), "List read 30 hours ago.", "the age line keeps to the age, in whole words")
+	T.eq(Window.AgeText(3600), "List read 1 hour ago.", "one hour"); T.eq(Window.AgeText(120), "List read 2 minutes ago.", "minutes")
+	T.eq(Window.AgeText(60), "List read 1 minute ago.", "one minute")
 	T.eq(Window.AgeText(50 * 3600), "List read more than two days ago.", "past two days")
 end)
 
 T.case("a row's gain in words: far better, better, empty; and the mark for an effect not counted", function()
-	T.eq(Window.GainText({ pct = 12.4, empty = false, replaces = {} }), "+12%", "a percent")
+	T.eq(Window.GainText({ pct = 12.4, empty = false, replaces = {} }), "12% better", "a percent says better")
 	T.eq(Window.GainText({ pct = 340, far = true, empty = false, replaces = {} }), "Far Better", "beyond what a percent can say (the audit's M2)")
 	T.eq(Window.GainText({ pct = nil, empty = false, replaces = {} }), "Better", "a worn item that scores nothing is not an empty slot (the audit's M3)")
 	T.eq(Window.GainText({ pct = 40, empty = true }), "Empty Slot", "only a slot with nothing in it is empty")

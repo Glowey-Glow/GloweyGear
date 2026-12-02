@@ -136,6 +136,20 @@ function Advisor.Points(n, signed)
 	return signed and ("+" .. text) or text
 end
 
+-- The price sentence: what it costs, and the points it buys at the scale that reads: per gold when
+-- that is 0.1 or more, else per 100 gold, else (still 0) the cost alone.
+function Advisor.PriceText(money, perGold)
+	perGold = tonumber(perGold) or 0
+	if perGold >= 0.1 then
+		return L["It costs %s on the Auction House. That's %s points for every gold."]:format(money, Advisor.Points(perGold))
+	end
+	local hundred = Advisor.Points(perGold * 100)
+	if hundred ~= "0" and perGold > 0 then
+		return L["It costs %s on the Auction House. That's %s points for every 100 gold."]:format(money, hundred)
+	end
+	return L["It costs %s on the Auction House."]:format(money)
+end
+
 -- A weight as the Stat Weights page shows it: per point, per 1% for the percent stats, and per 100
 -- for armor, health and mana ("0.5 per 100").
 function Advisor.Weight(stat, w)
@@ -333,7 +347,7 @@ function Advisor.Words(ex, w)
 			or L["Holding one weapon instead of two changes how much your Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
 	end
 	if ex.perGold and w.money then
-		say("price", L["It costs %s on the Auction House. That's %s points for every gold you spend."]:format(w.money(ex.price), Advisor.Points(ex.perGold)))
+		say("price", Advisor.PriceText(w.money(ex.price), ex.perGold))
 		-- (The list read 24 hours ago or more, as Upgrades for Sale says "Prices Outdated".)
 		if w.outdated then
 			say("outdated", L["This price is from an old Auction House scan, so it may have changed. Scan again to check."])
@@ -896,11 +910,11 @@ local function PieceLine(p, y, w, C)
 	return y + math.ceil(math.max(24, (name:GetStringHeight() or 13) + 2 + (line:GetStringHeight() or 12))) + 4
 end
 
--- The table of stats: Stat | Yours | New | Change | Weight | Worth, then the total, the hit cap's
+-- The table of stats: Stat | You Have | New | Change | Value Each | Adds, then the total, the hit cap's
 -- share and the gain. Numeric columns are as wide as their widest text; the stat's name wraps in
 -- what is left.
 local function StatTable(ex, y, w, C)
-	local COLS = { L["Yours"], L["New"], L["Change"], L["Weight"], L["Worth"] }
+	local COLS = { L["You Have"], L["New"], L["Change"], L["Value Each"], L["Adds"] }
 	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
 	local cells = {}
 	for _, l in ipairs(ex.lines) do
@@ -911,7 +925,7 @@ local function StatTable(ex, y, w, C)
 	end
 	local tail = {}
 	tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tone = C.VALUE }
-	if ex.cap ~= 0 then tail[#tail + 1] = { L["Hit Cap"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
+	if ex.cap ~= 0 then tail[#tail + 1] = { L["Too Much Hit"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
 	if ex.dual and ex.dual ~= 0 then
 		tail[#tail + 1] = { ex.dualOn and L["Two Weapons"] or L["One Weapon"], "", "", "", "", Advisor.Points(ex.dual, true),
 			tone = ex.dual > 0 and good or bad }
@@ -1015,7 +1029,7 @@ local function PaintDetail(ex, why, w, C)
 	local child = V.frame.detailChild
 	if not ex then
 		V.frame.tableRule:Hide()
-		local text = why == "busy" and L["Gear isn't checked during a fight. The list fills in when it ends."]
+		local text = why == "busy" and L["Glowey's Gear doesn't check gear during a fight. The list fills in when it ends."]
 			or why == "missing" and L["That item isn't on the list of upgrades for sale anymore. Pick another one."]
 			or L["This item is still loading. It shows in a moment."]
 		y = Paragraph(text, y, w, C, "TEXT", "body")
@@ -1270,7 +1284,7 @@ local function PaintNow()
 		f.empty:ClearAllPoints()
 		f.empty:SetPoint("TOPLEFT", f.listChild, "TOPLEFT", 6, 0)
 		f.empty:SetWidth(listW - 12)
-		f.empty:SetText(text or L["No upgrades right now: what you wear and carry is the best Gear knows of."])
+		f.empty:SetText(text or L["No upgrades right now: what you wear and carry is the best Glowey's Gear knows of."])
 		ink(f.empty, C.TEXT)
 		f.empty:Show()
 		y = math.ceil(f.empty:GetStringHeight() or 13) + 8

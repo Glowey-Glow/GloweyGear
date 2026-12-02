@@ -773,17 +773,6 @@ local pages = {
 			  hidden = NoDaylight,
 			  disabled = function(get) return get("enabled") == false or get("bagMarks") == false or NoBags() end },
 		} },
-		{ label = L["Other Addons"], items = {
-			{ type = "toggle", key = "yieldBags", label = L["Leave Bag Marks to Them"],
-			  desc = L["Another addon marks upgrades in your bags, and Gear Advice shows no mark of its own."],
-			  disabled = function(get) return get("enabled") == false or not ns.Overlap or #ns.Overlap.Rivals("bags") == 0 end },
-			{ type = "toggle", key = "yieldTips", label = L["Leave Tooltips to Them"],
-			  desc = L["Another addon adds upgrade lines to tooltips, and Gear Advice adds no row of its own."],
-			  disabled = function(get) return get("enabled") == false or not ns.Overlap or #ns.Overlap.Rivals("tips") == 0 end },
-			{ type = "button", label = L["Ask Again"], text = L["Show"],
-			  desc = L["Opens the question about addons that do the same as Gear Advice."],
-			  func = function() if ns.Overlap then ns.Overlap.Show(true) end end },
-		} },
 		{ label = L["About the Numbers"], items = {
 			{ type = "text", label = L["Stat weights are starting values, not final answers. Level 60 weights for many specs are based on the WoWSims simulator (wowsims.com); the rest, and all weights below level 60, are our own."] },
 		} },
@@ -798,7 +787,29 @@ if ns.MyWeights then table.insert(pages, ns.MyWeights.Page()) end
 -- The "Tell Me When a Newer Version Is Out" switch (Update.lua), on the first page.
 if ns.UpdateGroup then table.insert(pages[1].groups, ns.UpdateGroup()) end
 -- "Overlaps With Other Addons" (GloweyLib Clash.lua: the window of other addons doing the same jobs), there too.
-if ns.ClashGroup then table.insert(pages[1].groups, ns.ClashGroup()) end
+-- Under its "Found now" line, the two choices of who shows upgrades: each switch names the addons
+-- loaded for that place (Overlap.Relabel writes the words: Daylight UI's options take only a
+-- string for a switch's label and description, Options\Registry.lua:63-69, and read them when
+-- the page is built, so they are set at login, when an addon loads and as the page opens). A
+-- switch shows only while another addon does the same there; the bag one needs Daylight UI's bags.
+do
+	local function NoRivals(surface) return not ns.Overlap or #ns.Overlap.Rivals(surface) == 0 end
+	local yield = {
+		bags = { type = "toggle", key = "yieldBags", label = L["Upgrade Marks on Bags"],
+		  desc = L["Upgrade Marks on Bags"], disabled = Off,
+		  hidden = function() return NoDaylight() or NoRivals("bags") end },
+		tips = { type = "toggle", key = "yieldTips", label = L["Upgrade Advice on Tooltips"],
+		  desc = L["Upgrade Advice on Tooltips"], disabled = Off,
+		  hidden = function() return NoRivals("tips") end },
+	}
+	ns.YieldItems = yield
+	local group = ns.ClashGroup and ns.ClashGroup() or { label = L["Other Addons"], items = {} }
+	local at = math.min(2, #group.items + 1)
+	table.insert(group.items, at, yield.bags)
+	table.insert(group.items, at + 1, yield.tips)
+	table.insert(pages[1].groups, group)
+	pages[1].onShow = function() if ns.Overlap and ns.Overlap.Relabel then pcall(ns.Overlap.Relabel) end end
+end
 -- Help: Retake Tour and What's New (Guide.lua, GearGuide.lua).
 if ns.Guide and ns.Guide.HelpGroup then table.insert(pages[1].groups, ns.Guide.HelpGroup()) end
 

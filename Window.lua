@@ -17,6 +17,10 @@
 --   Window.SearchText(row)             -> what is searched for in the Auction House
 --   Window.AgeText(seconds), Window.Outdated(seconds), Window.OutdatedText(seconds),
 --   Window.GainText(row), Window.Over(view)
+--   Window.SubText(facts), Window.ListNote(facts), Window.SpendNote(facts), Window.CheckingText()
+--                                      -> the line under the title (who, how old) and the notes that
+--                                         stand next to what they are about
+--   Window.CanAdvise(entry), Window.CanSearch(entry) -> a row's Why? and Search can act
 --
 -- WHAT IT IS. A compact list (340 wide, as tall as its rows up to a limit, then it scrolls):
 -- one row per slot with the best pick for sale, the alternatives under the row that was
@@ -30,8 +34,9 @@
 -- it) and takes Daylight UI's global scale (Host.Scaled); beside the Auction House it does neither,
 -- and takes the Auction House window's scale instead.
 --
--- A CLICK on a row (A on a controller) searches that item in Daylight UI's Buy page. Nothing
--- is ever bought, bid on or posted from here.
+-- A CLICK on a slot row (A on a controller) opens or closes its choices. Each row's Why? button
+-- (X; right-click too) opens the Gear Advisor on it, and its Search button (Y) searches that item
+-- in Daylight UI's Buy page or the game's own. Nothing is ever bought, bid on or posted from here.
 --
 -- DAYLIGHT UI'S INTERNALS touched, each behind one function that answers nil or false when
 -- anything is not as read (the fall-back in brackets):
@@ -158,9 +163,15 @@ function Window.AgeText(seconds)
 	seconds = tonumber(seconds)
 	if not seconds then return nil end
 	if seconds < 60 then return L["List read just now."] end
-	if seconds < 3600 then return L["List read %d min ago."]:format(math.floor(seconds / 60)) end
-	return seconds < 48 * 3600 and L["List read %d h ago."]:format(math.floor(seconds / 3600))
-		or L["List read more than two days ago."]
+	if seconds < 3600 then
+		return ns.Plural(math.floor(seconds / 60), L["List read %d minute ago."], L["List read %d minutes ago."],
+			L["List read %d minutes ago.#few"])
+	end
+	if seconds < 48 * 3600 then
+		return ns.Plural(math.floor(seconds / 3600), L["List read %d hour ago."], L["List read %d hours ago."],
+			L["List read %d hours ago.#few"])
+	end
+	return L["List read more than two days ago."]
 end
 
 -- A gain in percent as it is written: whole from 10 up, one decimal below (Marks.lua's, when it
@@ -173,7 +184,7 @@ local function Percent(pct)
 	return (("%.1f"):format(math.max(pct, 0.1)):gsub("%.0$", ""))
 end
 
--- "Price checked 3 min ago.": for a row whose price a search confirmed since the list was read.
+-- "Price checked 3 minutes ago.": for a row whose price a search confirmed since the list was read.
 -- `at` and `now` are the server's time in seconds (now: for the tests).
 function Window.CheckedText(at, now)
 	at = tonumber(at)
@@ -184,8 +195,12 @@ function Window.CheckedText(at, now)
 	end
 	local ago = math.max(0, now - at)
 	if ago < 60 then return L["Price checked just now."] end
-	if ago < 3600 then return L["Price checked %d min ago."]:format(math.floor(ago / 60)) end
-	return L["Price checked %d h ago."]:format(math.floor(ago / 3600))
+	if ago < 3600 then
+		return ns.Plural(math.floor(ago / 60), L["Price checked %d minute ago."], L["Price checked %d minutes ago."],
+			L["Price checked %d minutes ago.#few"])
+	end
+	return ns.Plural(math.floor(ago / 3600), L["Price checked %d hour ago."], L["Price checked %d hours ago."],
+		L["Price checked %d hours ago.#few"])
 end
 
 -- A footer gold box's width: six digits, or the whole of its empty-box hint ("No Limit", in every
@@ -196,7 +211,7 @@ function Window.BoxWidth(hintWidth)
 	return math.max(BOX_W, math.ceil(tonumber(hintWidth) or 0) + 24)
 end
 
--- A row's gain in a word or a figure: "+12%", "Far Better" (beyond what a percent can say),
+-- A row's gain in a word or a figure: "12% better", "Far Better" (beyond what a percent can say),
 -- "Better" (nothing worn to measure against) or "Empty Slot" (nothing is replaced, and only
 -- then: a slot holding an item that scores nothing is not empty). The same rule as the tooltip
 -- row and the bag mark; the percent itself is Compare.lua's (THE PERCENT).
@@ -204,7 +219,7 @@ function Window.GainText(row)
 	if row.empty then return L["Empty Slot"] end
 	if not row.pct then return L["Better"] end
 	if row.far then return L["Far Better"] end
-	return L["+%s%%"]:format(Percent(row.pct))
+	return L["%s%% better"]:format(Percent(row.pct))
 end
 
 -- Whether a row's item has an effect the score leaves out (Stats.Uncounted): the row's gain
@@ -246,7 +261,7 @@ function Window.EmptyState(f)
 		end
 		if f.sweep then return "sweeping", Window.SweepText(f.sweep) end
 		if f.dui then
-			return "nolist", L["No list of the Auction House yet. Run a Full scan there, and the upgrades show up here."]
+			return "nolist", L["No list of the Auction House yet. Run a full scan there, and the upgrades show up here."]
 		end
 		if f.other then
 			return "nolistother", L["No list of the Auction House yet. Run a full scan in %s, and the upgrades show up here."]:format(f.other)
@@ -254,7 +269,7 @@ function Window.EmptyState(f)
 		return "nolistown", L["No list of the Auction House yet. Open the Auction House and press Scan the Auction House."]
 	end
 	if (f.listed or 0) > 0 then return nil end
-	if f.fight then return "fight", L["Gear isn't checked during a fight. The list fills in when it ends."] end
+	if f.fight then return "fight", L["Glowey's Gear doesn't check gear during a fight. The list fills in when it ends."] end
 	if f.scoring then return "scoring", L["Scoring the items for sale: %d left."]:format(f.left or 0) end
 	-- (Max Spend for All Slots left every slot out: the cheapest pick it would take.)
 	if f.spend and (f.spend.nCut or 0) > 0 then
@@ -286,7 +301,7 @@ function Window.SweepText(p)
 		return L["Scanning weapons and armor: %d of %d categories, %d items found."]:format(p.done or 0, p.total or 0,
 			p.found or 0), part
 	elseif p.step == "search" then
-		return L["Checking rolled items: %d of %d."]:format(p.done or 0, p.total or 0), part
+		return L["Checking items with random stats: %d of %d."]:format(p.done or 0, p.total or 0), part
 	end
 	return L["Saving the scan."], part
 end
@@ -1134,14 +1149,9 @@ local function RowEnter(self)
 	if checked then GameTooltip:AddLine(checked, lr, lg, lb, true) end
 	-- (With the tooltip row switched off, the "*" still gets its words.)
 	if ns.Get("tooltips") == false and Window.Uncounted(e.row) then
-		GameTooltip:AddLine(L["Gear Advice does not count this item's special effect."], lr, lg, lb, true)
+		GameTooltip:AddLine(L["Glowey's Gear does not count this item's special effect."], lr, lg, lb, true)
 	end
-	-- (Only Daylight UI's window takes the search: beside the game's own, a click says what to type.)
-	if DuiHost() then
-		local r, g, b = API.Accent()
-		GameTooltip:AddLine(L["Click: search for it in the Auction House"], r, g, b, true)
-	end
-	if Window.CanAdvise(e) then GameTooltip:AddLine(L["Right-click: why it's an upgrade"], lr, lg, lb, true) end
+	-- (What a click does is said by the row's own Why? and Search buttons, not here.)
 	GameTooltip:Show()
 	PlaceRowTip(self, type(e.row.replaces) == "table")
 	-- (Beside it, on the side away from the window, the piece it replaces: CompareTip.lua.)
@@ -1181,20 +1191,52 @@ function Window.Advise(e)
 	return A.Open({ group = e.group, key = e.row.key, kind = "sale" })
 end
 
+-- Whether a row's Search can run now: Daylight UI's Auction House or the game's own is up (another
+-- Auction House window open: the search says what to type there). The pair's own row has none:
+-- its two hand rows do.
+function Window.CanSearch(e)
+	if type(e) ~= "table" or type(e.row) ~= "table" or e.row.isSet then return false end
+	return (DuiHost() or GameHost() or ns.Market.IsOpen()) and true or false
+end
+
+-- A left click only opens or closes a slot's choices (a second click on it closes them); the
+-- row's Why? and Search buttons do the rest. Right-click: the Gear Advisor, as a shortcut.
 local function RowClick(self, button)
 	local e = self.entry
 	if not e then return end
 	if button == "RightButton" then return Window.Advise(e) end
-	if e.kind == "slot" then
-		-- (The clicked slot opens its alternatives; a second click on it closes them.)
-		S.selected = (S.selected ~= e.group or not e.open) and e.group or nil
-		S.aim = e.group
-		Remodel()
-	end
-	-- (The pair's own row only opens: its two items are the ones to search for.)
-	if not e.row.isSet then Window.Search(e.row) end
-	if e.kind == "slot" then Paint() end
+	if e.kind ~= "slot" then return end
+	S.selected = (S.selected ~= e.group or not e.open) and e.group or nil
+	S.aim = e.group
+	Remodel()
+	Paint()
 end
+
+-- A row's small button's tooltip (Host.Tip when it's there, else the game's).
+local function SmallTip(self, text)
+	if HostCall("Tip", self, nil, text, nil, "ANCHOR_TOP") then return end
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:SetText(text, 1, 1, 1, 1, true)
+	GameTooltip:Show()
+end
+local function WhyClick(self)
+	local r = self:GetParent()
+	if r and r.entry then Window.Advise(r.entry) end
+end
+local function WhyEnter(self) SmallTip(self, L["Why it's better, stat by stat, in the Gear Advisor."]) end
+local function SearchClick(self)
+	local r = self:GetParent()
+	local e = r and r.entry
+	if e and Window.CanSearch(e) then Window.Search(e.row) end
+end
+local function SearchEnter(self)
+	local r = self:GetParent()
+	local e = r and r.entry
+	SmallTip(self, (e and Window.CanSearch(e)) and L["Searches the Auction House for this item."]
+		or L["Open the Auction House to search for it."])
+end
+local function SmallLeave() GameTooltip:Hide() end
+local SMALL_H = 18   -- a row's Why? and Search buttons
 
 local rows = {}
 local function Row(i)
@@ -1228,12 +1270,35 @@ local function Row(i)
 	r:SetScript("OnClick", RowClick)
 	-- (Right-click: the Gear Advisor on this row's item.)
 	if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+	-- Why? and Search, on the row's second line. Mouse targets only: on a controller X and Y do the
+	-- same from the row, so the D-pad still stops on rows alone (Pad.Skip).
+	r.why = API.Button(r, L["Why?"], SMALL_H)
+	r.why:SetScript("OnClick", WhyClick)
+	r.search = API.Button(r, L["Search"], SMALL_H)
+	r.search:SetScript("OnClick", SearchClick)
+	for _, b in ipairs({ r.why, r.search }) do
+		if b.HookScript then
+			b:HookScript("OnEnter", b == r.why and WhyEnter or SearchEnter)
+			b:HookScript("OnLeave", SmallLeave)
+		end
+		local P = Pad()
+		if P and P.Skip then P.Skip(b) end
+	end
 	rows[i] = r
 	return r
 end
 
+-- A small button sized to its word (the button kit's FitWidth adds 32: too much on a row).
+local function FitSmall(b)
+	local w = b.text and b.text.GetStringWidth and b.text:GetStringWidth()
+	b:SetWidth(math.ceil(tonumber(w) or 30) + 16)
+	return b:GetWidth()
+end
+
 -- One row drawn at `y` under the list's top; returns its height. Nothing is cut: the right
--- column takes the width its two texts need, the name wraps in what is left.
+-- column takes the width its two texts need, the name wraps in what is left. Under the name, one
+-- line holds the slot's name (a slot row) and the Why? and Search buttons; when they don't fit
+-- beside the slot's name the buttons take a line of their own.
 local function FillRow(r, e, y, C)
 	local row, slot = e.row, e.kind == "slot"
 	local indent = slot and 0 or 18
@@ -1253,6 +1318,24 @@ local function FillRow(r, e, y, C)
 	r.name:SetText(row.name or "")
 	r.name:SetTextColor(QualityColor(row.quality))
 	local textH = r.name:GetStringHeight() or 13
+	-- The buttons: Why? where the Gear Advisor can show the row, Search on every row but the pair's
+	-- own (dimmed away from an Auction House: its tooltip says to open one).
+	local why, search = Window.CanAdvise(e), not row.isSet
+	local btnW = 0
+	if why then
+		btnW = btnW + FitSmall(r.why)
+		r.why:Show()
+	else
+		r.why:Hide()
+	end
+	if search then
+		btnW = btnW + (why and 4 or 0) + FitSmall(r.search)
+		if r.search.SetOff then r.search.SetOff(not Window.CanSearch(e)) end
+		r.search:Show()
+	else
+		r.search:Hide()
+	end
+	local slotW, slotH = 0, 0
 	if slot then
 		local M = ns.Marks
 		r.slot:SetWidth(nameW)
@@ -1260,10 +1343,23 @@ local function FillRow(r, e, y, C)
 			or (type(M) == "table" and type(M.SlotName) == "function" and M.SlotName(e.group)) or "")
 		ink(r.slot, C.LABEL)
 		r.slot:Show()
-		textH = textH + 2 + (r.slot:GetStringHeight() or 12)
+		slotW = math.ceil(r.slot:GetStringWidth() or 0)
+		slotH = r.slot:GetStringHeight() or 12
 	else
 		r.slot:Hide()
 	end
+	-- (Beside the slot's name when both fit in the name's column, else under it.)
+	local beside = btnW == 0 or slotW == 0 or slotW + 8 + btnW <= nameW
+	if btnW > 0 and slotW > 0 then r.slot:SetWidth(beside and slotW + 2 or nameW) end
+	local lineH
+	if btnW == 0 then
+		lineH = slotH
+	elseif beside then
+		lineH = math.max(slotH, SMALL_H)
+	else
+		lineH = slotH + 2 + SMALL_H
+	end
+	if lineH > 0 then textH = textH + 3 + lineH end
 	local rightH = (r.gain:GetStringHeight() or 13) + 2 + (r.price:GetStringHeight() or 12)
 	local h = math.ceil(math.max(size, textH, rightH)) + 8
 
@@ -1275,7 +1371,24 @@ local function FillRow(r, e, y, C)
 	r.name:ClearAllPoints()
 	r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
 	r.slot:ClearAllPoints()
-	r.slot:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+	local lineTop = (r.name:GetStringHeight() or 13) + 3
+	if btnW > 0 and beside then
+		-- (The slot's name centered on the buttons' line.)
+		r.slot:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3 - math.floor((lineH - slotH) / 2))
+	else
+		r.slot:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+	end
+	local first = why and r.why or r.search
+	if btnW > 0 then
+		local x = slotW > 0 and beside and (slotW + 8) or 0
+		local top = (slotW > 0 and not beside) and (lineTop + slotH + 2) or lineTop
+		first:ClearAllPoints()
+		first:SetPoint("TOPLEFT", r.name, "TOPLEFT", x, -top)
+		if why and search then
+			r.search:ClearAllPoints()
+			r.search:SetPoint("LEFT", r.why, "RIGHT", 4, 0)
+		end
+	end
 	r.gain:ClearAllPoints()
 	r.gain:SetPoint("TOPRIGHT", r, "TOPRIGHT", -EDGE - (chev and 14 or 0), -4)
 	r.price:ClearAllPoints()
@@ -1333,7 +1446,8 @@ end
 Window.Facts = Facts
 
 -- The line under the title: who is scored for, and how old the list is (or how far its
--- reading is).
+-- reading is). Two sentences only: what is said about the list, the spend and the price check
+-- stands next to what it is about (ListNote, SpendNote, CheckingText).
 local function SubText(facts)
 	local parts = {}
 	local who = ns.Who()
@@ -1351,24 +1465,17 @@ local function SubText(facts)
 	else
 		parts[#parts + 1] = Window.AgeText(ns.Market.Age())
 	end
-	-- (Upgrades the list had that a search since found sold.)
+	return table.concat(parts, " ")
+end
+
+-- The note under the list, about the list: upgrades a search since found sold, and gear for sale
+-- that could not be read (so is not in it). nil when there is nothing to say.
+function Window.ListNote(facts)
+	local parts = {}
 	if (facts.gone or 0) > 0 then
 		parts[#parts + 1] = ns.Plural(facts.gone, L["%d is no longer for sale."], L["%d are no longer for sale."],
 			L["%d are no longer for sale.#few"])
 	end
-	-- (Max Spend for All Slots: what the picks cost together, and the slots it left out.)
-	local spend = facts.spend
-	if spend then
-		parts[#parts + 1] = L["The picks cost %s of your %s max spend."]:format(Money(spend.spent), Money(spend.budget))
-		if (spend.nCut or 0) > 0 then
-			parts[#parts + 1] = ns.Plural(spend.nCut, L["%d more slot has an upgrade over it."],
-				L["%d more slots have an upgrade over it."], L["%d more slots have an upgrade over it.#few"])
-		end
-	end
-	local checking, done, total = false, 0, 0
-	if ns.Check then checking, done, total = ns.Check.State() end
-	if checking then parts[#parts + 1] = L["Checking prices: %d of %d."]:format(math.min(done + 1, total), total) end
-	-- (Said plainly: gear that was for sale and could not be read is not in the list.)
 	if (facts.unread or 0) == 0 and (facts.unreadRows or 0) > 0 then
 		parts[#parts + 1] = ns.Plural(facts.unreadRows, L["%d listing could not be read."], L["%d listings could not be read."],
 			L["%d listings could not be read.#few"])
@@ -1377,7 +1484,28 @@ local function SubText(facts)
 		parts[#parts + 1] = ns.Plural(facts.unread, L["%d item for sale could not be read."], L["%d items for sale could not be read."],
 			L["%d items for sale could not be read.#few"])
 	end
-	return table.concat(parts, " ")
+	return #parts > 0 and table.concat(parts, " ") or nil
+end
+
+-- Max Spend for All Slots: what the picks cost together and the slots it left out, said in the
+-- footer right above its box. nil without a max spend.
+function Window.SpendNote(facts)
+	local spend = facts.spend
+	if not spend then return nil end
+	local text = L["The picks cost %s in all, of your %s max spend."]:format(Money(spend.spent), Money(spend.budget))
+	if (spend.nCut or 0) > 0 then
+		text = text .. " " .. ns.Plural(spend.nCut, L["%d more slot has an upgrade that would go over it."],
+			L["%d more slots have an upgrade that would go over it."], L["%d more slots have an upgrade that would go over it.#few"])
+	end
+	return text
+end
+
+-- How far Check Prices is, right above the Stop button that ends it; nil while it isn't running.
+function Window.CheckingText()
+	local checking, done, total = false, 0, 0
+	if ns.Check then checking, done, total = ns.Check.State() end
+	if not checking then return nil end
+	return L["Checking prices: %d of %d."]:format(math.min(done + 1, total), total)
 end
 Window.SubText = SubText
 
@@ -1400,6 +1528,22 @@ local function FootLine(f, label, control, width, y)
 end
 
 local MODES = { perGold = L["Most per Gold"], biggest = L["Biggest Gain"] }
+
+-- A footer note (a sentence over the whole width) at `y` from the bottom, or hidden when text is
+-- nil. Returns the height used.
+local function FootNote(f, fs, text, color, y)
+	if not text then
+		fs:Hide()
+		return 0
+	end
+	fs:SetWidth(INNER)
+	fs:SetText(text)
+	ink(fs, color)
+	fs:ClearAllPoints()
+	fs:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE, y + 2)
+	fs:Show()
+	return math.ceil(fs:GetStringHeight() or 12) + 6
+end
 
 -- The item IDs of the rows on screen (the best pick per slot and the opened slot's
 -- alternatives): what Check Prices asks about.
@@ -1433,7 +1577,7 @@ local function CheckClick()
 	end
 end
 
-local function LayoutFoot(f, C)
+local function LayoutFoot(f, C, facts)
 	local y = 10
 	-- Gear Advisor: bottom left, Check Prices beside it on the right when both fit, else above it.
 	local advW = 0
@@ -1462,6 +1606,8 @@ local function LayoutFoot(f, C)
 		f.check:Hide()
 		if advW > 0 then y = y + 28 end
 	end
+	-- "Checking prices: 4 of 9.": right above the Stop button that ends it.
+	y = y + FootNote(f, f.checkNote, Window.CheckingText(), C.LABEL, y)
 	-- Our own scan of the Auction House: only where neither Daylight UI's Full Scan nor another
 	-- installed addon's full scan is the way (Market.CanScan). While one runs or waits to go on,
 	-- its bar and words stand above the button.
@@ -1526,6 +1672,8 @@ local function LayoutFoot(f, C)
 		return FootLine(f, label, plus, 26 + boxW + 26 + 4, y)
 	end
 	y = y + Amount(f.spend, f.spendLabel, f.spendMinus, f.spendPlus, "maxSpend")
+	-- What the picks cost together, right above the Max Spend box it is about.
+	y = y + FootNote(f, f.spendNote, Window.SpendNote(facts or {}), C.TEXT, y)
 	y = y + Amount(f.value, f.priceLabel, f.minus, f.plus, "maxPrice")
 	return y + 6
 end
@@ -1612,7 +1760,21 @@ local function PaintNow()
 	f.first = first
 	f.child:SetSize(WIDTH, math.max(1, y))
 	local listH = math.min(y, MAX_LIST)
-	local foot = LayoutFoot(f, C)
+	local foot = LayoutFoot(f, C, facts)
+	-- The note about the list (gone, not read), under it in the warning ink; nothing when all is well.
+	local note = not key and Window.ListNote(facts) or nil
+	local noteH = 0
+	if note then
+		f.listNote:SetWidth(INNER)
+		f.listNote:SetText(note)
+		ink(f.listNote, C.WARN or { 1, 0.76, 0.28 })
+		f.listNote:ClearAllPoints()
+		f.listNote:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -(head + listH + 8))
+		f.listNote:Show()
+		noteH = math.ceil(f.listNote:GetStringHeight() or 12) + 8
+	else
+		f.listNote:Hide()
+	end
 
 	f.scroll:ClearAllPoints()
 	f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -head)
@@ -1621,7 +1783,7 @@ local function PaintNow()
 	f.line:ClearAllPoints()
 	f.line:SetPoint("TOPLEFT", f.scroll, "BOTTOMLEFT", 0, -2)
 	f.line:SetPoint("TOPRIGHT", f.scroll, "BOTTOMRIGHT", 0, -2)
-	local height = head + listH + 4 + foot
+	local height = head + listH + 4 + noteH + foot
 	f:SetHeight(height)
 	local range = math.max(0, y - listH)
 	if (f.scroll:GetVerticalScroll() or 0) > range then f.scroll:SetVerticalScroll(range) end
@@ -1677,6 +1839,9 @@ function Window.PaintProgress()
 	local facts = Facts()
 	if facts.sweep and f.bar:IsShown() then Window.PaintBar(f, facts.sweep) end
 	f.sub:SetText(SubText(facts))
+	-- (Check Prices' count, set in place: one line, the same height.)
+	local checking = Window.CheckingText()
+	if checking and f.checkNote:IsShown() then f.checkNote:SetText(checking) end
 	local key, text = Window.EmptyState(facts)
 	if key and f.empty:IsShown() then f.empty:SetText(text) end
 end
@@ -1858,6 +2023,17 @@ local function Build()
 	f.line = f:CreateTexture(nil, "ARTWORK")
 	f.line:SetHeight(1)
 	f.line:SetColorTexture(1, 1, 1, 0.06)
+	-- The notes next to what they are about: the list's (under it), the spend's (above Max Spend)
+	-- and Check Prices' count (above its Stop button). Laid out in PaintNow / LayoutFoot.
+	f.listNote = API.Text(f, "small", "LEFT")
+	f.listNote:SetWordWrap(true)
+	f.listNote:Hide()
+	f.spendNote = API.Text(f, "small", "LEFT")
+	f.spendNote:SetWordWrap(true)
+	f.spendNote:Hide()
+	f.checkNote = API.Text(f, "small", "LEFT")
+	f.checkNote:SetWordWrap(true)
+	f.checkNote:Hide()
 
 	f.priceLabel = API.Text(f, "small", "LEFT")
 	f.priceLabel:SetText(L["Max Price per Item"])
@@ -1955,9 +2131,11 @@ local function Build()
 	end)
 
 	-- A controller (Guide.lua's ns.Pad; mouse only without it). The D-pad walks the rows, the
-	-- two Max Price buttons, the Best Pick button, Check Prices and the close X; A presses (on a row: search,
-	-- and a slot row opens its alternatives); LB / RB switch Best Pick; the right stick scrolls
-	-- the list; B closes (folds, beside the Auction House).
+	-- two Max Price buttons, the Best Pick button, Check Prices and the close X (not a row's small
+	-- Why? and Search buttons: Pad.Skip); A on a slot row shows or hides its choices, X is Why?, Y
+	-- is Search (Daylight UI's Pad kit binds a window's own X and Y entries before its defaults:
+	-- DaylightUI\Pad.lua:48, entriesOf); LB / RB switch Best Pick; the right stick scrolls the
+	-- list; B closes (folds, beside the Auction House).
 	local tabs = {
 		{ Click = function() SetMode("perGold") end },
 		{ Click = function() SetMode("biggest") end },
@@ -1965,13 +2143,26 @@ local function Build()
 	f.padTabs = function() return tabs, ns.Get("mode") == "biggest" and 2 or 1 end
 	f.padTabsLabel = L["Best Pick"]
 	f.padFirst = function() return f.first or f.minus end
-	-- (X on a row: the Gear Advisor on its item.)
-	f.padKeys = { { key = "X", label = L["Why It's an Upgrade"],
-		run = function(stop) if type(stop) == "table" and stop.entry then Window.Advise(stop.entry) end end,
-		when = function(stop) return type(stop) == "table" and Window.CanAdvise(stop.entry) end } }
+	-- (X on a row: the Gear Advisor on its item. Y: the row's Search, when its button would act.)
+	f.padKeys = {
+		{ key = "X", label = L["Why?"],
+		  run = function(stop) if type(stop) == "table" and stop.entry then Window.Advise(stop.entry) end end,
+		  when = function(stop) return type(stop) == "table" and Window.CanAdvise(stop.entry) end },
+		{ key = "Y", label = L["Search"],
+		  run = function(stop)
+			if type(stop) == "table" and Window.CanSearch(stop.entry) then Window.Search(stop.entry.row) end
+		  end,
+		  when = function(stop) return type(stop) == "table" and Window.CanSearch(stop.entry) end },
+	}
+	-- (A: a slot row with choices shows or hides them; on any other row A does nothing, so it says
+	-- nothing. Elsewhere the kit's own Select.)
 	f.padSelect = function(stop)
-		if type(stop) == "table" and stop.entry and (DuiHost() or GameHost()) then return L["Search"] end
-		return nil
+		local e = type(stop) == "table" and stop.entry or nil
+		if not e then return nil end
+		if e.kind == "slot" and (e.more or 0) > 0 then
+			return e.open and L["Hide Choices"] or L["Show Choices"]
+		end
+		return false
 	end
 	-- (Followed here, before Host.Window, so B still folds it beside the Auction House: Host.Window
 	-- then leaves the controller to this, frame.__gloweyFollowed. Escape there is the Auction

@@ -131,6 +131,22 @@ T.case("every options row is one Daylight UI accepts", function()
 	T.check(rows >= 11, "the page has its rows (" .. rows .. ")")
 	local last = pages[1].groups[#pages[1].groups]
 	T.check(last.label ~= nil, "groups end cleanly")
+	-- (Pilot, Gear-2: one place for who shows upgrades. No "Other Addons" group and no Ask Again;
+	-- the two switches sit in the group that holds the Overlaps line, hidden with no other addon.)
+	local where, asked = {}, false
+	for gi, group in ipairs(pages[1].groups) do
+		T.check(group.label ~= NS.L["Other Addons"] or NS.ClashGroup == nil, "no Other Addons group of its own")
+		for _, item in ipairs(group.items) do
+			if item.key == "yieldBags" or item.key == "yieldTips" then where[item.key] = { gi, item } end
+			if item.label == "Ask Again" then asked = true end
+		end
+	end
+	T.check(not asked, "no Ask Again row")
+	T.check(where.yieldBags and where.yieldTips and where.yieldBags[1] == where.yieldTips[1], "both switches in one group")
+	T.eq(where.yieldBags and NS.YieldItems.bags, where.yieldBags[2], "the bag switch is the one Overlap.lua relabels")
+	T.check(type(where.yieldBags[2].hidden) == "function" and where.yieldBags[2].hidden() == true, "no other addon: the bag switch is hidden")
+	T.check(type(where.yieldTips[2].hidden) == "function" and where.yieldTips[2].hidden() == true, "and the tooltip one")
+	T.check(type(pages[1].onShow) == "function", "the page names the addons as it opens")
 end)
 
 T.case("login, the spec picker and the saved choice", function()
