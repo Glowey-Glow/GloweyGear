@@ -153,7 +153,7 @@ local DEFAULTS = {
 	yieldBags = false,      -- (stage 2) another addon marks bag upgrades and ours stands down
 	yieldTips = false,      -- (stage 2) the same for the tooltip row
 	advisorTab = true,      -- a Gear Advisor tab on the character window (Advisor.lua); off: its own window
-	advisorLook = "cards",  -- how the Gear Advisor shows a pick (Looks.lua): "cards", "chips", "rpg" or "full"
+	advisorLook = "cards",  -- how the Gear Advisor shows a pick (Looks.lua): "cards", "chips" or "rpg"
 	spots = {},             -- saved window spots (Host.Spot: "window" = the Upgrades window, free)
 }
 ns.DEFAULTS = DEFAULTS
@@ -691,7 +691,7 @@ end)
 -- ---------------------------------------------------------------------------------------------
 local MODES = { perGold = L["Most per Gold"], biggest = L["Biggest Gain"] }
 -- (The Gear Advisor's looks: Advisor.LookNames says the same words.)
-local ADVISOR_LOOKS = { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"], full = L["Full Details"] }
+local ADVISOR_LOOKS = { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"] }
 local CORNERS = { top_left = L["Top Left"], top_right = L["Top Right"], bottom_left = L["Bottom Left"],
 	bottom_right = L["Bottom Right"] }
 
@@ -777,8 +777,8 @@ local pages = {
 			  desc = L["A character window tab: why each upgrade is one. Off: Upgrades for Sale opens it in its own window."],
 			  disabled = Off },
 			{ type = "dropdown", key = "advisorLook", label = L["Advisor Look"], values = ADVISOR_LOOKS,
-			  order = { "cards", "chips", "rpg", "full" },
-			  desc = L["How a pick shows. Full Details shows every number; the other looks have Show the Math."],
+			  order = { "cards", "chips", "rpg" },
+			  desc = L["How a pick shows. Every number: Stats for Nerds, on each pick."],
 			  disabled = Off },
 			{ type = "toggle", key = "bagMarks", label = L["Bag Slots"],
 			  desc = L["Marks bag and bank slots holding an upgrade."],

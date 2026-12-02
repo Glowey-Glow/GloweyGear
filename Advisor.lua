@@ -74,9 +74,9 @@
 --   same window of our own, on its own.
 --
 -- HOW A PICK SHOWS (Advisor Look, the Gear Advice page, or the Look picker in the header): Trading
--- Cards, Stat Chips or Classic RPG (Looks.lua), each with Show the Math, which shows this file's own
--- detail for the same pick with Back to the look at its top (S.math, reset on another pick); or
--- Full Details (this file's detail alone). On a controller in our own window: X Show the Math / Back,
+-- Cards, Stat Chips or Classic RPG (Looks.lua), each with Stats for Nerds, which shows this file's own
+-- detail for the same pick with Back to the look at its top (S.math, reset on another pick).
+-- On a controller in our own window: X Stats for Nerds / Back,
 -- Y Search Auction House (an item for sale), LB / RB the slot's choices (Advisor.Choices); A presses
 -- what the cursor is on, as before.
 --
@@ -1342,9 +1342,9 @@ local function PaintDetail(ex, why, w, C)
 		return y
 	end
 	local e = ex.entry
-	-- Show the Math from one of the looks (Looks.lua): the way back to it, first.
+	-- Stats for Nerds from one of the looks (Looks.lua): the way back to it, first.
 	local back = V.frame.back
-	if S.math and Advisor.Look() ~= "full" then
+	if S.math then
 		if not back then
 			back = API.Button(child, "", 22)
 			back:SetScript("OnClick", function() Advisor.ShowMath(false) end)
@@ -1491,7 +1491,7 @@ local function BuildView()
 	f.lookButton = API.Button(f, "", 22)
 	f.lookButton:SetScript("OnClick", function(self) Advisor.PickLook(self) end)
 	f.lookButton:SetScript("OnEnter", function(self)
-		local text = L["How a pick shows. Full Details shows every number; the other looks have Show the Math."]
+		local text = L["How a pick shows. Every number: Stats for Nerds, on each pick."]
 		if HostCall("Tip", self, L["Advisor Look"], text, nil, "ANCHOR_TOP") then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Advisor Look"], 1, 1, 1)
@@ -1688,13 +1688,13 @@ local function PaintNow()
 		local ex, why
 		if picked then ex, why = Advisor.Detail(picked) else why = "missing" end
 		if S.shownId ~= S.sel then
-			-- (Another pick: its look first, at the top. Show the Math is for the one it was asked on.)
+			-- (Another pick: its look first, at the top. Stats for Nerds is for the one it was asked on.)
 			S.shownId, S.math = S.sel, false
 			f.detail:SetVerticalScroll(0)
 		end
-		-- The look the player picked (Advisor Look), or the full details: that setting, or Show the Math.
+		-- The look the player picked (Advisor Look), or the full details: that setting, or Stats for Nerds.
 		local look = Advisor.Look()
-		S.shown = (ex and look ~= "full" and not S.math and Lk and Lk.Paint) and look or "full"
+		S.shown = (ex and not S.math and Lk and Lk.Paint) and look or "full"
 		if S.shown ~= "full" then
 			used, usedItems = {}, 0
 			EndDetail()
@@ -1773,23 +1773,24 @@ end
 Advisor.WaitForStats = function() WaitForStats() end
 
 -- ---------------------------------------------------------------------------------------------
--- The looks (Looks.lua), Show the Math, and what the controller's keys do
+-- The looks (Looks.lua), Stats for Nerds, and what the controller's keys do
 -- ---------------------------------------------------------------------------------------------
 -- Advisor Look (Gear Advice page): how a pick is shown. "cards" (Trading Cards), "chips" (Stat
--- Chips), "rpg" (Classic RPG), each with Show the Math for the full details; "full" (Full Details:
--- the stat table and every sentence at once, as before).
-Advisor.LOOKS = { "cards", "chips", "rpg", "full" }
-local LOOK_OK = { cards = true, chips = true, rpg = true, full = true }
+-- Chips), "rpg" (Classic RPG), each with a Stats for Nerds button: every number (the stat table and
+-- every sentence; S.shown "full"), with Back to the look picked at its top. A saved "full" (the old
+-- Full Details look) reads as Trading Cards.
+Advisor.LOOKS = { "cards", "chips", "rpg" }
+local LOOK_OK = { cards = true, chips = true, rpg = true }
 function Advisor.Look()
 	local look = ns.Get("advisorLook")
 	return LOOK_OK[look] and look or "cards"
 end
 function Advisor.LookNames()
-	return { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"], full = L["Full Details"] }
+	return { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"] }
 end
 function Advisor.LookName(look) return Advisor.LookNames()[look] or tostring(look) end
 
--- The look picker in the Advisor's header: a menu of the four looks (API.Menu, Daylight UI's or
+-- The look picker in the Advisor's header: a menu of the three looks (API.Menu, Daylight UI's or
 -- Host.lua's) with a mouse; with the controller, or without a menu, each press is the next look.
 -- The pick is the Advisor Look setting itself (it repaints on its change).
 function Advisor.NextLook()
@@ -1811,7 +1812,7 @@ function Advisor.PickLook(owner)
 	ns.SetSetting("advisorLook", Advisor.NextLook())
 end
 
--- Show the Math: the full details of the pick shown, in place of its look (on = false: back to it).
+-- Stats for Nerds: the full details of the pick shown, in place of its look (on = false: back to it).
 function Advisor.ShowMath(on)
 	S.math = on and true or false
 	if V.frame then V.frame.detail:SetVerticalScroll(0) end
@@ -1819,7 +1820,7 @@ function Advisor.ShowMath(on)
 end
 function Advisor.ToggleMath() Advisor.ShowMath(not S.math) end
 -- (There is a look to go back to, and a pick to show the math of.)
-function Advisor.MathAvailable() return S.picked ~= nil and Advisor.Look() ~= "full" end
+function Advisor.MathAvailable() return S.picked ~= nil end
 
 -- Search Auction House, as Upgrades for Sale's Search does (Window.Search): for an item for sale
 -- (a pair's own pick has none, as there: its two hands each have theirs).
@@ -2174,11 +2175,11 @@ local function BuildPanel()
 	-- A controller (Daylight UI's, through Guide.lua's ns.Pad; mouse only without it): the D-pad walks
 	-- the rows and the items, A picks a row, B closes.
 	p.padFirst = function() return V.frame and V.frame.first or p.close end
-	-- (X: Show the Math, or back to the look; Y: Search Auction House, as Y is Search in Upgrades for
+	-- (X: Stats for Nerds, or back to the look; Y: Search Auction House, as Y is Search in Upgrades for
 	-- Sale; LB / RB: the choices for the slot shown. A presses the button or picks the row under the
 	-- cursor, as before. In Daylight UI's character window that window's own keys stay: its tabs.)
 	p.padKeys = {
-		{ key = "X", label = function() return S.math and L["Back"] or L["Show the Math"] end,
+		{ key = "X", label = function() return S.math and L["Back"] or L["Stats for Nerds"] end,
 		  run = function() Advisor.ToggleMath() end, when = function() return Advisor.MathAvailable() end },
 		{ key = "Y", label = L["Search Auction House"],
 		  run = function() Advisor.Search() end, when = function() return Advisor.CanSearch() end },

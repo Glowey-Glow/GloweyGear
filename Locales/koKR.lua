@@ -438,12 +438,11 @@ L["Each stat earns points by its worth to %s; they add up."] = "각 능력치는
 
 -- The Gear Advisor's looks (pilot, 2026-12-01): machine draft.
 L["Advisor Look"] = "조언 화면"
-L["How a pick shows. Full Details shows every number; the other looks have Show the Math."] = "추천 장비를 보여 주는 방식. '모든 세부 내용'은 모든 수치를, 다른 화면은 '계산 보기'를 제공합니다."
+L["How a pick shows. Every number: Stats for Nerds, on each pick."] = "선택 항목 표시 방식. 모든 수치: 각 항목의 상세 수치."
 L["Trading Cards"] = "트레이딩 카드"
 L["Stat Chips"] = "능력치 칩"
 L["Classic RPG"] = "고전 RPG"
-L["Full Details"] = "모든 세부 내용"
-L["Show the Math"] = "계산 보기"
+L["Stats for Nerds"] = "상세 수치"
 L["Back to %s"] = "%s(으)로 돌아가기"
 L["Search Auction House"] = "경매장 검색"
 L["Choices"] = "선택지"

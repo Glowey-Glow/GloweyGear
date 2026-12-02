@@ -1,7 +1,7 @@
 -- Looks.lua, the Gear Advisor's looks (Trading Cards, Stat Chips, Classic RPG): what each shows (the
 -- stats, their order, their colors, the winner, the words), on stand-ins of the three cases the
 -- mockups show (shoulders against shoulders, a two-hander against a pair, an empty slot), drawn in
--- the Advisor's own window; Show the Math and the way back; the Advisor Look setting; the
+-- the Advisor's own window; Stats for Nerds and the way back; the Advisor Look setting; the
 -- controller's keys; nothing wider than the detail, however narrow.
 -- luacheck: read globals UISpecialFrames UIParent CreateFrame ToggleCharacter C_Timer
 
@@ -417,9 +417,9 @@ T.case("Advisor Look: a dropdown on the Gear Advice page, Trading Cards by defau
 		for _, item in ipairs(g.items) do if item.key == "advisorLook" then found = item end end
 	end
 	T.check(found and found.type == "dropdown" and found.label == "Advisor Look", "a dropdown named Advisor Look")
-	T.eq(table.concat(found.order, ","), "cards,chips,rpg,full", "its four choices in order")
+	T.eq(table.concat(found.order, ","), "cards,chips,rpg", "its three choices in order")
 	T.eq(found.values.cards, "Trading Cards", "Trading Cards"); T.eq(found.values.chips, "Stat Chips", "Stat Chips")
-	T.eq(found.values.rpg, "Classic RPG", "Classic RPG"); T.eq(found.values.full, "Full Details", "Full Details")
+	T.eq(found.values.rpg, "Classic RPG", "Classic RPG"); T.eq(found.values.full, nil, "no Full Details: that is Stats for Nerds now")
 	T.eq(found.hidden, nil, "never hidden"); T.check(#found.desc > 20, "with a description")
 end)
 
@@ -435,7 +435,7 @@ T.case("Trading Cards: the shoulders, side by side, the winner marked and the on
 	T.eq(s.colors.STR, Looks.STAT_COLOR.STR, "Strength's color"); T.eq(s.colors.INT, "OFF", "the useless one dim")
 	T.eq(s.winner, "new", "the pick wins"); T.check(s.ribbon and s.ribbon:find("Better"), "with a ribbon")
 	T.eq(s.dimmed, true, "the one replaced is dimmed"); T.eq(s.vs, "VS", "VS between")
-	T.eq(s.buttons, 1, "from the bags: Show the Math only (nothing to search for)")
+	T.eq(s.buttons, 1, "from the bags: Stats for Nerds only (nothing to search for)")
 	T.check(shownText("Elite Shoulders wins"), "the headline shows")
 	T.check(shownText("Fortified Spaulders"), "your shoulders' card"); T.check(shownText("Gear Score"), "with a Gear Score")
 	T.check(used.Chip > 0, "the change chips are Daylight UI's chips (API.Chip)")
@@ -452,11 +452,11 @@ T.case("Trading Cards: the shoulders, side by side, the winner marked and the on
 	Advisor.Paint()
 end)
 
-T.case("Show the Math: the full details of the same pick, and back", function()
+T.case("Stats for Nerds: the full details of the same pick, and back", function()
 	T.eq(Advisor.S.shown, "cards", "cards first")
 	T.eq(Advisor.MathAvailable(), true, "the math can be shown")
 	Advisor.ShowMath(true)
-	T.eq(Advisor.S.shown, "full", "Show the Math: the full details")
+	T.eq(Advisor.S.shown, "full", "Stats for Nerds: the full details")
 	T.eq(Looks.shown, nil, "the look is put away")
 	local heading
 	for _, list in pairs(Advisor.Texts) do
@@ -466,7 +466,7 @@ T.case("Show the Math: the full details of the same pick, and back", function()
 	T.check(view.back and view.back.shown and view.back.text.words == "Back to Trading Cards", "with Back to Trading Cards at the top")
 	view.back.scripts.OnClick(view.back)
 	T.eq(Advisor.S.shown, "cards", "back to the cards"); T.eq(view.back.shown, false, "and Back is gone")
-	-- (Show the Math is for the pick it was asked on: another pick shows its look.)
+	-- (Stats for Nerds is for the pick it was asked on: another pick shows its look.)
 	Advisor.ShowMath(true)
 	Advisor.S.shownId = nil
 	Advisor.Paint()
@@ -489,7 +489,7 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 			local s = Looks.shown
 			T.check(s and s.look == look, at .. ": Looks drew it")
 			T.eq(s.winner, "new", at .. ": the pick wins")
-			T.eq(s.buttons, 1, at .. ": Show the Math")
+			T.eq(s.buttons, 1, at .. ": Stats for Nerds")
 			if look == "rpg" and not s.model.sheetSay then
 				-- (Lines from the stats would only repeat the Status rows: none.)
 				T.check(s.head and s.say and #s.say == 0, at .. ": a headline, and no line repeating Status")
@@ -894,13 +894,16 @@ T.case("Prices Outdated: a line above the list in the warning ink, covering no r
 	w.set("advisorLook", nil)
 end)
 
-T.case("the setting: Full Details is today's view; an unknown look is Trading Cards", function()
+T.case("the setting: a saved Full Details reads as Trading Cards; an unknown look too", function()
 	w.set("advisorLook", "full")
 	open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
-	T.eq(Advisor.S.shown, "full", "Full Details: the table and the sentences")
-	T.eq(Looks.shown, nil, "no look drawn")
-	T.eq(Advisor.MathAvailable(), false, "and no Show the Math: it is the math")
-	T.check(not (view.back and view.back.shown), "no Back either")
+	T.eq(Advisor.Look(), "cards", "the old Full Details: Trading Cards")
+	T.eq(Advisor.S.shown, "cards", "drawn as cards")
+	T.eq(Advisor.MathAvailable(), true, "with Stats for Nerds for every number")
+	Advisor.ShowMath(true)
+	T.eq(Advisor.S.shown, "full", "Stats for Nerds: the table and the sentences")
+	T.check(view.back and view.back.shown and view.back.text.words == "Back to Trading Cards", "and Back to Trading Cards")
+	Advisor.ShowMath(false)
 	w.set("advisorLook", "something")
 	w.frames(2)
 	T.eq(Advisor.Look(), "cards", "an unknown look: Trading Cards")
@@ -908,12 +911,12 @@ T.case("the setting: Full Details is today's view; an unknown look is Trading Ca
 	w.set("advisorLook", nil)
 end)
 
-T.case("the controller: X Show the Math, Y Search Auction House, LB / RB the slot's choices", function()
+T.case("the controller: X Stats for Nerds, Y Search Auction House, LB / RB the slot's choices", function()
 	open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
 	local keys = {}
 	for _, k in ipairs(panel.padKeys or {}) do keys[k.key] = k end
 	T.check(keys.X and keys.Y, "X and Y are the advisor's")
-	T.eq(keys.X.label(), "Show the Math", "X: Show the Math")
+	T.eq(keys.X.label(), "Stats for Nerds", "X: Stats for Nerds")
 	T.eq(keys.X.when(), true, "available on a pick")
 	keys.X.run()
 	T.eq(Advisor.S.shown, "full", "X shows the math"); T.eq(keys.X.label(), "Back", "then X is Back")
@@ -942,7 +945,7 @@ T.case("the controller: X Show the Math, Y Search Auction House, LB / RB the slo
 	w.frames(2)
 	T.eq(Advisor.S.sel, "sale:" .. Stats.Key(NEW_SHOULDERS), "the one for sale shown")
 	T.eq(#Advisor.Choices(), 2, "two choices for the slot")
-	T.eq(Looks.shown.buttons, 2, "Search Auction House and Show the Math")
+	T.eq(Looks.shown.buttons, 2, "Search Auction House and Stats for Nerds")
 	T.eq(keys.Y.when(), false, "Y: nothing to search in away from an Auction House")
 	T.eq(Looks.shown.model.price, NS.Money(10500), "its price")
 	local was = Advisor.S.sel
@@ -975,16 +978,19 @@ T.case("the look picker in the Advisor's header: a menu with a mouse, the next l
 	A.Menu = function(owner, keys, values, current, onPick) asked = { owner = owner, keys = keys, values = values, current = current, pick = onPick } end
 	lb.scripts.OnClick(lb)
 	T.check(asked and asked.owner == lb, "a menu under the picker")
-	T.eq(table.concat(asked.keys, ","), "cards,chips,rpg,full", "the four looks"); T.eq(asked.current, "chips", "the one on now")
+	T.eq(table.concat(asked.keys, ","), "cards,chips,rpg", "the three looks"); T.eq(asked.current, "chips", "the one on now")
 	T.eq(asked.values.rpg, "Classic RPG", "by name")
 	asked.pick("rpg")
 	w.frames(2)
 	T.eq(Advisor.S.shown, "rpg", "picked: Classic RPG")
-	-- (Full Details from the picker; Next from there is Trading Cards again.)
-	asked.pick("full")
-	w.frames(2)
-	T.eq(Advisor.S.shown, "full", "Full Details"); T.check(lb.shown, "the picker stays")
-	T.eq(Advisor.NextLook(), "cards", "after Full Details, round to Trading Cards")
+	T.check(lb.shown, "the picker stays")
+	T.eq(Advisor.NextLook(), "cards", "after Classic RPG, round to Trading Cards")
+	-- (Stats for Nerds from Classic RPG: Back returns to Classic RPG, the look picked.)
+	Advisor.ShowMath(true)
+	T.eq(Advisor.S.shown, "full", "Stats for Nerds")
+	T.check(view.back and view.back.shown and view.back.text.words == "Back to Classic RPG", "Back to Classic RPG")
+	view.back.scripts.OnClick(view.back)
+	T.eq(Advisor.S.shown, "rpg", "back on Classic RPG")
 	A.Menu = nil
 	w.set("advisorLook", nil)
 end)

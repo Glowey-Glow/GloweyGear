@@ -438,12 +438,11 @@ L["Each stat earns points by its worth to %s; they add up."] = "每项属性按�
 
 -- The Gear Advisor's looks (pilot, 2026-12-01): machine draft.
 L["Advisor Look"] = "顾问样式"
-L["How a pick shows. Full Details shows every number; the other looks have Show the Math."] = "推荐的展示方式。“全部细节”显示所有数字；其他样式有“查看计算”。"
+L["How a pick shows. Every number: Stats for Nerds, on each pick."] = "选项的显示方式。全部数字：每个选项的“极客数据”。"
 L["Trading Cards"] = "集换卡牌"
 L["Stat Chips"] = "属性标签"
 L["Classic RPG"] = "经典RPG"
-L["Full Details"] = "全部细节"
-L["Show the Math"] = "查看计算"
+L["Stats for Nerds"] = "极客数据"
 L["Back to %s"] = "返回%s"
 L["Search Auction House"] = "搜索拍卖行"
 L["Choices"] = "选项"

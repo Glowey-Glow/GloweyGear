@@ -13,10 +13,9 @@
 --            change, topped up to 3 with the spec's most weighted ones; each scaled to the bigger of
 --            now and new; the new shape a gem in the stats' colors, now a clear outline, a loss the
 --            dent between them), and the verdict.
---   "full"   Full Details: Advisor.lua's own detail (the stat table and every sentence), as before.
 -- Every look ends with the verdict (a headline, the price, at most two lines; in Classic RPG only the
 -- character sheet's, as the stats' own are its Status rows) and the buttons Search
--- Auction House (an item for sale) and Show the Math (Advisor.ShowMath: the full details of the same
+-- Auction House (an item for sale) and Stats for Nerds (Advisor.ShowMath: the full details of the same
 -- pick, with Back to the look at their top).
 --
 -- DAYLIGHT UI'S LOOK, THROUGH ITS API (API.md 1.21; nothing of Daylight UI's is copied). Cards and panels
@@ -662,12 +661,12 @@ local function DeltaChip(x, y, s, C, size)
 	return w, h
 end
 
--- The Search Auction House and Show the Math buttons, in a row at y (stacked when they don't fit);
+-- The Search Auction House and Stats for Nerds buttons, in a row at y (stacked when they don't fit);
 -- returns the height used.
 local buttons = {}
 local function Buttons(x, y, w)
 	if not buttons.math then
-		buttons.math = API.Button(D.holder.front, L["Show the Math"], 24)
+		buttons.math = API.Button(D.holder.front, L["Stats for Nerds"], 24)
 		buttons.math:SetScript("OnClick", function() Advisor.ShowMath(true) end)
 		buttons.search = API.Button(D.holder.front, L["Search Auction House"], 24)
 		buttons.search:SetScript("OnClick", function() Advisor.Search() end)
@@ -697,7 +696,7 @@ local function Buttons(x, y, w)
 		buttons.search:Hide()
 	end
 	local m = buttons.math
-	m.text:SetText(L["Show the Math"])
+	m.text:SetText(L["Stats for Nerds"])
 	if m.FitWidth then m.FitWidth(110) end
 	list[#list + 1] = m
 	local at, row, used = x, y, 0

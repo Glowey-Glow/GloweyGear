@@ -438,12 +438,11 @@ L["Each stat earns points by its worth to %s; they add up."] = "Chaque caractér
 
 -- The Gear Advisor's looks (pilot, 2026-12-01): machine draft.
 L["Advisor Look"] = "Apparence du conseiller"
-L["How a pick shows. Full Details shows every number; the other looks have Show the Math."] = "Comment un choix s'affiche. « Tous les détails » montre chaque nombre ; les autres apparences ont « Voir le calcul »."
+L["How a pick shows. Every number: Stats for Nerds, on each pick."] = "Affichage d'un choix. Tous les chiffres : « Stats pour geeks », sur chaque choix."
 L["Trading Cards"] = "Cartes à collectionner"
 L["Stat Chips"] = "Pastilles de stats"
 L["Classic RPG"] = "RPG classique"
-L["Full Details"] = "Tous les détails"
-L["Show the Math"] = "Voir le calcul"
+L["Stats for Nerds"] = "Stats pour geeks"
 L["Back to %s"] = "Retour à %s"
 L["Search Auction House"] = "Chercher à l'hôtel des ventes"
 L["Choices"] = "Choix"
