@@ -98,6 +98,7 @@ local SLOT = {
 	FINGER = { "INVTYPE_FINGER", "Finger" }, TRINKET = { "INVTYPE_TRINKET", "Trinket" },
 	MAINHAND = { "INVTYPE_WEAPONMAINHAND", "Main Hand" },
 	OFFHAND = { "INVTYPE_WEAPONOFFHAND", "Off Hand" }, RANGED = { "INVTYPE_RANGED", "Ranged" },
+	TWOHAND = { "INVTYPE_2HWEAPON", "Two-Hand" },
 }
 
 function Marks.SlotName(group)
@@ -105,6 +106,23 @@ function Marks.SlotName(group)
 	if not s then return "" end
 	if ns.GameText then return ns.GameText(s[1], s[2]) end
 	return s[2]
+end
+
+-- What an item is, as its tooltip says: a two-hander is "Two-Hand", though it's weighed in the
+-- main hand's group. v: a verdict, a row or an entry (group, twoHand).
+function Marks.ItemSlot(v)
+	if type(v) ~= "table" then return "" end
+	return Marks.SlotName(v.twoHand and "TWOHAND" or v.group)
+end
+
+-- What it's measured against, for "better than your ...": the worn two-hander ("Two-Hand"),
+-- both hands ("Main Hand and Off Hand"), else its own group.
+function Marks.YourName(v)
+	if type(v) ~= "table" then return "" end
+	if v.against == "WEAPONS" then
+		return L["%s and %s"]:format(Marks.SlotName("MAINHAND"), Marks.SlotName("OFFHAND"))
+	end
+	return Marks.SlotName(v.against or v.group)
 end
 
 -- A gain in percent as it is written: whole from 10 up, one decimal below ("2.5").
@@ -154,20 +172,20 @@ function Marks.Advice(v, minGain)
 	if not kind then return nil end
 	local text
 	if kind == "up" or kind == "small" then
-		text = L["%s%% better than your %s"]:format(Marks.Percent(v.pct), Marks.SlotName(v.group))
+		text = L["%s%% better than your %s"]:format(Marks.Percent(v.pct), Marks.YourName(v))
 	elseif kind == "far" then
-		text = L["Far better than your %s"]:format(Marks.SlotName(v.group))
+		text = L["Far better than your %s"]:format(Marks.YourName(v))
 	elseif kind == "better" then
-		text = L["Better than your %s"]:format(Marks.SlotName(v.group))
+		text = L["Better than your %s"]:format(Marks.YourName(v))
 	elseif kind == "empty" then
 		text = L["Fills your empty %s slot"]:format(Marks.SlotName(v.group))
 	elseif kind == "same" then
 		-- (Worse: by how much, as an upgrade says how much better. The same score: no better.)
 		local pct = tonumber(v.pct)
 		if pct and pct < 0 and math.floor(-pct * 10 + 0.5) >= 1 then
-			text = L["%s%% worse than your %s"]:format(Marks.Percent(-pct), Marks.SlotName(v.group))
+			text = L["%s%% worse than your %s"]:format(Marks.Percent(-pct), Marks.YourName(v))
 		else
-			text = L["No better than your %s"]:format(Marks.SlotName(v.group))
+			text = L["No better than your %s"]:format(Marks.YourName(v))
 		end
 	elseif kind == "none" then
 		text = L["No stats your spec uses"]

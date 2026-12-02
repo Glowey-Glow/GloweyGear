@@ -1386,7 +1386,7 @@ local function FillRow(r, e, y, C)
 		local M = ns.Marks
 		r.slot:SetWidth(nameW)
 		r.slot:SetText(e.group == "WEAPONS" and L["Weapons"]
-			or (type(M) == "table" and type(M.SlotName) == "function" and M.SlotName(e.group)) or "")
+			or (type(M) == "table" and type(M.ItemSlot) == "function" and M.ItemSlot(e.row or e)) or "")
 		ink(r.slot, C.LABEL)
 		r.slot:Show()
 		slotW = math.ceil(r.slot:GetStringWidth() or 0)

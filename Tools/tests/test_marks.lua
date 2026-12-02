@@ -187,6 +187,16 @@ T.case("the words for every kind of verdict, in English", function()
 	end
 	local text, color, kind = M.Advice(v({ gain = 12, pct = 12.4, replaces = {} }), 3)
 	T.eq(text, "12% better than your Chest", "an upgrade"); T.eq(color, C.good, "in the good color"); T.eq(kind, "up", "kind")
+	-- (A two-hander is weighed in the main hand's group, but is called Two-Hand, as its tooltip says,
+	-- and is measured against what it would replace: both hands, or a worn two-hander.)
+	T.eq(M.ItemSlot({ group = "MAINHAND", twoHand = true }), "Two-Hand", "a two-hander is Two-Hand")
+	T.eq(M.ItemSlot({ group = "MAINHAND" }), "Main Hand", "a main hand is Main Hand")
+	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "WEAPONS", gain = 2, pct = 7.2, replaces = {} }), 0),
+		"7.2% better than your Main Hand and Off Hand", "against both hands, both are named")
+	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "TWOHAND", gain = 2, pct = 7.2, replaces = {} }), 0),
+		"7.2% better than your Two-Hand", "against a worn two-hander")
+	T.eq(M.Advice(v({ group = "MAINHAND", against = "TWOHAND", gain = -2, pct = -7.2, replaces = {} }), 0),
+		"7.2% worse than your Two-Hand", "a one-hander worse than the worn two-hander")
 	T.eq(M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3), "12% better", "its short form")
 	T.eq(select(2, M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3)), C.good, "the short form's color")
 

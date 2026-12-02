@@ -106,7 +106,13 @@ for i, s in ipairs(ns.MyWeights and ns.MyWeights.LIST or {}) do
 end
 Advisor.ORDER = ORDER
 
-function Advisor.StatName(stat) return NAME[stat] or tostring(stat) end
+-- ex (optional): the explanation it's for. With a two-hander on either side, the main hand's DPS
+-- row compares a main hand with a two-hander, so it's "Weapon DPS", as the game's own comparison
+-- says "damage per second" for either.
+function Advisor.StatName(stat, ex)
+	if stat == "MH_DPS" and type(ex) == "table" and (ex.twoHand or ex.against == "TWOHAND") then return L["Weapon DPS"] end
+	return NAME[stat] or tostring(stat)
+end
 
 local function trim(text)
 	if not text:find("%.") then return text end
@@ -240,7 +246,7 @@ end
 --        percent is measured from half a typical piece: what it replaces is worth little) }
 function Advisor.Explain(c)
 	local v = c.v or {}
-	local ex = { rec = c.rec, kind = c.kind, group = v.group, twoHand = v.twoHand, offHand = v.offHand,
+	local ex = { rec = c.rec, kind = c.kind, group = v.group, twoHand = v.twoHand, offHand = v.offHand, against = v.against,
 		gain = tonumber(v.gain) or 0, score = tonumber(v.score) or 0, base = tonumber(v.base) or 0,
 		pct = v.pct, far = v.far, empty = v.empty, price = c.price,
 		added = {}, gone = {}, kept = {}, lines = {}, top = {}, lost = {} }
@@ -315,8 +321,8 @@ local function listOf(list)
 	end
 	return text
 end
-local function named(l) return Advisor.Amount(l.stat, l.delta, true) .. " " .. Advisor.StatName(l.stat) end
-local function unsigned(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end
+local function named(l, ex) return Advisor.Amount(l.stat, l.delta, true) .. " " .. Advisor.StatName(l.stat, ex) end
+local function unsigned(l, ex) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat, ex) end
 local HIT_STAT = { HIT = true, SPELL_HIT = true }
 
 -- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
@@ -345,10 +351,10 @@ function Advisor.Words(ex, w)
 		if shown then
 			local share = percent(ex.pct * value / ex.gain)
 			say("why", (capped and L["Highest contributor: %s, %s points up to the hit cap, for a %s%% increase."]
-				or L["Highest contributor: %s, %s points for a %s%% increase."]):format(named(top), Advisor.Points(value), share))
+				or L["Highest contributor: %s, %s points for a %s%% increase."]):format(named(top, ex), Advisor.Points(value), share))
 		else
 			say("why", (capped and L["Highest contributor: %s, %s points up to the hit cap."]
-				or L["Highest contributor: %s, %s points."]):format(named(top), Advisor.Points(value)))
+				or L["Highest contributor: %s, %s points."]):format(named(top, ex), Advisor.Points(value)))
 		end
 	end
 	if ex.empty then
@@ -374,7 +380,7 @@ function Advisor.Words(ex, w)
 	-- What replacing gives and takes (every stat that changes) and how it comes out.
 	local gains, losses = {}, {}
 	for _, l in ipairs(ex.lines) do
-		if l.delta > 0 then gains[#gains + 1] = named(l) else losses[#losses + 1] = unsigned(l) end
+		if l.delta > 0 then gains[#gains + 1] = named(l, ex) else losses[#losses + 1] = unsigned(l, ex) end
 	end
 	local news, olds = {}, {}
 	for _, p in ipairs(ex.added) do if p.new then news[#news + 1] = p.rec.name or "" end end
@@ -652,7 +658,7 @@ local function gearID(id)
 end
 
 local function saleEntry(group, row)
-	return { kind = "sale", group = group, key = row.key, link = row.link, name = row.name,
+	return { kind = "sale", group = group, twoHand = row.twoHand, key = row.key, link = row.link, name = row.name,
 		quality = row.quality, gain = row.gain, pct = row.pct, far = row.far, empty = row.empty,
 		price = row.price, replaces = row.replaces }
 end
@@ -704,7 +710,7 @@ function Advisor.Collect(extra)
 			local v = ns.Verdict(link, true)
 			if upgrade(v, minGain) then
 				local rec = Stats.Of(link)
-				list[#list + 1] = { kind = "bags", group = v.group, key = key, link = link, name = rec and rec.name,
+				list[#list + 1] = { kind = "bags", group = v.group, twoHand = v.twoHand, key = key, link = link, name = rec and rec.name,
 					quality = rec and rec.quality, gain = v.gain, pct = v.pct, far = v.far, empty = v.empty,
 					replaces = v.replaces }
 			end
@@ -717,7 +723,7 @@ function Advisor.Collect(extra)
 		local v = ns.Verdict(link)
 		if upgrade(v, minGain) then
 			local rec = Stats.Of(link)
-			list[#list + 1] = { kind = "quest", group = v.group, key = qkey, link = rec and rec.link or link,
+			list[#list + 1] = { kind = "quest", group = v.group, twoHand = v.twoHand, key = qkey, link = rec and rec.link or link,
 				name = rec and rec.name, quality = rec and rec.quality, gain = v.gain, pct = v.pct, far = v.far,
 				empty = v.empty, replaces = v.replaces }
 		end
@@ -1010,7 +1016,7 @@ local function FillRow(r, e, y, w, C, picked)
 	r.name:SetText(e.name or "")
 	r.name:SetTextColor(QualityColor(e.quality))
 	r.slot:SetWidth(textW)
-	r.slot:SetText(L["%s, %s"]:format(slotName(e.group), SourceText(e.kind)))
+	r.slot:SetText(L["%s, %s"]:format(slotName(e.twoHand and "TWOHAND" or e.group), SourceText(e.kind)))
 	ink(r.slot, C.LABEL)
 	local textH = (r.name:GetStringHeight() or 13) + 2 + (r.slot:GetStringHeight() or 12)
 	local rightH = (r.gain:GetStringHeight() or 13) + (e.price and (2 + (r.price:GetStringHeight() or 12)) or 0)
@@ -1239,7 +1245,7 @@ function Advisor.StatRows(ex, spec, C)
 	for _, l in ipairs(ex.lines) do
 		local tone = l.value > 0 and good or (l.value < 0 and bad or C.OFF)
 		local none = l.weight == 0
-		cells[#cells + 1] = { Advisor.StatName(l.stat), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
+		cells[#cells + 1] = { Advisor.StatName(l.stat, ex), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
 			Advisor.Amount(l.stat, l.delta, true),
 			none and spec and spec ~= "" and L["No use to %s"]:format(spec) or Advisor.Weight(l.stat, l.weight),
 			Advisor.Points(l.value, true), tones = { [3] = l.delta > 0 and good or bad, [5] = tone }, dim = none }
@@ -1314,7 +1320,7 @@ local function PaintDetail(ex, why, w, C)
 	local sub = Fs("small")
 	sub:SetWidth(w - 46)
 	local W = ns.Window
-	sub:SetText(L["%s, %s"]:format(slotName(e.group), SourceText(e.kind)) .. "   " .. (W and W.GainText and W.GainText(e) or ""))
+	sub:SetText(L["%s, %s"]:format(slotName(e.twoHand and "TWOHAND" or e.group), SourceText(e.kind)) .. "   " .. (W and W.GainText and W.GainText(e) or ""))
 	ink(sub, C.LABEL)
 	sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
 	y = y + math.ceil(math.max(36, (name:GetStringHeight() or 15) + 3 + (sub:GetStringHeight() or 12))) + 10

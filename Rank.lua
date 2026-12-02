@@ -658,7 +658,7 @@ local function one(self, link, price)
 	Stats.Keep(rec)   -- (only an upgrade's record stays in memory: the window shows it)
 	local row = {
 		key = key, link = link, name = rec.name, quality = rec.quality, price = price,
-		group = v.group, twoHand = v.twoHand, offHand = v.offHand, score = v.score, base = v.base,
+		group = v.group, twoHand = v.twoHand, offHand = v.offHand, against = v.against, score = v.score, base = v.base,
 		gain = v.gain, pct = v.pct, far = v.far, empty = v.empty, replaces = v.replaces,
 		checkedAt = self.checked[link],
 	}

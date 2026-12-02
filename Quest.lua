@@ -155,7 +155,8 @@ function Quest.Look()
 			if v then
 				-- (ns.Verdict's table is a shared one: what is needed of it is copied.)
 				it.v = { usable = v.usable, gain = v.gain, pct = v.pct, far = v.far, empty = v.empty, group = v.group,
-					score = v.score, atLevel = v.atLevel, reason = v.reason, offHand = v.offHand, twoHand = v.twoHand }
+					score = v.score, atLevel = v.atLevel, reason = v.reason, offHand = v.offHand, twoHand = v.twoHand,
+					against = v.against }
 			elseif why == "pending" then
 				waiting = true
 			end

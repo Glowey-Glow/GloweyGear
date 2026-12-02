@@ -517,6 +517,9 @@ function Compare.Evaluate(rec, ctx, opts, out)
 	out.offHand = group == "OFFHAND"
 	out.slot = group and Compare.SLOT_OF[group] or nil
 	out.score, out.base, out.gain, out.pct, out.far, out.empty, out.replaces = 0, 0, 0, nil, false, false, nil
+	-- (What it's measured against, when that isn't its own group: "TWOHAND" while a two-hander is
+	-- worn, "WEAPONS" for a two-hander against a main hand and an off hand. Marks.YourName.)
+	out.against = nil
 
 	local usable, reason, atLevel = false, "armor", rec.minLevel or 0
 	if group then usable, reason, atLevel = Score.Usable(rec, ctx, ctx) end
@@ -556,6 +559,11 @@ function Compare.Evaluate(rec, ctx, opts, out)
 	elseif WEAPONS[group] then
 		local gone = excludedItem(ctx, exclude)
 		local set, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, gone)
+		if usingTwo then
+			out.against = "TWOHAND"
+		elseif group == "TWOHAND" then
+			out.against = (pairMain and pairOff) and "WEAPONS" or "MAINHAND"
+		end
 		local w16, w17 = ctx.wornRec[16], ctx.wornRec[17]
 		-- (A unique-equipped candidate is never set beside an owned copy of itself.)
 		local notID = rec.unique and rec.id or nil

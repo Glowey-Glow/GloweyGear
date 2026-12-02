@@ -840,4 +840,13 @@ T.case("rows trickling in after the list was scored paint once a second at most"
 	w.fire("AUCTION_HOUSE_CLOSED")
 end)
 
+T.case("the chat line names what a two-hander would replace", function()
+	local r = { group = "MAINHAND", twoHand = true, against = "WEAPONS", name = "Brutal War Axe", link = "item:1",
+		quality = 2, price = 9015, gain = 2, pct = 7.2 }
+	local line = Alert.Line(r)
+	T.check(line:find("for your Main Hand and Off Hand", 1, true) ~= nil, "both hands, not Main Hand: " .. line)
+	r.against = nil; r.twoHand = nil
+	T.check(Alert.Line(r):find("for your Main Hand (", 1, true) ~= nil, "a one-hander: its own hand")
+end)
+
 return T.done()

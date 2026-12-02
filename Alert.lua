@@ -72,7 +72,8 @@ end
 
 function Alert.Line(row)
 	local M = ns.Marks
-	local slot = M and M.SlotName(row.group) or row.group
+	-- (What it would replace: "your Main Hand and Off Hand" for a two-hander against both hands.)
+	local slot = M and (M.YourName and M.YourName(row) or M.SlotName(row.group)) or row.group
 	local gain = ns.Window and ns.Window.GainText(row) or ""
 	local money = ns.Money and ns.Money(row.price) or tostring(row.price)
 	return L["New best upgrade for sale: %s for your %s (%s, %s)."]:format(Alert.Link(row), slot, gain, money)

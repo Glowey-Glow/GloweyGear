@@ -2,6 +2,8 @@
 
 ## Pilot (not released)
 
+- A two-handed weapon is called Two-Hand everywhere, as its tooltip says (Gear Advisor, Upgrades for Sale, the tooltip row and the chat line), and is measured against what it would replace: "better than your Main Hand and Off Hand", or "your Two-Hand" while you hold one. The DPS row and sentences say Weapon DPS when a two-hander is involved.
+
 - Gear Advisor: a new What It Does for You table shows what the item's stat changes do on your character sheet, now and with it on (Health, Mana, Attack Power, Ranged Attack Power, Melee and Spell Crit Chance, Armor, and "about" for Dodge Chance and Mana Every 5 Seconds), worked out with the game's own sums; only rows that change show. How It's Worked Out now reads: the highest contributor with its points and its share of the percent, the total points and the percent, then one sentence on what replacing your item gives and takes ("…: 25% better in all"); the summary and "You give up" lines above the table are folded into it. Value Each shows two figures ("0.63", "2.1 per 100"), a stat your spec has no use for is dim with "No use to <spec>", and the Total row shows only when it differs from Gain (the hit cap, a second weapon).
 - Max Price per Item and Max Spend for All Slots take gold, silver and copper: type 1g 50s 25c, 50s or 25c (a plain number is still gold). The boxes show the amount in coins, the - and + steps go down to 10 silver, and the options page has the same boxes in place of the sliders, which could only show whole gold.
 - Gains say what they are: "12% better" on Upgrades for Sale's rows, the Gear Advisor and the chat alert (was "+12%"), and "12% better than your Chest" on the tooltip row (was "+12% over your Chest").
