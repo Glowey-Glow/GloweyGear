@@ -90,6 +90,8 @@ w.load("Looks.lua")
 local Advisor, Looks, Stats, Compare = NS.Advisor, NS.Looks, NS.Stats, NS.Compare
 T.check(type(Looks) == "table" and type(Looks.Paint) == "function", "Looks.lua is loaded")
 
+rawset(_G, "CreateColor", function(r, g, b, a) return { r = r, g = g, b = b, a = a } end)
+local SHADE = { off = false, record = function(tex, o, lo, hi) tex.grad = { o = o, lo = lo, hi = hi } end }
 -- The frames: IsVisible follows the parent chain; Line regions (Frame:CreateLine) record their ends.
 local lines = 0
 local makeFrame = CreateFrame
@@ -104,9 +106,21 @@ rawset(_G, "CreateFrame", function(kind, name, parent, template)
 		end
 		return true
 	end
+	-- (Textures record their gradient, color and draw layer; SHADE.off: a client without
+	-- SetGradient.)
+	function f:CreateTexture(_, layer, _, sub)
+		local t = w.widget(self)
+		t.layer, t.sub = layer, sub
+		t.SetColorTexture = function(tex, r, g, b, a) tex.color = { r, g, b, a } end
+		t.SetGradient = SHADE.off and false or SHADE.record
+		return t
+	end
 	function f:CreateLine()
 		lines = lines + 1
 		local l = w.widget(self)
+		l.SetThickness = function(region, n) region.thick = n end
+		l.SetColorTexture = function(region, r, g, b, a) region.color = { r, g, b, a } end
+		l.SetDrawLayer = function(region, layer, sub) region.layer, region.sub = layer, sub end
 		l.SetStartPoint = function(region, _, _, x, y) region.from = { x, y } end
 		l.SetEndPoint = function(region, _, _, x, y) region.to = { x, y } end
 		return l
@@ -243,14 +257,83 @@ T.case("the model: an empty slot", function()
 	T.eq(#m.say, 1, "one line: nothing is given up")
 end)
 
-T.case("the Stat Graph: six corners, the changes first, as shares of the bigger of now and new", function()
+-- The user's case (2026-12-01): a level 18 Frost mage, Windsong Bangles (Spell Damage 1, Healing 1)
+-- worn, Greenweave Bracers of the Whale (Stamina 3, Spirit 3) in the bags.
+local WINDSONG = gear({ name = "Windsong Bangles", equipLoc = "INVTYPE_WRIST", subclassID = 1, raw = { ITEM_MOD_SPELL_POWER_SHORT = 1 } })
+local GREENWEAVE = gear({ name = "Greenweave Bracers of the Whale", equipLoc = "INVTYPE_WRIST", subclassID = 1,
+	raw = { ITEM_MOD_STAMINA_SHORT = 3, ITEM_MOD_SPIRIT_SHORT = 3 } })
+local FROST = { STA = 0.46, INT = 0.48, SPI = 0.45, SPELL_DMG_ARCANE = 0.22, SPELL_DMG_FIRE = 0.31, SPELL_DMG_FROST = 0.47,
+	SPELL_CRIT = 0.97, MP5 = 0.89, SPELL_DMG = 0.5 }
+
+-- No meaningless corner: each one changes, or the spec weighs it and an item or the character has it.
+local function meaningful(axes, weights, label)
+	for _, a in ipairs(axes) do
+		local wt = weights[a.stat] or 0
+		T.check(a.changed or wt > 0, label .. ": " .. a.stat .. " changes or is weighed")
+		T.check(a.changed or a.now ~= 0 or ({ STR = 1, AGI = 1, STA = 1, INT = 1, SPI = 1 })[a.stat],
+			label .. ": " .. a.stat .. " is on an item or the character")
+	end
+end
+
+T.case("the Stat Graph: the stats that change, then the spec's most weighted the character has, 5 to 8, in families", function()
 	reset()
-	local ex = explain(NEW_SHOULDERS, ctx({ [3] = OLD_SHOULDERS }))
-	local axes = Looks.Graph(ex, W)
-	T.eq(#axes, 6, "six corners")
-	T.eq(axes[1].stat, "STR", "Strength first"); T.eq(axes[1].vNew, 1, "new: all of it"); T.near(axes[1].vNow, 2 / 6, "now: 2 of 6")
-	T.eq(axes[3].stat, "AGI", "Agility"); T.eq(axes[3].vNew, 0, "a dent: none on the new one"); T.eq(axes[3].vNow, 1, "all of it now")
-	for i = 4, 6 do T.eq(axes[i].vNow + axes[i].vNew, 0, "a weighted stat that doesn't change: at the middle") end
+	local c = ctx({ [9] = WINDSONG }, "MAGE", FROST)
+	local ex = explain(GREENWEAVE, c)
+	local axes = Looks.Graph(ex, c)
+	T.check(#axes >= 5 and #axes <= 8, "five to eight corners (" .. #axes .. ")")
+	local by = {}
+	for _, a in ipairs(axes) do by[a.stat] = a end
+	for _, stat in ipairs({ "STA", "SPI", "SPELL_DMG", "HEAL" }) do T.check(by[stat] and by[stat].changed, stat .. " changes: a corner") end
+	T.check(by.INT and not by.INT.changed, "Intellect, the most weighted stat the character has, makes five")
+	T.eq(by.SPELL_DMG_FIRE, nil, "no Fire Damage: neither item nor the character has any")
+	T.eq(by.SPELL_DMG_ARCANE, nil, "no Arcane Damage either")
+	meaningful(axes, FROST, "Frost mage")
+	-- (Per corner: the bigger of the two at the rim; what doesn't change at the middle ring.)
+	T.eq(by.STA.vNew, 1, "Stamina 0 -> 3: the new one at the rim"); T.eq(by.STA.vNow, 0, "and none now: the middle")
+	T.eq(by.SPELL_DMG.vNow, 1, "Spell Damage 1 -> 0: now at the rim"); T.eq(by.SPELL_DMG.vNew, 0, "new at the middle")
+	T.eq(by.INT.vNow, Looks.GRAPH_MID, "Intellect doesn't change: the middle ring"); T.eq(by.INT.vNew, by.INT.vNow, "the same for both")
+	for _, a in ipairs(axes) do
+		if a.changed then T.eq(math.max(a.vNow, a.vNew), 1, a.stat .. ": the bigger reaches the rim") end
+	end
+	T.eq(by.STA.label, "+3", "Stamina's change: +3"); T.eq(by.SPELL_DMG.label, "-1", "Spell Damage's: -1")
+	T.eq(by.SPELL_DMG.loss, true, "a loss"); T.eq(by.STA.gain, true, "a gain")
+	-- (In families: a family's corners side by side.)
+	local fams, last = {}, nil
+	for _, a in ipairs(axes) do
+		local f = Looks.FAMILY_OF[a.stat]
+		if f ~= last then
+			T.check(not fams[f], "the " .. tostring(f) .. " corners side by side")
+			fams[f], last = true, f
+		end
+	end
+	T.eq(Looks.FAMILY_OF.SPI, Looks.FAMILY_OF.INT, "Spirit beside Intellect, Spell Damage and Healing")
+	-- (Many changes: at most eight, nothing added.)
+	local worn = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 1 } })
+	local many = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 9, ITEM_MOD_AGILITY_SHORT = 8, ITEM_MOD_STAMINA_SHORT = 7,
+		RESISTANCE0_NAME = 300, ITEM_MOD_INTELLECT_SHORT = 5, ITEM_MOD_SPIRIT_SHORT = 4, ITEM_MOD_HIT_RATING_SHORT = 10,
+		ITEM_MOD_CRIT_RATING_SHORT = 6, ITEM_MOD_ATTACK_POWER_SHORT = 20 } })
+	local c2 = ctx({ [5] = worn }, "WARRIOR", W)
+	local big = Looks.Graph(explain(many, c2), c2)
+	T.eq(#big, 8, "nine changes: eight corners")
+	for _, a in ipairs(big) do T.check(a.changed, a.stat .. ": a change") end
+	-- (The shoulders: four change, one weighted stat the character has makes five.)
+	local c3 = ctx({ [3] = OLD_SHOULDERS })
+	local sh = Looks.Graph(explain(NEW_SHOULDERS, c3), c3)
+	T.eq(#sh, 5, "the shoulders: five corners")
+	meaningful(sh, W, "shoulders")
+end)
+
+T.case("the Power bars: the bigger of now and new fills the bar; what stays, then the gain or the loss", function()
+	local p = Looks.BarParts(1, 0)
+	T.eq(p.keep, 0, "1 -> 0: nothing stays"); T.eq(p.from, 0, "the loss from the start"); T.eq(p.to, 1, "over the whole of what was 1")
+	T.eq(p.tone, "BAD", "in BAD")
+	p = Looks.BarParts(2, 6)
+	T.near(p.keep, 1 / 3, "2 -> 6: a third stays"); T.near(p.from, 1 / 3, "the gain from there"); T.eq(p.to, 1, "to the end")
+	T.eq(p.tone, "GOOD", "in GOOD")
+	p = Looks.BarParts(3, 1)
+	T.near(p.keep, 1 / 3, "3 -> 1: a third stays"); T.eq(p.to, 1, "the loss up to what was 3"); T.eq(p.tone, "BAD", "BAD")
+	p = Looks.BarParts(0, 0)
+	T.eq(p.tone, nil, "0 -> 0: nothing to show")
 end)
 
 -- =============================================================================================
@@ -263,15 +346,19 @@ local function frames()
 		if fr.name == "GloweyGearAdvisorView" then view = fr end
 	end
 end
-local function open(worn, bag)
+local otherWho = false
+local function open(worn, bag, who)
 	reset()
 	w.DUI.Char = nil
 	rawset(_G, "CharacterFrame", false)
-	WORLD.class, WORLD.level = "WARRIOR", 60
-	WORLD.trees = { { name = "Arms", spent = 0 }, { name = "Fury", spent = 31 }, { name = "Protection", spent = 0 } }
+	WORLD.class, WORLD.level = who and who.class or "WARRIOR", who and who.level or 60
+	WORLD.trees = who and who.trees or { { name = "Arms", spent = 0 }, { name = "Fury", spent = 31 }, { name = "Protection", spent = 0 } }
 	w.set("advisorTab", false)
 	WORLD.worn = worn
 	WORLD.bags = { bag }
+	-- (Another character, or back from one: its class, level and spec read again, as at a level-up.)
+	if who or otherWho then w.fire("PLAYER_LEVEL_UP") end
+	otherWho = who ~= nil
 	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
 	Advisor.Open({ key = Stats.Key(bag), kind = "bags" })
 	w.frames(3)
@@ -402,8 +489,8 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 				T.check(#s.status >= 1 and #s.status <= 5, at .. ": Status lines")
 				T.check(#s.power >= 1 and #s.power <= 3, at .. ": Power bars")
 				T.check((s.segments or 0) >= 1, at .. ": each change on a bar in GOOD or BAD")
-				T.eq(s.graph.axes, 6, at .. ": a hexagon")
-				T.eq(s.graph.fills, 6, at .. ": the new shape filled, six triangles")
+				T.check(s.graph.axes >= 5 and s.graph.axes <= 8, at .. ": five to eight corners (" .. s.graph.axes .. ")")
+				T.eq(s.graph.fills, s.graph.axes, at .. ": the new shape filled, a wedge for each corner")
 				T.check(s.graph.lines >= 30, at .. ": rings, spokes, outlines and the dashed now (" .. s.graph.lines .. " lines)")
 				local l = Looks.D.pool.line and Looks.D.pool.line[1]
 				T.check(lines > 0 and l and l.from and l.to, at .. ": drawn with Line regions (" .. lines .. " made)")
@@ -414,6 +501,198 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 	-- (The bar's fill takes the stat's color.)
 	local bar = Looks.D.pool.bar and Looks.D.pool.bar[1]
 	T.check(bar and bar.fill.color and bar.fill.color[1] > 0, "a Power bar in its stat's color")
+	w.set("advisorLook", nil)
+end)
+
+-- Every shown piece of a pool.
+local function pool(kind)
+	local out = {}
+	for _, r in ipairs(Looks.D.pool[kind] or {}) do if r.shown then out[#out + 1] = r end end
+	return out
+end
+local function same(c, want, label)
+	T.check(c and want and math.abs(c.r - want[1]) < 1e-6 and math.abs(c.g - want[2]) < 1e-6 and math.abs(c.b - want[3]) < 1e-6,
+		label .. " (" .. (c and ("%.2f %.2f %.2f"):format(c.r, c.g, c.b) or "none") .. ")")
+end
+local MAGE18 = { class = "MAGE", level = 18,
+	trees = { { name = "Arcane", spent = 0 }, { name = "Fire", spent = 0 }, { name = "Frost", spent = 10 } } }
+
+T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, losses in BAD, the changes marked", function()
+	w.set("advisorLook", "rpg")
+	open({ [9] = WINDSONG }, GREENWEAVE, MAGE18)
+	T.eq(Advisor.S.shown, "rpg", "the Frost mage's bracers in Classic RPG")
+	local g = Looks.shown.graph
+	T.check(g.axes >= 5 and g.axes <= 8, "five to eight corners (" .. g.axes .. ")")
+	local has = {}
+	for _, stat in ipairs(g.stats) do has[stat] = true end
+	T.check(has.STA and has.SPI and has.SPELL_DMG, "Stamina, Spirit and Spell Damage")
+	T.check(not has.SPELL_DMG_FIRE and not has.SPELL_DMG_ARCANE, "no Fire or Arcane Damage: nobody has any")
+	-- (The wedges: one per corner, each from its stat's color to the next's, about 0.55.)
+	T.eq(g.mode, "fill", "filled")
+	local wedges = pool("wedge")
+	T.eq(#wedges, g.axes, "a wedge for each corner")
+	for i, t in ipairs(wedges) do
+		local from, to = g.stats[i], g.stats[i % g.axes + 1]
+		T.eq(t.grad and t.grad.o, "HORIZONTAL", "wedge " .. i .. ": a horizontal gradient")
+		same(t.grad and t.grad.lo, Looks.STAT_COLOR[from], "wedge " .. i .. ": its left edge in " .. from .. "'s color")
+		same(t.grad and t.grad.hi, Looks.STAT_COLOR[to], "wedge " .. i .. ": its right edge in " .. to .. "'s color")
+		T.check(t.grad and math.abs(t.grad.lo.a - 0.55) < 0.06, "wedge " .. i .. ": about 0.55 alpha")
+		T.eq(g.wedges[i].from, from, "the wedge's stats, in order")
+	end
+	local depth = pool("wedgedepth")
+	T.eq(#depth, g.axes, "a depth wedge over each")
+	T.check(depth[1] and depth[1].grad and depth[1].grad.o == "VERTICAL" and depth[1].grad.hi.a >= 0.4 and depth[1].grad.lo.a == 0,
+		"dark at the middle, clear at the rim")
+	T.check(depth[1] and wedges[1] and depth[1].sub > wedges[1].sub, "over the color")
+	-- (Losses shaded in BAD on the corners that go down, and only there.)
+	T.check((g.losses.SPELL_DMG or 0) > 0, "Spell Damage's loss shaded")
+	T.eq(g.losses.STA, nil, "no shade on Stamina, a gain")
+	local shades = pool("lossshade")
+	T.eq(#shades, g.shades, "the shades drawn")
+	T.check(shades[1] and shades[1].color[1] == 1 and shades[1].color[2] == 0 and math.abs(shades[1].color[4] - 0.35) < 0.06,
+		"in BAD, about 0.35")
+	T.check(shades[1] and depth[1] and shades[1].sub > depth[1].sub, "over the gem")
+	-- (Now: a dashed 2 px outline in the VALUE ink at about 0.8, above the rings and the rim.)
+	T.eq(g.outline, "dashed", "now: dashed")
+	local nowLines, ringSub = 0, nil
+	for _, l in ipairs(pool("line")) do
+		if l.sub == 4 and l.thick == 2 and l.color and l.color[1] == 1 and l.color[2] == 1 and math.abs(l.color[4] - 0.8) < 0.06 then
+			nowLines = nowLines + 1
+		end
+		if l.color and l.color[1] == 0.5 then ringSub = l.sub end
+	end
+	T.check(nowLines >= g.axes, "the now outline, dashed, over the rings and the rim (" .. nowLines .. " dashes)")
+	T.eq(ringSub, 0, "rings and spokes under it")
+	-- (Dots and "+3" / "-1" by the names, in the stat's color or BAD.)
+	local marks = {}
+	for _, mk in ipairs(g.marks) do marks[mk.stat] = mk end
+	T.eq(marks.STA and marks.STA.text, "+3", "Stamina +3"); T.eq(marks.STA and marks.STA.color, Looks.STAT_COLOR.STA, "in Stamina's color")
+	T.eq(marks.SPELL_DMG and marks.SPELL_DMG.text, "-1", "Spell Damage -1")
+	T.check(marks.SPELL_DMG and marks.SPELL_DMG.color[1] == 1 and marks.SPELL_DMG.color[2] == 0, "a loss's mark in BAD")
+	T.check(shownText("+3") and shownText("-1"), "the changes written")
+	local dots, changed = pool("dot"), 0
+	for _, stat in ipairs(g.stats) do if marks[stat] then changed = changed + 1 end end
+	T.eq(#dots, changed, "a dot on each corner that changes")
+	T.check(dots[1] and dots[1].layer == "OVERLAY", "over everything")
+	-- (The key: Now an outline, New a gradient swatch.)
+	T.eq(Looks.shown.legend.new, "gradient", "New: a swatch of the gem's colors")
+	T.check(pool("swatch")[1] and pool("swatch")[1].grad, "shaded")
+	inside("rpg, Frost mage")
+	-- (No SetGradient on this client: outlines alone, the new one in the stats' colors.)
+	SHADE.off = true
+	for _, list in pairs(Looks.D.pool) do for _, t in ipairs(list) do if t.layer then t.SetGradient = false end end end
+	Advisor.Paint()
+	g = Looks.shown.graph
+	T.eq(g.mode, "outline", "no gradients: outlines only")
+	T.eq(#pool("wedge"), 0, "no wedges"); T.eq(#pool("lossshade"), 0, "no shades"); T.eq(g.fills, 0, "nothing filled")
+	local colored = {}
+	for _, l in ipairs(pool("line")) do
+		for _, stat in ipairs(g.stats) do
+			local c = Looks.STAT_COLOR[stat]
+			if l.thick == 2 and l.color and c and l.color[1] == c[1] and l.color[2] == c[2] and l.color[3] == c[3] then colored[stat] = true end
+		end
+	end
+	for _, stat in ipairs(g.stats) do T.check(colored[stat], "the new outline in " .. stat .. "'s color") end
+	T.eq(Looks.shown.legend.new, "swatch", "New: a plain swatch")
+	SHADE.off = false
+	for _, list in pairs(Looks.D.pool) do for _, t in ipairs(list) do if t.layer then t.SetGradient = SHADE.record end end end
+	w.set("advisorLook", nil)
+end)
+
+T.case("Classic RPG's Power bars: SP 1 -> 0 is an empty bar, red over what was 1, labeled 0 and -1", function()
+	w.set("advisorLook", "rpg")
+	open({ [9] = WINDSONG }, GREENWEAVE, MAGE18)
+	local bars = Looks.shown.bars
+	local sp = bars.SPELL_DMG or bars.HEAL
+	T.check(sp, "a bar for what is given up")
+	if sp then
+		T.eq(sp.keep, 0, "nothing stays"); T.eq(sp.tone, "BAD", "the loss in BAD")
+		T.eq(sp.segX, 0, "from the start"); T.eq(sp.segW, sp.width, "over the whole of what was 1")
+		T.eq(sp.label.value, "0", "labeled 0"); T.eq(sp.label.change, "-1", "and -1"); T.eq(sp.label.tone, "BAD", "in BAD")
+	end
+	local sta = bars.STA or bars.SPI
+	T.check(sta and sta.tone == "GOOD" and sta.segX == 0 and sta.segW == sta.width, "0 -> 3: all of it a gain, in GOOD")
+	T.eq(sta and sta.label.change, "+3", "+3")
+	-- (The shoulders: Strength 2 -> 6, a third in Strength's color, the rest GOOD.)
+	open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
+	local str = Looks.shown.bars.STR
+	T.near(str.keep, 1 / 3, "Strength: a third stays"); T.eq(str.tone, "GOOD", "the gain in GOOD")
+	T.eq(str.segX + str.segW, str.width, "up to the end")
+	local first = Looks.D.pool.bar[1]
+	T.near(first.value, Looks.shown.bars[Looks.shown.power[1]].keep, "the bar's own fill is what stays")
+	w.set("advisorLook", nil)
+end)
+
+T.case("Trading Cards: the winner's ribbon stays inside the card and the detail", function()
+	w.set("advisorLook", "cards")
+	for _, width in ipairs({ 720, 560 }) do
+		open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
+		panel.width = width
+		Advisor.Paint()
+		local b = Looks.shown.ribbonBox
+		T.check(b, width .. ": a ribbon")
+		if b then
+			T.check(b.x >= b.cardX and b.x + b.w <= b.cardX + b.cardW,
+				width .. ": inside the card (" .. b.x + b.w .. " <= " .. b.cardX + b.cardW .. ")")
+			T.check(b.x + b.w <= view.detailChild.width, width .. ": inside the detail")
+			T.check(b.y >= 0, width .. ": not above the detail's top")
+		end
+	end
+	panel.width = 720
+	w.set("advisorLook", nil)
+end)
+
+T.case("Stat Chips: the price once, on the verdict's line", function()
+	w.set("advisorLook", "chips")
+	for _, width in ipairs({ 720, 560 }) do
+		open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
+		panel.width = width
+		Advisor.Paint()
+		local price, n = Looks.shown.model.price, 0
+		for kind, list in pairs(Looks.D.pool) do
+			if kind:find("^text") then
+				for _, t in ipairs(list) do if t.shown and t.words == price then n = n + 1 end end
+			end
+		end
+		T.eq(n, 1, width .. ": " .. price .. " once")
+	end
+	panel.width = 720
+	w.set("advisorLook", nil)
+end)
+
+T.case("Prices Outdated: a line above the list in the warning ink, covering no row, in every look", function()
+	local Window = NS.Window
+	local picks, age = Window.Picks, NS.Market.Age
+	NS.Market.Age = function() return 30 * 3600 end
+	for _, look in ipairs({ "cards", "chips", "rpg" }) do
+		w.set("advisorLook", look)
+		open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
+		local rec = Stats.Of(NEW_SHOULDERS)
+		Window.Picks = function() return { groups = { SHOULDER = { { key = rec.key, link = NEW_SHOULDERS, name = rec.name,
+			quality = rec.quality, gain = 3, pct = 20, price = 10500 } } } } end
+		WORLD.bags = {}
+		w.fire("BAG_UPDATE_DELAYED"); w.advance(0.4)
+		Advisor.Open({ group = "SHOULDER", key = Stats.Key(NEW_SHOULDERS), kind = "sale" })
+		w.frames(2)
+		T.eq(Advisor.S.sel, "sale:" .. Stats.Key(NEW_SHOULDERS), look .. ": the one for sale")
+		local note = view.staleNote
+		T.check(note and note.shown, look .. ": the note shows")
+		T.check(note and note.words and note.words:find("Prices Outdated", 1, true) and note.words:find("Scan the Auction House again", 1, true),
+			look .. ": Prices Outdated, and what to do")
+		T.check(note and note.color and note.color[1] == 1 and note.color[2] == 0.8, look .. ": in the warning ink")
+		T.check(not (view.list.outdatedOver and view.list.outdatedOver.shown), look .. ": nothing laid over the list")
+		if note and note.points[1] then
+			local noteTop, listTop = -note.points[1][5], -view.list.points[1][5]
+			T.check(listTop >= noteTop + 13, look .. ": the list starts under the note (" .. listTop .. " >= " .. noteTop + 13 .. ")")
+			T.eq(-view.detail.points[1][5], noteTop, look .. ": the detail stays where it was")
+		end
+	end
+	-- (A fresh list: no note.)
+	NS.Market.Age = function() return 60 end
+	Advisor.Paint()
+	T.check(view.staleNote and view.staleNote.shown == false, "a fresh list: no note")
+	Window.Picks, NS.Market.Age = picks, age
+	WORLD.bags = {}
 	w.set("advisorLook", nil)
 end)
 

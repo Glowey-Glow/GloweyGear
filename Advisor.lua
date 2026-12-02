@@ -1499,6 +1499,10 @@ local function BuildView()
 	f.lookButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.empty = API.Text(f.listChild, "body", "LEFT")
 	f.empty:SetWordWrap(true)
+	-- (Prices Outdated: a line of its own above the list, covering nothing.)
+	f.staleNote = API.Text(f, "small", "LEFT")
+	f.staleNote:SetWordWrap(true)
+	f.staleNote:Hide()
 	f.rule = f:CreateTexture(nil, "ARTWORK")
 	f.rule:SetColorTexture(1, 1, 1, 0.06)
 	f.rule:SetWidth(1)
@@ -1605,9 +1609,27 @@ local function PaintNow()
 		picked = list[1]
 		S.sel = Advisor.Id(picked)
 	end
+	-- ("Prices Outdated" on a line above the list while any of its rows is for sale from an old
+	-- list, in the warning ink: never laid over the rows.)
+	local listTop = top
+	local stale = false
+	if S.outdated then
+		for _, e in ipairs(list) do if e.kind == "sale" or e.kind == "set" then stale = true end end
+	end
+	if stale then
+		f.staleNote:ClearAllPoints()
+		f.staleNote:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
+		f.staleNote:SetWidth(listW - 12)
+		f.staleNote:SetText(L["%s: %s"]:format(L["Prices Outdated"], L["Scan the Auction House again to update them."]))
+		ink(f.staleNote, C.WARN or { 1, 0.76, 0.28 })
+		f.staleNote:Show()
+		listTop = top + math.ceil(f.staleNote:GetStringHeight() or 12) + 6
+	else
+		f.staleNote:Hide()
+	end
 	f.list:ClearAllPoints()
-	f.list:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE - 6, -top)
-	f.list:SetSize(listW, H - top - EDGE)
+	f.list:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE - 6, -listTop)
+	f.list:SetSize(listW, H - listTop - EDGE)
 	f.listChild:SetWidth(listW)
 	local y, first, aimed = 0, nil, nil
 	if #list == 0 then
@@ -1644,11 +1666,8 @@ local function PaintNow()
 	f.listChild:SetHeight(math.max(1, y))
 	Fit(f.list, y)
 	f.first = first
-	-- ("Prices Outdated" over the list while any of its rows is for sale from an old list.)
-	local anyDim = false
-	for _, r in ipairs(rows) do if r:IsShown() and r.dimmed then anyDim = true end end
-	local W2 = ns.Window
-	if W2 and W2.OutdatedOver then W2.OutdatedOver(f.list, anyDim, C) end
+	-- (An overlay over the list from before: never shown here any more.)
+	if f.list.outdatedOver then f.list.outdatedOver:Hide() end
 
 	-- The rule between, and the detail.
 	f.rule:ClearAllPoints()
