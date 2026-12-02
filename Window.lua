@@ -1884,13 +1884,23 @@ function Window.PaintProgress()
 	local f = Window.frame
 	if not f or not f:IsShown() then return end
 	local facts = Facts()
-	if facts.sweep and f.bar:IsShown() then Window.PaintBar(f, facts.sweep) end
+	if facts.sweep and f.bar:IsShown() then
+		-- (Words that now take another line, as "%d items found" grows: laid out again, once, so
+		-- they never run up into what sits above them.)
+		local before = f.barText:GetStringHeight()
+		Window.PaintBar(f, facts.sweep)
+		if f.barText:GetStringHeight() ~= before then return Paint() end
+	end
 	f.sub:SetText(SubText(facts))
 	-- (Check Prices' count, set in place: one line, the same height.)
 	local checking = Window.CheckingText()
 	if checking and f.checkNote:IsShown() then f.checkNote:SetText(checking) end
 	local key, text = Window.EmptyState(facts)
-	if key and f.empty:IsShown() then f.empty:SetText(text) end
+	if key and f.empty:IsShown() then
+		local before = f.empty:GetStringHeight()
+		f.empty:SetText(text)
+		if f.empty:GetStringHeight() ~= before then return Paint() end
+	end
 end
 
 Paint = function()

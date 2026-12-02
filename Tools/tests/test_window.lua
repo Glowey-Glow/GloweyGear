@@ -884,6 +884,19 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(NS.Sweep.Running(), true, "a click starts the scan")
 	T.eq(f.scan.text:GetText(), NS.L["Stop Scan"], "the button stops it now"); T.check(f.bar:IsShown(), "and the bar shows")
 	T.check(f.barText:GetText():find("categories", 1, true), "with how far it is: " .. tostring(f.barText:GetText()))
+	-- (Its words grow a line as the count grows: laid out again then, and only then.)
+	local perfCount, paints = NS.Perf.Count, 0
+	NS.Perf.Count = function(name, k) if name == "paint" then paints = paints + 1 end return perfCount(name, k) end
+	w.advance(1); NS.Fire("SweepProgress")
+	T.eq(paints, 0, "progress alone: the words set in place")
+	local oneLine, asked = f.barText.GetStringHeight, 0
+	f.barText.GetStringHeight = function() asked = asked + 1; return asked == 1 and 13 or 26 end
+	w.advance(1); NS.Fire("SweepProgress")
+	T.eq(paints, 1, "a second line: the window laid out again")
+	w.advance(1); NS.Fire("SweepProgress")
+	T.eq(paints, 1, "the same two lines: in place again")
+	NS.Perf.Count = perfCount
+	f.barText.GetStringHeight = oneLine
 	f.scan:Click()
 	T.eq(NS.Sweep.Running(), false, "a second click pauses it")
 	T.eq(f.scan.text:GetText(), NS.L["Resume Scan"], "and the button goes on with it"); T.check(f.bar:IsShown(), "the bar stays")
