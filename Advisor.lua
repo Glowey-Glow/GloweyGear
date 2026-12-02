@@ -8,6 +8,7 @@
 -- The logic the tests cover is pure and at the top of the file:
 --   Advisor.Explain(c)        -> ex: the stat-by-stat comparison of what goes on and what comes off
 --   Advisor.Words(ex, w)      -> { { id, text }, ... }: the sentences that say it in plain words
+--   Advisor.Effects(ex)       -> rows: what it does on the character sheet (the game's numbers)
 --   Advisor.Sort(list)        -> the picks in slot order, what is owned first in a slot
 --   Advisor.Amount(stat, n, signed), Advisor.Points(n), Advisor.Weight(stat, w), Advisor.StatName(stat)
 --
@@ -18,9 +19,12 @@
 -- (Quest.Best). Clicking one (A on a controller) shows on the right: the item, what it replaces
 -- (worn or in the bags, or Empty Slot) and what stays on or goes on with it (the other hand), a table
 -- of every stat that changes (yours, the new total, the change, the spec's weight and what the change
--- is worth: change x weight), the total, the hit cap's share when hit past the cap counts for less,
--- and sentences that explain it: what it adds the most, how the score and the percent are worked out,
--- what it costs and what each gold buys, its item level against yours, how it binds. Hovering an item
+-- is worth: change x weight), the gain (with the stats' total and the hit cap's share above it when
+-- hit past the cap counts for less), what the change does on the character sheet ("What It Does
+-- for You": health, attack power, crit, armor... now and with it on: Advisor.Effects), and
+-- sentences that explain it: the highest contributor and its share of the percent, the total
+-- points and the percent, what replacing gives and takes, how points are made, what it costs and
+-- what each gold buys, its item level against yours, how it binds. Hovering an item
 -- shows its tooltip (the game's, so Daylight UI's Rich card) with Gear's comparison beside it
 -- (CompareTip.lua), placed beside the window (Host.PlaceTip).
 --
@@ -150,14 +154,24 @@ function Advisor.PriceText(money, perGold)
 	return L["It costs %s on the Auction House."]:format(money)
 end
 
--- A weight as the Stat Weights page shows it: per point, per 1% for the percent stats, and per 100
--- for armor, health and mana ("0.5 per 100").
+-- A number to two significant figures, and never fewer whole digits ("0.63", "2.1", "12", "150").
+function Advisor.Figures(x)
+	x = tonumber(x) or 0
+	if x == 0 or x ~= x then return "0" end
+	local a = math.abs(x)
+	local places = math.max(0, 1 - math.floor(math.log10(a) + 1e-9))
+	local text = trim(("%." .. places .. "f"):format(a))
+	if text == "0" then return "0" end
+	return (x < 0 and "-" or "") .. text
+end
+
+-- A weight as the stat table shows it, to two significant figures: per point, per 1% for the
+-- percent stats, and per 100 for armor, health and mana ("2.1 per 100"). (The Stat Weights page
+-- keeps the full number; two figures are enough to follow the sum here.)
 function Advisor.Weight(stat, w)
 	w = tonumber(w) or 0
-	local fmt = ns.MyWeights and ns.MyWeights.Format
-	local function f(x) return fmt and fmt(x) or trim(("%.4f"):format(x)) end
-	if UNIT[stat] == "hundred" then return L["%s per 100"]:format(f(w * 100)) end
-	return f(w)
+	if UNIT[stat] == "hundred" then return L["%s per 100"]:format(Advisor.Figures(w * 100)) end
+	return Advisor.Figures(w)
 end
 
 -- The lines, biggest worth first (gains before losses of the same size), then in the Stat Weights
@@ -290,52 +304,63 @@ local function both(list, f)
 	if #list == 1 then return f(list[1]) end
 	return L["%s and %s"]:format(f(list[1]), f(list[2]))
 end
+-- "A, B and C": every one of them.
+local function listOf(list)
+	if #list == 0 then return nil end
+	local text = list[#list]
+	if #list > 1 then
+		local head = list[1]
+		for i = 2, #list - 1 do head = L["%s, %s"]:format(head, list[i]) end
+		text = L["%s and %s"]:format(head, text)
+	end
+	return text
+end
 local function named(l) return Advisor.Amount(l.stat, l.delta, true) .. " " .. Advisor.StatName(l.stat) end
-local function statOf(l) return Advisor.StatName(l.stat) end
+local function unsigned(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end
+local HIT_STAT = { HIT = true, SPELL_HIT = true }
 
 -- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
--- money(copper) -> text, level, oldLevel (item levels), levels, oldLevels (a pair's: two new, one
--- or two replaced), bind (the game's words for how it binds) }.
--- ids: summary, lost, why, how, score, percent, cap, dual, price, source, level, bind.
+-- percent(n) -> n written as the list writes a percent (Marks.Percent), money(copper) -> text,
+-- level, oldLevel (item levels), levels, oldLevels (a pair's: two new, one or two replaced),
+-- bind (the game's words for how it binds) }.
+-- ids: why (the highest contributor), score (the total), percent (the floor, when it is used),
+-- cap, dual, replace (what replacing gives and takes, and how it comes out), how, price, outdated,
+-- source, level, bind.
+-- The highest contributor's percent is its share of the item's: its points over what the percent
+-- is measured from (what is worn, or the floor), which is pct x its points / the gain, so the
+-- shares of every line (and of the hit cap's and two weapons' lines) add up to the item's percent.
 function Advisor.Words(ex, w)
 	w = w or {}
 	local out = {}
 	local function say(id, text) out[#out + 1] = { id = id, text = text } end
-	local slot = w.slot or ""
-	local top = both(ex.top, statOf)
-	if ex.empty then
-		say("summary", top and L["It fills your empty %s slot, mostly with %s."]:format(slot, top)
-			or L["It fills your empty %s slot."]:format(slot))
-	elseif ex.gain <= 0 then
-		say("summary", L["It is no upgrade over what you have for %s."]:format(slot))
-	elseif not top then
-		say("summary", L["It is better than what you have for %s."]:format(slot))
-	elseif ex.pct == nil then
-		say("summary", L["It is better than what you have for %s, mostly from %s."]:format(slot, top))
-	elseif ex.far then
-		say("summary", L["It is far better than what you have for %s, mostly from %s."]:format(slot, top))
-	else
-		say("summary", L["It is %s%% better than what you have for %s, mostly from %s."]:format(w.pct or "0", slot, top))
-	end
-	local lost = both(ex.lost, function(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end)
-	if lost and ex.gain > 0 then say("lost", L["You give up %s, but the gains outweigh it."]:format(lost)) end
-	if ex.top[1] then
-		say("why", L["The biggest reason: %s, worth %s points on this item."]:format(named(ex.top[1]), Advisor.Points(ex.top[1].value)))
-	end
-	say("how", L["Every stat gets points for how much it helps you, and we add them up."])
-	if ex.empty then
-		say("score", L["This item gets %s points. That slot is empty right now, so it all counts."]:format(Advisor.Points(ex.score)))
-	else
-		say("score", L["This item gets %s points. What you wear now gets %s. So it's %s points better."]:format(Advisor.Points(ex.score),
-			Advisor.Points(ex.base), Advisor.Points(ex.gain)))
-	end
-	if ex.pct and not ex.far and not ex.empty and ex.gain > 0 then
-		if ex.floored then
-			say("percent", L["What you wear there now barely helps you, so we compare it with a normal piece of gear instead. That's how we get %s%% better."]:format(
-				w.pct or "0"))
+	local percent = w.percent or function(n) return ("%d"):format(math.floor((tonumber(n) or 0) + 0.5)) end
+	local pct = w.pct or (ex.pct and percent(ex.pct)) or "0"
+	-- (A percent the list shows: not for an empty slot, nor one too big to say, nor no upgrade.)
+	local shown = ex.pct ~= nil and not ex.far and not ex.empty and ex.gain > 0
+	local top = ex.top[1]
+	if top and ex.gain > 0 then
+		local value, capped = top.value, false
+		-- (Hit past the cap counts for less: the share it really adds, said as up to the cap.)
+		if ex.cap < 0 and HIT_STAT[top.stat] then value, capped = math.max(0, top.value + ex.cap), true end
+		if shown then
+			local share = percent(ex.pct * value / ex.gain)
+			say("why", (capped and L["Highest contributor: %s, %s points up to the hit cap, for a %s%% increase."]
+				or L["Highest contributor: %s, %s points for a %s%% increase."]):format(named(top), Advisor.Points(value), share))
 		else
-			say("percent", L["Those extra points make it %s%% better than what you wear now."]:format(w.pct or "0"))
+			say("why", (capped and L["Highest contributor: %s, %s points up to the hit cap."]
+				or L["Highest contributor: %s, %s points."]):format(named(top), Advisor.Points(value)))
 		end
+	end
+	if ex.empty then
+		say("score", L["Total points: %s. The slot is empty, so there's nothing to compare with and no percent."]:format(
+			Advisor.Points(ex.gain)))
+	elseif shown then
+		say("score", L["Total points: %s for a %s%% increase."]:format(Advisor.Points(ex.gain), pct))
+	else
+		say("score", L["Total points: %s."]:format(Advisor.Points(ex.gain, ex.gain < 0)))
+	end
+	if shown and ex.floored then
+		say("percent", L["What you wear there now barely helps you, so we compare it with a normal piece of gear instead. That's how we get %s%% better."]:format(pct))
 	end
 	if ex.cap < 0 then
 		say("cap", L["You already have all the Hit you need, so more Hit doesn't help much: %s points taken off."]:format(Advisor.Points(-ex.cap)))
@@ -345,6 +370,37 @@ function Advisor.Words(ex, w)
 	if ex.dual and ex.dual ~= 0 then
 		say("dual", (ex.dualOn and L["Holding two weapons changes how much your Hit is worth: %s points."]
 			or L["Holding one weapon instead of two changes how much your Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
+	end
+	-- What replacing gives and takes (every stat that changes) and how it comes out.
+	local gains, losses = {}, {}
+	for _, l in ipairs(ex.lines) do
+		if l.delta > 0 then gains[#gains + 1] = named(l) else losses[#losses + 1] = unsigned(l) end
+	end
+	local news, olds = {}, {}
+	for _, p in ipairs(ex.added) do if p.new then news[#news + 1] = p.rec.name or "" end end
+	if #news == 0 then for _, p in ipairs(ex.added) do news[#news + 1] = p.rec.name or "" end end
+	for _, p in ipairs(ex.gone) do olds[#olds + 1] = p.rec.name or "" end
+	local new, old, gives, takes = listOf(news), listOf(olds), listOf(gains), listOf(losses)
+	if ex.empty or not old then
+		if new and gives then say("replace", L["Filling your empty %s slot with %s gives %s."]:format(w.slot or "", new, gives)) end
+	elseif new and gives then
+		if takes then gives = L["%s, and takes %s"]:format(gives, takes) end
+		if ex.gain <= 0 then
+			say("replace", L["Replacing %s with %s gives %s: not an upgrade."]:format(old, new, gives))
+		elseif ex.far then
+			say("replace", L["Replacing %s with %s gives %s: far better in all."]:format(old, new, gives))
+		elseif shown then
+			say("replace", L["Replacing %s with %s gives %s: %s%% better in all."]:format(old, new, gives, pct))
+		else
+			say("replace", L["Replacing %s with %s gives %s: better in all."]:format(old, new, gives))
+		end
+	elseif new and takes and ex.gain <= 0 then
+		say("replace", L["Replacing %s with %s takes %s: not an upgrade."]:format(old, new, takes))
+	end
+	if w.spec and w.spec ~= "" then
+		say("how", L["Every stat gets points for how much it helps %s, and we add them up."]:format(w.spec))
+	else
+		say("how", L["Every stat gets points for how much it helps you, and we add them up."])
 	end
 	if ex.perGold and w.money then
 		say("price", Advisor.PriceText(w.money(ex.price), ex.perGold))
@@ -372,6 +428,173 @@ function Advisor.Words(ex, w)
 	end
 	if w.bind then say("bind", w.bind) end
 	return out
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- What It Does for You: the stat changes on the character sheet, now and with the item on
+-- ---------------------------------------------------------------------------------------------
+-- Every number is the character sheet's own (Game.Sheet, Game.PlayerStat, Game.SheetFor: the calls
+-- the sheet makes; Game.lua says where), and each change is worked out the way the sheet works it
+-- out (Blizzard_UIPanels_Game\Camelot\PaperDollFrameStats.lua:264-334):
+--   Health          Stamina: the first STAMINA_BREAK (20) give 1 each, every one after
+--                   UnitHPPerStamina; plus the item's own health; times GetUnitMaxHealthModifier.
+--   Mana            (a class with mana) Intellect: the first INTELLECT_BREAK (20) give 1 each, every
+--                   one after MANA_PER_INTELLECT (15); plus the item's own mana.
+--   Attack Power    GetAttackPowerForStat(stat, yours + change) - (stat, yours), for Strength and
+--                   Agility, plus the item's attack power. Ranged Attack Power: the same with
+--                   GetRangedAttackPowerForStat for Agility, plus ranged attack power.
+--   Melee Crit      GetCritChanceFromStat for Agility (a fraction: x 100), plus the item's crit.
+--   Spell Crit      (a class with mana) GetSpellCritChanceFromStat for Intellect, plus spell crit.
+--   Armor           the item's armor plus 2 for each Agility (the sheet's ARMOR_PER_AGILITY).
+--   Dodge Chance    "about": the game gives only the dodge all of today's Agility makes
+--                   (GetDodgeChanceFromAttribute), so each point is that over today's Agility;
+--                   plus the item's dodge.
+--   Mana Every 5 Seconds  "about" the same way, from GetManaRegenFromSpirit over today's Spirit;
+--                   plus the item's mana every 5 seconds. Now: GetManaRegen's out-of-casting regen.
+-- Now is the sheet's number as it is (buffs and all); With It is Now plus the change. Only a stat
+-- the spec gives points to counts (one it has no use for is left out), only rows that change show,
+-- and a row whose numbers the game doesn't give (a call missing, or kept secret in a fight) is left
+-- out, never shown as 0. A pair of weapons is one table: ex.lines are both hands' together.
+-- Returns nil while the game doesn't know the character's stats yet (no health).
+local STAT_INDEX = {
+	STR = rawget(_G, "LE_UNIT_STAT_STRENGTH") or 1, AGI = rawget(_G, "LE_UNIT_STAT_AGILITY") or 2,
+	STA = rawget(_G, "LE_UNIT_STAT_STAMINA") or 3, INT = rawget(_G, "LE_UNIT_STAT_INTELLECT") or 4,
+	SPI = rawget(_G, "LE_UNIT_STAT_SPIRIT") or 5,
+}
+Advisor.STAT_INDEX = STAT_INDEX
+local ARMOR_PER_AGILITY = 2   -- (a local of the sheet's own: PaperDollFrameStats.lua:6)
+local function const(name, fallback)
+	local v = rawget(_G, name)
+	return type(v) == "number" and v or fallback
+end
+local function first20(value, each, cut)
+	return math.min(cut, value) + math.max(0, value - cut) * each
+end
+
+-- -> rows { { label, now, with, change (numbers), pct (a percent), about } } in the sheet's order,
+-- or nil (no stats yet).
+function Advisor.Effects(ex)
+	local G = Game
+	local function call(name, ...)
+		local f = type(G) == "table" and G[name]
+		if type(f) ~= "function" then return nil end
+		local ok, v = pcall(f, ...)
+		if ok and type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end
+		return nil
+	end
+	local health = call("Sheet", "health")
+	if not health or health <= 0 then return nil end
+	local d = {}
+	for _, l in ipairs(ex and ex.lines or {}) do
+		if l.weight ~= 0 then d[l.stat] = (d[l.stat] or 0) + l.delta end
+	end
+	local function has(key) return (d[key] or 0) ~= 0 end
+	-- What a stat's change does by one of the sheet's ForStat sums: 0 with no change, nil unknown.
+	local function by(kind, key)
+		if not has(key) then return 0 end
+		local cur = call("PlayerStat", STAT_INDEX[key])
+		if not cur then return nil end
+		local a = call("SheetFor", kind, STAT_INDEX[key], cur)
+		local b = call("SheetFor", kind, STAT_INDEX[key], math.max(0, cur + d[key]))
+		return a and b and (b - a) or nil
+	end
+	-- A part scaled from what all of today's stat gives (the "about" rows).
+	local function scaled(total, key)
+		if not has(key) then return 0 end
+		local cur = call("PlayerStat", STAT_INDEX[key])
+		if not (total and cur and cur > 0) then return nil end
+		return total / cur * d[key]
+	end
+	local rows = {}
+	local function row(label, now, change, pct, about)
+		if not (now and change) then return end
+		-- (A change too small to read is no change.)
+		if (pct and math.abs(change) < 0.005) or (not pct and math.abs(change) < 0.5) then return end
+		rows[#rows + 1] = { label = label, now = now, with = now + change, change = change, pct = pct, about = about }
+	end
+	local mana = call("Sheet", "mana")
+	local caster = mana ~= nil and mana > 0
+	-- Health.
+	if has("STA") or has("HEALTH") then
+		local change = d.HEALTH or 0
+		if has("STA") then
+			local cur, each = call("PlayerStat", STAT_INDEX.STA), call("Sheet", "hpPerStamina")
+			local cut = const("STAMINA_BREAK", 20)
+			change = cur and each and change + first20(math.max(0, cur + d.STA), each, cut) - first20(cur, each, cut) or nil
+		end
+		local mod = change and call("Sheet", "healthMod")
+		row(L["Health"], health, mod and change * mod)
+	end
+	-- Mana.
+	if caster and (has("INT") or has("MANA")) then
+		local change = d.MANA or 0
+		if has("INT") then
+			local cur = call("PlayerStat", STAT_INDEX.INT)
+			local each, cut = const("MANA_PER_INTELLECT", 15), const("INTELLECT_BREAK", 20)
+			change = cur and change + first20(math.max(0, cur + d.INT), each, cut) - first20(cur, each, cut) or nil
+		end
+		row(L["Mana"], mana, change)
+	end
+	-- Attack power, melee and ranged.
+	if has("STR") or has("AGI") or has("AP") then
+		local s, a = by("ap", "STR"), by("ap", "AGI")
+		row(L["Attack Power"], call("Sheet", "ap"), s and a and s + a + (d.AP or 0))
+	end
+	if has("AGI") or has("RAP") then
+		local a = by("rap", "AGI")
+		row(L["Ranged Attack Power"], call("Sheet", "rap"), a and a + (d.RAP or 0))
+	end
+	-- Crit chance, melee and (a class with mana) spells.
+	if has("AGI") or has("CRIT") then
+		local a = by("crit", "AGI")
+		row(L["Melee Crit Chance"], call("Sheet", "crit"), a and a * 100 + (d.CRIT or 0), true)
+	end
+	if caster and (has("INT") or has("SPELL_CRIT")) then
+		local i = by("spellCrit", "INT")
+		row(L["Spell Crit Chance"], call("Sheet", "spellCrit"), i and i * 100 + (d.SPELL_CRIT or 0), true)
+	end
+	-- Armor.
+	if has("ARMOR") or has("AGI") then
+		row(L["Armor"], call("Sheet", "armor"), (d.ARMOR or 0) + (d.AGI or 0) * ARMOR_PER_AGILITY)
+	end
+	-- Dodge, and mana every 5 seconds: "about" when a stat's share is scaled.
+	if has("AGI") or has("DODGE") then
+		local from = has("AGI") and call("Sheet", "dodgeFromAgility") or nil
+		local a = scaled(from and from * 100, "AGI")
+		row(L["Dodge Chance"], call("Sheet", "dodge"), a and a + (d.DODGE or 0), true, has("AGI"))
+	end
+	if caster and (has("SPI") or has("MP5")) then
+		local from = has("SPI") and call("Sheet", "regenFromSpirit") or nil
+		local regen = call("Sheet", "regen")
+		local sp = scaled(from and from * 5, "SPI")
+		row(L["Mana Every 5 Seconds"], regen and regen * 5, sp and sp + (d.MP5 or 0), false, has("SPI"))
+	end
+	return rows
+end
+
+-- A sheet number as the table writes it: whole numbers grouped as the game groups them
+-- ("1,180"), percents with two decimals ("6.20%"). signed: with its sign; about: "about +0.10%".
+local function Grouped(n)
+	local f = rawget(_G, "BreakUpLargeNumbers")   -- (DOC LocalizationDocumentation.lua:42)
+	if type(f) == "function" then
+		local ok, text = pcall(f, n)
+		if ok and type(text) == "string" then return text end
+	end
+	return ("%d"):format(n)
+end
+function Advisor.SheetText(r, n, signed, about)
+	local text
+	if r.pct then
+		text = ("%.2f"):format(math.abs(n)) .. "%"
+		if text == "0.00%" then n = 0 end
+	else
+		local whole = math.floor(math.abs(n) + 0.5)
+		if whole == 0 then n = 0 end
+		text = Grouped(whole)
+	end
+	if n < 0 then text = "-" .. text elseif signed and n > 0 then text = "+" .. text end
+	if about then text = L["about %s"]:format(text) end
+	return text
 end
 
 -- The picks in the order the list shows them: slot by slot (Compare.GROUPS, the weapon pair after
@@ -595,7 +818,7 @@ end
 function Advisor.WordsFor(ex)
 	local who = ns.Who()
 	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "", slot = slotName(ex.entry and ex.entry.group or ex.group),
-		pct = ex.pct and Percent(ex.pct) or nil, money = ns.Money or (ns.Text and ns.Text.Money) }
+		pct = ex.pct and Percent(ex.pct) or nil, percent = Percent, money = ns.Money or (ns.Text and ns.Text.Money) }
 	w.outdated = Advisor.Outdated()
 	local new = ex.added[1]
 	if new then
@@ -910,34 +1133,19 @@ local function PieceLine(p, y, w, C)
 	return y + math.ceil(math.max(24, (name:GetStringHeight() or 13) + 2 + (line:GetStringHeight() or 12))) + 4
 end
 
--- The table of stats: Stat | You Have | New | Change | Value Each | Adds, then the total, the hit cap's
--- share and the gain. Numeric columns are as wide as their widest text; the stat's name wraps in
--- what is left.
-local function StatTable(ex, y, w, C)
-	local COLS = { L["You Have"], L["New"], L["Change"], L["Value Each"], L["Adds"] }
-	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
-	local cells = {}
-	for _, l in ipairs(ex.lines) do
-		local tone = l.value > 0 and good or (l.value < 0 and bad or C.OFF)
-		cells[#cells + 1] = { Advisor.StatName(l.stat), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
-			Advisor.Amount(l.stat, l.delta, true), Advisor.Weight(l.stat, l.weight), Advisor.Points(l.value, true),
-			tone = tone, deltaTone = l.delta > 0 and good or bad }
-	end
-	local tail = {}
-	tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tone = C.VALUE }
-	if ex.cap ~= 0 then tail[#tail + 1] = { L["Too Much Hit"], "", "", "", "", Advisor.Points(ex.cap, true), tone = ex.cap > 0 and good or bad } end
-	if ex.dual and ex.dual ~= 0 then
-		tail[#tail + 1] = { ex.dualOn and L["Two Weapons"] or L["One Weapon"], "", "", "", "", Advisor.Points(ex.dual, true),
-			tone = ex.dual > 0 and good or bad }
-	end
-	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tone = ex.gain > 0 and good or bad }
-	-- (Measured first: each numeric column as wide as its widest text, each text in the font it's
-	-- drawn in: the headings small, the rows in the body font, a bit wider. Measured in the small
-	-- one alone, a row's "+0.35" or "0.5 per 100" came out cut short with room to spare.)
-	-- Each numeric column as wide as its values and its heading ("full"), or as its values and the
-	-- heading's longest word with the heading wrapped ("wrap"). The stat's column gives way first
-	-- (down to STAT_MIN), then the headings wrap, then the gaps close up, and last the stat's name
-	-- goes on a line of its own above its numbers: a value is never cut.
+-- A table: a first column of names (heading `first`), then numeric columns (headings `cols`), the
+-- rows, and under a rule the `tail` rows (none: no rule). A row is { name, n1, n2, ..., tones =
+-- { [j] = color of numeric column j }, dim = true (the whole row in the dim color) }.
+-- Numeric columns are as wide as their widest text; the name wraps in what is left.
+-- (Measured first: each numeric column as wide as its widest text, each text in the font it's
+-- drawn in: the headings small, the rows in the body font, a bit wider. Measured in the small
+-- one alone, a row's "+0.35" or "0.5 per 100" came out cut short with room to spare.)
+-- Each numeric column as wide as its values and its heading ("full"), or as its values and the
+-- heading's longest word with the heading wrapped ("wrap"). The name's column gives way first
+-- (down to STAT_MIN), then the headings wrap, then the gaps close up, and last the name goes on a
+-- line of its own above its numbers: a value is never cut. shape: the key of Advisor.tableShape
+-- the layout is kept in (for the tests); empty: the sentence said when there are no rows.
+local function Grid(first, COLS, cells, tail, y, w, C, shape, empty)
 	local full, wrap = {}, {}
 	local small, body = Fs("small"), Fs("body")
 	local function width(probe, text)
@@ -968,17 +1176,18 @@ local function StatTable(ex, y, w, C)
 		end
 	end
 	local numeric = across(widths, gap)
-	Advisor.tableShape = { wrap = wrapHead, gap = gap, stacked = stacked }   -- (for the tests)
+	Advisor[shape] = { wrap = wrapHead, gap = gap, stacked = stacked }
 	local statW = stacked and w or math.max(STAT_MIN, w - numeric)
 	local x0 = stacked and math.max(0, w - numeric) or statW
-	local function place(texts, rowY, role, tone, deltaTone, header)
+	local function place(texts, rowY, role, header)
 		local h = 0
-		local first = Fs(header and "small" or "body")
-		first:SetWidth(statW)
-		first:SetText(texts[1])
-		ink(first, header and C.LABEL or C[role or "TEXT"])
-		first:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -rowY)
-		h = math.max(h, first:GetStringHeight() or 13)
+		local dim = texts.dim and C.OFF
+		local name = Fs(header and "small" or "body")
+		name:SetWidth(statW)
+		name:SetText(texts[1])
+		ink(name, header and C.LABEL or dim or C[role or "TEXT"])
+		name:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -rowY)
+		h = math.max(h, name:GetStringHeight() or 13)
 		-- (Stacked: the numbers on the line under the name, a little in.)
 		local numY = rowY
 		if stacked then
@@ -994,12 +1203,8 @@ local function StatTable(ex, y, w, C)
 			fs:SetText(texts[j + 1])
 			if header then
 				ink(fs, C.LABEL)
-			elseif j == 3 and deltaTone then
-				ink(fs, deltaTone)
-			elseif j == 5 and tone then
-				ink(fs, tone)
 			else
-				ink(fs, C.VALUE)
+				ink(fs, dim or (texts.tones and texts.tones[j]) or C.VALUE)
 			end
 			fs:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", x, -numY)
 			h = math.max(h, fs:GetStringHeight() or 13)
@@ -1007,21 +1212,80 @@ local function StatTable(ex, y, w, C)
 		end
 		return numY + math.ceil(h) + 4
 	end
-	local header = { L["Stat"] }
+	local header = { first }
 	for _, head in ipairs(COLS) do header[#header + 1] = head end
-	y = place(header, y, nil, nil, nil, true)
-	if #cells == 0 then
-		y = Paragraph(L["No stat your spec uses changes."], y, w, C, "OFF")
+	y = place(header, y, nil, true)
+	if #cells == 0 and empty then y = Paragraph(empty, y, w, C, "OFF") end
+	for _, row in ipairs(cells) do y = place(row, y, "TEXT") end
+	if #tail > 0 then
+		local rule = V.frame.tableRule
+		rule:ClearAllPoints()
+		rule:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -(y + 1))
+		rule:SetSize(w, 1)
+		rule:Show()
+		y = y + 4
+		for _, row in ipairs(tail) do y = place(row, y, "VALUE") end
 	end
-	for _, row in ipairs(cells) do y = place(row, y, "TEXT", row.tone, row.deltaTone) end
-	local rule = V.frame.tableRule
-	rule:ClearAllPoints()
-	rule:SetPoint("TOPLEFT", V.frame.detailChild, "TOPLEFT", 0, -(y + 1))
-	rule:SetSize(w, 1)
-	rule:Show()
-	y = y + 4
-	for _, row in ipairs(tail) do y = place(row, y, "VALUE", row.tone) end
 	return y + 6
+end
+
+-- The table of stats: Stat | You Have | New | Change | Value Each | Adds, then the gain (and above
+-- it, when the hit cap or a second weapon changes the sum, the stats' total and that share). A
+-- stat the spec has no use for is dim, "No use to <spec>" in Value Each.
+-- Advisor.StatRows(ex, spec, C) -> cells, tail (Grid's rows; the tests read them).
+function Advisor.StatRows(ex, spec, C)
+	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
+	local cells = {}
+	for _, l in ipairs(ex.lines) do
+		local tone = l.value > 0 and good or (l.value < 0 and bad or C.OFF)
+		local none = l.weight == 0
+		cells[#cells + 1] = { Advisor.StatName(l.stat), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
+			Advisor.Amount(l.stat, l.delta, true),
+			none and spec and spec ~= "" and L["No use to %s"]:format(spec) or Advisor.Weight(l.stat, l.weight),
+			Advisor.Points(l.value, true), tones = { [3] = l.delta > 0 and good or bad, [5] = tone }, dim = none }
+	end
+	local tail = {}
+	-- (Total said the same number as Gain but for these: then it shows, with what makes the gap.)
+	if ex.cap ~= 0 or (ex.dual and ex.dual ~= 0) then
+		tail[#tail + 1] = { L["Total"], "", "", "", "", Advisor.Points(ex.sum, true), tones = { [5] = C.VALUE } }
+		if ex.cap ~= 0 then
+			tail[#tail + 1] = { L["Too Much Hit"], "", "", "", "", Advisor.Points(ex.cap, true), tones = { [5] = ex.cap > 0 and good or bad } }
+		end
+		if ex.dual and ex.dual ~= 0 then
+			tail[#tail + 1] = { ex.dualOn and L["Two Weapons"] or L["One Weapon"], "", "", "", "", Advisor.Points(ex.dual, true),
+				tones = { [5] = ex.dual > 0 and good or bad } }
+		end
+	end
+	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tones = { [5] = ex.gain > 0 and good or bad } }
+	return cells, tail
+end
+local function StatTable(ex, y, w, C, spec)
+	local COLS = { L["You Have"], L["New"], L["Change"], L["Value Each"], L["Adds"] }
+	local cells, tail = Advisor.StatRows(ex, spec, C)
+	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape", L["No stat your spec uses changes."])
+end
+
+-- What It Does for You: the character sheet's numbers now and with the item on (Advisor.Effects).
+-- Nothing when no row changes or the game doesn't know the stats yet (then it waits for them:
+-- WaitForStats).
+local WaitForStats
+local function EffectsTable(ex, y, w, C)
+	local sheet = Advisor.Effects(ex)
+	if not sheet then
+		WaitForStats()
+		return y
+	end
+	if #sheet == 0 then return y end
+	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
+	local cells = {}
+	for _, r in ipairs(sheet) do
+		cells[#cells + 1] = { r.label, Advisor.SheetText(r, r.now), Advisor.SheetText(r, r.with, false, r.about),
+			Advisor.SheetText(r, r.change, true, r.about), tones = { [3] = r.change > 0 and good or bad } }
+	end
+	y = Heading(L["What It Does for You"], y, w, C)
+	y = Paragraph(ex.kind == "set" and L["Your character sheet now and with these items on."]
+		or L["Your character sheet now and with this item on."], y - 2, w, C, "OFF")
+	return Grid("", { L["Now"], L["With It"], L["Change"] }, cells, {}, y - 2, w, C, "effectsShape")
 end
 
 local function PaintDetail(ex, why, w, C)
@@ -1071,19 +1335,18 @@ local function PaintDetail(ex, why, w, C)
 		y = Heading(L["Stays On"], y + 2, w, C)
 		for _, p in ipairs(ex.kept) do y = PieceLine(p, y, w, C) end
 	end
-	y = y + 6
-	-- The sentences: the summary first, in the body size.
-	local words = Advisor.WordsFor(ex)
+	y = y + 10
+	local words, said = Advisor.WordsFor(ex)
 	local by = {}
 	for _, s in ipairs(words) do by[s.id] = s.text end
-	y = Paragraph(by.summary or "", y, w, C, "VALUE", "body")
-	if by.lost then y = Paragraph(by.lost, y, w, C, "TEXT", "body") end
-	y = y + 4
 	y = Heading(L["What It Changes"], y, w, C)
-	y = StatTable(ex, y, w, C)
+	y = StatTable(ex, y, w, C, said.spec)
+	y = EffectsTable(ex, y, w, C)
+	-- How it's worked out: the highest contributor, the total, what replacing gives and takes, and
+	-- (dim) how points are made.
 	y = Heading(L["How It's Worked Out"], y, w, C)
-	for _, id in ipairs({ "why", "how", "score", "percent", "cap", "dual" }) do
-		if by[id] then y = Paragraph(by[id], y, w, C) end
+	for _, id in ipairs({ "why", "score", "percent", "cap", "dual", "replace", "how" }) do
+		if by[id] then y = Paragraph(by[id], y, w, C, id == "how" and "OFF" or nil) end
 	end
 	local facts = {}
 	for _, id in ipairs({ "price", "source", "level", "bind" }) do if by[id] then facts[#facts + 1] = by[id] end end
@@ -1371,6 +1634,24 @@ function Advisor.Dirty(now)
 		soon = false
 		if S.stale and Advisor.Wants() then Paint() end
 	end)
+end
+
+-- The game doesn't give the character's stats: the first moments after logging in (What It Does
+-- for You waits for one UNIT_STATS for the player, DOC UnitDocumentation.lua:4859) or a fight that
+-- keeps them secret (it waits for the fight's end, PLAYER_REGEN_ENABLED). Then it paints again,
+-- and nothing listens once that has come.
+local statsWait
+local WAITS = { "UNIT_STATS", "PLAYER_REGEN_ENABLED" }
+function WaitForStats()
+	if not statsWait then
+		statsWait = CreateFrame("Frame")
+		statsWait:SetScript("OnEvent", function(self, event, unit)
+			if event == "UNIT_STATS" and unit ~= "player" then return end
+			for _, e in ipairs(WAITS) do pcall(self.UnregisterEvent, self, e) end
+			Advisor.Dirty()
+		end)
+	end
+	pcall(statsWait.RegisterEvent, statsWait, Game.InCombat() and "PLAYER_REGEN_ENABLED" or "UNIT_STATS")
 end
 
 function Advisor.OnShow()

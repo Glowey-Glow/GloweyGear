@@ -160,15 +160,18 @@ end)
 
 T.case("an empty slot: everything is new, nothing comes off", function()
 	T.reset()
-	local helm = gear({ equipLoc = "INVTYPE_HEAD", raw = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
+	local helm = gear({ name = "Azure Silk Hood", equipLoc = "INVTYPE_HEAD", raw = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
 	local ex, v = explain(helm, ctx({ [5] = gear({ raw = str(10) }) }, {}))
 	T.eq(ex.empty, true, "empty"); T.eq(#ex.gone, 0, "nothing replaced")
 	T.eq(lineOf(ex, "STR").now, 0, "nothing worn"); T.near(total(ex), v.gain, "the whole score is the gain")
-	local words = Advisor.Words(ex, { spec = "Arms", slot = "Head" })
-	T.check(words[1].id == "summary" and words[1].text:find("empty Head slot", 1, true), "says it fills the empty slot: " .. words[1].text)
-	local ids = {}
-	for _, s in ipairs(words) do ids[s.id] = s.text end
-	T.check(ids.score and ids.score:find("That slot is empty right now", 1, true), "the score sentence says so")
+	local words = Advisor.Words(ex, { spec = "Arms", slot = "Head", pct = "40" })
+	local ids, order = {}, {}
+	for _, s in ipairs(words) do ids[s.id] = s.text; order[#order + 1] = s.id end
+	T.eq(ids.why, "Highest contributor: +5 Strength, 5 points.", "the highest contributor, with no percent")
+	T.eq(ids.score, "Total points: 8. The slot is empty, so there's nothing to compare with and no percent.", "the total, and why no percent")
+	T.eq(ids.replace, "Filling your empty Head slot with Azure Silk Hood gives +5 Strength and +6 Stamina.", "what filling it gives")
+	T.eq(table.concat(order, ",", 1, 4), "why,score,replace,how", "in that order")
+	for _, s in ipairs(words) do T.check(not s.text:find("%%"), "no percent anywhere: " .. s.text) end
 	T.eq(ids.percent, nil, "no percent for an empty slot"); T.eq(ids.source, "It is in your bags already: equip it.", "from the bags")
 end)
 
@@ -229,6 +232,20 @@ T.case("the hit cap's share is its own line, so the table adds up to the gain", 
 	local ids = {}
 	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
 	T.check(ids.cap and ids.cap:find("all the Hit you need", 1, true), "the sentence for it: " .. tostring(ids.cap))
+	-- (The highest contributor is the hit: what it adds up to the cap, and that share of the percent.)
+	T.eq(ex.top[1].stat, "HIT", "the hit adds the most by its weight")
+	local upTo = Advisor.Points(40 + ex.cap)
+	ex.pct = 10
+	ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "10" })) do ids[s.id] = s.text end
+	T.eq(ids.why, ("Highest contributor: +4%% Hit, %s points up to the hit cap, for a %d%% increase."):format(upTo,
+		math.floor(10 * (40 + ex.cap) / ex.gain + 0.5)), "up to the hit cap")
+	-- (The stat table: Total differs from Gain here, so it shows, with the cap's line between.)
+	local _, tail = Advisor.StatRows(ex, "Arms", {})
+	local names = {}
+	for _, r in ipairs(tail) do names[#names + 1] = r[1] end
+	T.eq(table.concat(names, ","), "Total,Too Much Hit,Gain", "the total, the cap's share, the gain")
+	T.eq(tail[1][6], Advisor.Points(ex.sum, true), "the stats' total"); T.eq(tail[3][6], Advisor.Points(ex.gain, true), "the gain")
 end)
 
 T.case("taking up two weapons: the hit already worn is worth more, said as that and not as the cap", function()
@@ -272,29 +289,41 @@ T.case("taking up two weapons: the hit already worn is worth more, said as that 
 	T.eq(ex.dual, 0, "no switch: no two-weapons share")
 end)
 
-T.case("the sentences: summary, what is lost, why, how, score, percent, price, level, bind", function()
+T.case("the sentences: highest contributor, total, replacing, how, price, level, bind", function()
 	T.reset()
-	local worn = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8 } })
-	local cand = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 16, ITEM_MOD_AGILITY_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
+	local worn = gear({ name = "Old Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8 } })
+	local cand = gear({ name = "New Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 16, ITEM_MOD_AGILITY_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 6 } })
 	local ex = explain(cand, ctx({ [5] = worn }, {}), nil, 25000)
+	ex.pct = 57   -- (as the list has it: the shares below are of this)
 	local words = Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57", money = function(c) return c .. "c" end,
 		level = 24, oldLevel = 20, bind = "Binds when equipped" })
 	local ids, order = {}, {}
 	for _, s in ipairs(words) do ids[s.id] = s.text; order[#order + 1] = s.id end
-	T.eq(order[1], "summary", "the summary first")
-	T.eq(ids.summary, "It is 57% better than what you have for Chest, mostly from Strength and Agility.", "names the two stats that add the most")
-	T.eq(ids.lost, "You give up 2 Stamina, but the gains outweigh it.", "says what is lost")
-	T.eq(ids.why, "The biggest reason: +6 Strength, worth 6 points on this item.", "the biggest line: what that stat adds on this item")
+	T.eq(table.concat(order, ","), "why,score,replace,how,price,level,bind", "highest contributor, total, replacing, how, then the facts")
+	-- (Strength adds 6 of the 9 points: 6/9 of the 57%.)
+	T.eq(ids.why, "Highest contributor: +6 Strength, 6 points for a 38% increase.", "the stat that adds the most, its points and its share")
 	-- (It used to say "That's what helps Arms the most", naming the stat that adds the most on one item, which
 	-- read as the spec's best stat: Stamina on one item, Strength on the next.)
 	T.check(not ids.why:find("Arms", 1, true), "it makes no claim about the spec")
-	T.eq(ids.how, "Every stat gets points for how much it helps you, and we add them up.", "how a score is made, plainly")
-	T.check(ids.score:find("What you wear now gets", 1, true) and ids.score:find("points better", 1, true), "the score against what it replaces")
-	T.eq(ids.percent, "Those extra points make it 57% better than what you wear now.", "how the percent is made")
+	T.eq(ids.score, "Total points: 9 for a 57% increase.", "the total and the percent")
+	T.eq(ids.replace, "Replacing Old Vest with New Vest gives +6 Strength and +5 Agility, and takes 2 Stamina: 57% better in all.",
+		"what replacing gives and takes, in one sentence")
+	T.eq(ids.how, "Every stat gets points for how much it helps Arms, and we add them up.", "how a score is made, for the spec")
+	T.eq(ids.summary, nil, "no summary line above any more"); T.eq(ids.lost, nil, "nor a give-up line")
+	T.eq(ids.percent, nil, "no separate percent line (not the floor)")
+	-- (Every line's share, the same pct x points / gain, adds up to the percent.)
+	local shares = 0
+	for _, l in ipairs(ex.lines) do shares = shares + ex.pct * l.value / ex.gain end
+	T.near(shares + ex.pct * (ex.cap + ex.dual) / ex.gain, 57, "the shares add up to the item's percent")
 	T.check(ids.price:find("25000c", 1, true) and ids.price:find("points for every gold.", 1, true), "the price and points per gold")
 	T.eq(ids.level, "Item level 24, against 20 for yours.", "item levels"); T.eq(ids.bind, "Binds when equipped", "the bind")
 	T.eq(ids.source, nil, "for sale: the price says where")
 	T.eq(ids.outdated, nil, "a fresh list: no word about the price's age")
+	-- (The share is written as the list writes a percent: the percent function it's given.)
+	local tenths = function(n) return ("%.1f"):format(n) end
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57.0", percent = tenths })) do
+		if s.id == "why" then T.eq(s.text, "Highest contributor: +6 Strength, 6 points for a 38.0% increase.", "the list's rounding") end
+	end
 	-- (The Auction House list 24 hours old or more: the price is said to be old, as Upgrades for
 	-- Sale's "Prices Outdated" does; the Advisor said nothing of it, 2026-11-28.)
 	local stale = {}
@@ -302,18 +331,71 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 		stale[s2.id] = s2.text
 	end
 	T.check(stale.outdated and stale.outdated:find("old Auction House scan", 1, true), "an old list: the price may have changed")
-	-- far better, and a near-worthless piece replaced (the percent's floor)
+	-- far better: no percent to share; the replacing line says so
 	ex.far = true
-	T.check(Advisor.Words(ex, { slot = "Chest" })[1].text:find("far better", 1, true), "far better in words")
+	local far = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do far[s.id] = s.text end
+	T.eq(far.why, "Highest contributor: +6 Strength, 6 points.", "far better: the points alone")
+	T.eq(far.score, "Total points: 9.", "the total alone")
+	T.check(far.replace:find(": far better in all.", 1, true), "far better in words: " .. far.replace)
+	-- a near-worthless piece replaced (the percent's floor): the existing explanation stays
 	ex.far, ex.floored = false, true
-	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do
-		if s.id == "percent" then T.check(s.text:find("a normal piece of gear", 1, true), "the floor is said: " .. s.text) end
+	local floored = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "57" })) do floored[s.id] = s.text end
+	T.check(floored.percent and floored.percent:find("a normal piece of gear", 1, true), "the floor is said: " .. tostring(floored.percent))
+	T.eq(floored.score, "Total points: 9 for a 57% increase.", "and the total still has its percent")
+	ex.floored = false
+	-- no spec known: "helps you"
+	for _, s in ipairs(Advisor.Words(ex, {})) do
+		if s.id == "how" then T.eq(s.text, "Every stat gets points for how much it helps you, and we add them up.", "no spec: you") end
 	end
 	ex.kind = "quest"
 	local quest
 	for _, s in ipairs(Advisor.Words(ex, {})) do if s.id == "source" then quest = s.text end end
 	T.eq(quest, "It is a reward of the quest you are turning in: choose it.", "a quest reward")
 	for _, s in ipairs(words) do T.check(s.text:match("[%.!]$") or s.id == "bind", "a whole sentence: " .. s.text) end
+end)
+
+T.case("no upgrade: no highest contributor, and the replacing line says so", function()
+	T.reset()
+	local worn = gear({ name = "Old Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 12, ITEM_MOD_STAMINA_SHORT = 8 } })
+	local cand = gear({ name = "Worse Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 6, ITEM_MOD_STAMINA_SHORT = 10 } })
+	local ex = explain(cand, ctx({ [5] = worn }, {}))
+	T.check(ex.gain < 0, "worse (" .. ex.gain .. ")")
+	local ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest", pct = "-20" })) do ids[s.id] = s.text end
+	T.eq(ids.why, nil, "no highest contributor")
+	T.eq(ids.score, "Total points: " .. Advisor.Points(ex.gain, true) .. ".", "the total, with its sign, no percent")
+	T.eq(ids.replace, "Replacing Old Vest with Worse Vest gives +2 Stamina, and takes 6 Strength: not an upgrade.", "gives, takes, not an upgrade")
+	-- every stat goes down
+	local only = gear({ name = "Bare Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 4 } })
+	ex = explain(only, ctx({ [5] = worn }, {}))
+	ids = {}
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Arms", slot = "Chest" })) do ids[s.id] = s.text end
+	T.eq(ids.why, nil, "no highest contributor")
+	T.eq(ids.replace, "Replacing Old Vest with Bare Vest takes 8 Strength and 8 Stamina: not an upgrade.", "only takes")
+end)
+
+T.case("the stat table: values to two figures, a stat of no use dim, Total only when it differs from Gain", function()
+	T.reset()
+	T.eq(Advisor.Figures(0.6338), "0.63", "two figures"); T.eq(Advisor.Figures(2.0923), "2.1", "two figures above 1")
+	T.eq(Advisor.Figures(0.5054), "0.51", "rounded"); T.eq(Advisor.Figures(12.34), "12", "whole above 10")
+	T.eq(Advisor.Figures(150.4), "150", "never fewer whole digits"); T.eq(Advisor.Figures(0.004567), "0.0046", "small")
+	T.eq(Advisor.Figures(1), "1", "a whole one"); T.eq(Advisor.Figures(0), "0", "nothing"); T.eq(Advisor.Figures(-0.6338), "-0.63", "signed")
+	T.eq(Advisor.Weight("ARMOR", 0.020923), "2.1 per 100", "armor per 100, two figures")
+	T.eq(Advisor.Weight("AGI", 0.6338), "0.63", "per point, two figures")
+	local worn = gear({ name = "Old Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 10 } })
+	local cand = gear({ name = "New Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 14, ITEM_MOD_INTELLECT_SHORT = 6 } })
+	local ex = explain(cand, ctx({ [5] = worn }, {}))
+	local C = { GOOD = { 0, 1, 0 }, BAD = { 1, 0, 0 }, OFF = { 0.5, 0.5, 0.5 }, VALUE = { 1, 1, 1 } }
+	local cells, tail = Advisor.StatRows(ex, "Arms", C)
+	local int
+	for _, r in ipairs(cells) do if r[1] == Advisor.StatName("INT") then int = r end end
+	T.check(int and int.dim == true, "Intellect, of no use to Arms, is dim")
+	T.eq(int and int[5], "No use to Arms", "Value Each says so")
+	T.eq(int and int[6], "0", "and it adds nothing")
+	T.eq(cells[1].dim, false, "Strength is not dim"); T.eq(cells[1][5], "1", "its weight")
+	T.eq(#tail, 1, "Total is the same as Gain: Gain alone"); T.eq(tail[1][1], "Gain", "the gain")
 end)
 
 T.case("points per gold use the real price, even under the pocket floor", function()
@@ -391,6 +473,130 @@ T.case("a footer gold box is as wide as its whole hint", function()
 	T.eq(Window.BoxWidth(20), 88, "room for 150g 25s 10c at the least"); T.eq(Window.BoxWidth(80.2), 105, "the hint and the insets")
 	T.eq(Window.BoxWidth(nil), 88, "nothing measured")
 end)
+
+-- =============================================================================================
+-- What It Does for You: the character sheet, now and with the item on (stand-in stat calls)
+-- =============================================================================================
+-- A level 30 warrior: 1,180 health, 312 attack power; Strength 100, Agility 60, Stamina 80.
+-- Strength gives 2 attack power, Agility 1 ranged attack power and 1% crit per 20; 1.2% dodge from
+-- today's 60 Agility.
+local G = NS.Game
+local SAVED = { Sheet = G.Sheet, PlayerStat = G.PlayerStat, SheetFor = G.SheetFor }
+local function sheet(over)
+	local values = { health = 1180, mana = 0, ap = 312, rap = 100, crit = 6.2, spellCrit = 1, armor = 1050, dodge = 5.1,
+		regen = 3, hpPerStamina = 10, healthMod = 1, dodgeFromAgility = 0.012, regenFromSpirit = 2 }
+	local stats = { [1] = 100, [2] = 60, [3] = 80, [4] = 30, [5] = 40 }
+	for k, v in pairs(over or {}) do
+		if k == "stats" then for i, x in pairs(v) do stats[i] = x end else values[k] = v end
+	end
+	if values.health == false then values.health = nil end
+	G.Sheet = function(name) local v = values[name]; if v == false then return nil end return v end
+	G.PlayerStat = function(i) return stats[i] end
+	G.SheetFor = function(kind, i, value)
+		if kind == "ap" then return i == 1 and value * 2 or 0 end
+		if kind == "rap" then return i == 2 and value or 0 end
+		if kind == "crit" then return i == 2 and value / 20 / 100 or 0 end
+		if kind == "spellCrit" then return i == 4 and value / 60 / 100 or 0 end
+	end
+end
+local function restore() for k, v in pairs(SAVED) do G[k] = v end end
+local function lines(list)
+	local out = {}
+	for _, l in ipairs(list) do out[#out + 1] = { stat = l[1], delta = l[2], weight = l[3] == nil and 1 or l[3] } end
+	return { lines = out }
+end
+local function byLabel(rows)
+	local t, order = {}, {}
+	for _, r in ipairs(rows or {}) do t[r.label] = r; order[#order + 1] = r.label end
+	return t, table.concat(order, ",")
+end
+-- The shoulders: +4 Strength, -3 Agility, +10 Armor, +8 Stamina, and +10 Frost Damage Fury has no use for.
+local SHOULDERS = lines({ { "STR", 4 }, { "AGI", -3, 0.63 }, { "ARMOR", 10, 0.02 }, { "STA", 8, 0.5 }, { "SPELL_DMG_FROST", 10, 0 } })
+
+T.case("what it does for you: each row the character sheet's own sum, only rows that change", function()
+	sheet()
+	local rows = Advisor.Effects(SHOULDERS)
+	local r, order = byLabel(rows)
+	T.eq(order, "Health,Attack Power,Ranged Attack Power,Melee Crit Chance,Armor,Dodge Chance", "the sheet's order; no mana for a warrior")
+	T.near(r.Health.change, 80, "8 Stamina past the first 20: 10 health each"); T.eq(r.Health.now, 1180, "now: the sheet's")
+	T.near(r.Health.with, 1260, "with it")
+	T.near(r["Attack Power"].change, 8, "4 Strength: 8 attack power, the Agility none")
+	T.near(r["Ranged Attack Power"].change, -3, "3 Agility less: 3 ranged attack power less")
+	T.near(r["Melee Crit Chance"].change, -0.15, "3 Agility: 0.15% crit"); T.eq(r["Melee Crit Chance"].pct, true, "a percent")
+	T.near(r.Armor.change, 4, "+10 armor, -6 from 3 Agility at 2 each")
+	T.near(r["Dodge Chance"].change, -0.06, "1.2% from 60 Agility: 0.02% each"); T.eq(r["Dodge Chance"].about, true, "about")
+	T.eq(r.Armor.about, nil, "armor is exact")
+	-- (As written.)
+	rawset(_G, "BreakUpLargeNumbers", function(n)
+		local s = tostring(n)
+		while true do
+			local k
+			s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
+			if k == 0 then return s end
+		end
+	end)
+	T.eq(Advisor.SheetText(r.Health, r.Health.now), "1,180", "grouped as the game groups"); T.eq(Advisor.SheetText(r.Health, 80, true), "+80", "signed")
+	T.eq(Advisor.SheetText(r["Melee Crit Chance"], 6.2), "6.20%", "two decimals")
+	T.eq(Advisor.SheetText(r["Melee Crit Chance"], -0.15, true), "-0.15%", "a loss")
+	T.eq(Advisor.SheetText(r["Dodge Chance"], r["Dodge Chance"].with, false, true), "about 5.04%", "about, with it")
+	T.eq(Advisor.SheetText(r["Dodge Chance"], r["Dodge Chance"].change, true, true), "about -0.06%", "about, the change")
+	rawset(_G, "BreakUpLargeNumbers", nil)
+	-- the first 20 Stamina give 1 each
+	sheet({ stats = { [3] = 15 } })
+	r = byLabel(Advisor.Effects(lines({ { "STA", 10 } })))
+	T.near(r.Health.change, 5 + 5 * 10, "5 up to 20 at 1 each, 5 past it at 10")
+	-- times the health modifier
+	sheet({ healthMod = 1.1 })
+	r = byLabel(Advisor.Effects(lines({ { "STA", 8 } })))
+	T.near(r.Health.change, 88, "80, 10% more")
+	restore()
+end)
+
+T.case("what it does for you: a class with mana, spell crit and mana every 5 seconds", function()
+	sheet({ mana = 1000 })
+	local r, order = byLabel(Advisor.Effects(lines({ { "INT", 10 }, { "SPI", 5 }, { "MP5", 2 } })))
+	T.eq(order, "Mana,Spell Crit Chance,Mana Every 5 Seconds", "mana, spell crit, regen")
+	T.near(r.Mana.change, (20 + 20 * 15) - (20 + 10 * 15), "30 to 40 Intellect: 15 mana each past the first 20")
+	T.near(r["Spell Crit Chance"].change, 10 / 60, "1% per 60 Intellect")
+	T.near(r["Mana Every 5 Seconds"].now, 15, "3 a second, 15 every 5 seconds")
+	T.near(r["Mana Every 5 Seconds"].change, 2 * 5 / 40 * 5 + 2, "10 every 5 seconds from 40 Spirit, scaled to 5 more; plus 2")
+	T.eq(r["Mana Every 5 Seconds"].about, true, "about")
+	-- only the item's own mana every 5 seconds: exact
+	r = byLabel(Advisor.Effects(lines({ { "MP5", 4 } })))
+	T.eq(r["Mana Every 5 Seconds"].about, false, "no Spirit: exact")
+	restore()
+end)
+
+T.case("what it does for you: a missing or secret call drops its row, never a 0; no stats yet, no table", function()
+	-- (No GetAttackPowerForStat & co: the rows that need them go, the others stay.)
+	sheet()
+	G.SheetFor = nil
+	local _, order = byLabel(Advisor.Effects(SHOULDERS))
+	T.eq(order, "Health,Armor,Dodge Chance", "attack power and crit left out")
+	-- (One that raises.)
+	sheet()
+	G.SheetFor = function() error("boom") end
+	_, order = byLabel(Advisor.Effects(SHOULDERS))
+	T.eq(order, "Health,Armor,Dodge Chance", "a call that raises: left out")
+	-- (A number the game keeps secret in a fight: Game.lua answers nil.)
+	sheet({ healthMod = false, crit = false, dodgeFromAgility = false })
+	_, order = byLabel(Advisor.Effects(SHOULDERS))
+	T.eq(order, "Attack Power,Ranged Attack Power,Armor", "no health modifier, no crit now, no dodge share: those rows go")
+	-- (The character's stats not known yet: nothing at all, not zeros.)
+	sheet({ health = false })
+	T.eq(Advisor.Effects(SHOULDERS), nil, "no table")
+	sheet({ health = 0 })
+	T.eq(Advisor.Effects(SHOULDERS), nil, "0 health: not known yet")
+	-- (Nothing the spec uses changes: no rows.)
+	sheet()
+	T.eq(#Advisor.Effects(lines({ { "SPELL_DMG_FROST", 10, 0 }, { "STR", 5, 0 } })), 0, "stats of no use leave no row")
+	-- (A change too small to read is no change.)
+	T.eq(#Advisor.Effects(lines({ { "HEALTH", 0.2 } })), 0, "less than one health: no row")
+	G.Sheet, G.PlayerStat, G.SheetFor = nil, nil, nil
+	T.eq(Advisor.Effects(SHOULDERS), nil, "no Game.Sheet at all: no table")
+	restore()
+end)
+
 
 -- =============================================================================================
 -- The wiring
@@ -630,7 +836,8 @@ T.case("a pair's detail is weighed afresh, and a hand that scores nothing is not
 	T.eq(#ex.gone, 1, "the white two-hander comes off"); T.eq(ex.empty, false, "so the hands are not empty")
 	local ids = {}
 	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
-	T.check(ids.score and ids.score:find("What you wear now gets", 1, true), "the score against what is worn: " .. tostring(ids.score))
+	T.check(ids.score and ids.score:find("Total points: ", 1, true) and not ids.score:find("empty", 1, true),
+		"the total against what is worn: " .. tostring(ids.score))
 	WORLD.worn = {}
 	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
 	ex = Advisor.Detail(e)
@@ -1164,6 +1371,71 @@ T.case("the stat table fits the detail's width, however long the headings and ho
 	for k in pairs(long) do rawset(NS.L, k, nil) end
 	Advisor.Close()
 	panel.width = 720
+	w.set("advisorTab", true)
+	WORLD.bags = {}
+end)
+
+T.case("what it does for you: drawn between the stat table and how it's worked out, only with stats known", function()
+	T.reset()
+	w.DUI.Char = nil
+	rawset(_G, "CharacterFrame", false)
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	WORLD.trees = { { name = "Arms", spent = 31 }, { name = "Fury", spent = 20 }, { name = "Protection", spent = 0 } }
+	w.set("advisorTab", false)
+	local worn = gear({ name = "Old Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 8 } })
+	local cand = gear({ name = "New Vest", raw = { ITEM_MOD_STRENGTH_SHORT = 16, ITEM_MOD_STAMINA_SHORT = 12 } })
+	WORLD.worn = { [5] = worn }
+	WORLD.bags = { cand }
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	local function shown()
+		local list, at = {}, {}
+		for _, pool in pairs(Advisor.Texts) do
+			for _, t in ipairs(pool) do
+				local p = t.points[1]
+				if t.shown and p and type(p[5]) == "number" and p[4] == 0 then list[#list + 1] = { y = -p[5], text = t.words } end
+			end
+		end
+		table.sort(list, function(a, b) return a.y < b.y end)
+		for i, e in ipairs(list) do at[e.text] = at[e.text] or i end
+		return at, list
+	end
+	sheet()
+	Advisor.Open({ key = Stats.Key(cand), kind = "bags" })
+	w.frames(3)
+	local at = shown()
+	T.check(at["What It Does for You"], "the heading shows")
+	T.check(at["What It Changes"] < at["What It Does for You"] and at["What It Does for You"] < at["How It's Worked Out"],
+		"between the stat table and how it's worked out")
+	T.check(at["Health"] and at["Attack Power"], "its rows")
+	T.check(at["Total"] == nil, "no Total row: it is the same as Gain")
+	-- (Stats not known yet: no heading, no zeros; it waits for UNIT_STATS and paints then.)
+	sheet({ health = false })
+	Advisor.Paint()
+	at = shown()
+	T.check(at["What It Does for You"] == nil and at["Health"] == nil, "nothing shows")
+	T.check(at["How It's Worked Out"], "the rest does")
+	local waiter
+	for _, fr in ipairs(w.frames_) do if fr.events and fr.events.UNIT_STATS then waiter = fr end end
+	T.check(waiter ~= nil, "waits for UNIT_STATS")
+	sheet()
+	waiter.scripts.OnEvent(waiter, "UNIT_STATS", "player")
+	T.eq(waiter.events.UNIT_STATS, nil, "and stops listening once it has come")
+	w.frames(2)
+	at = shown()
+	T.check(at["What It Does for You"], "painted again with the stats")
+	-- (A fight that keeps the stats secret: it waits for the fight's end, not for every stat change.)
+	WORLD.combat = true
+	sheet({ health = false })
+	Advisor.Paint()
+	T.check(shown()["How It's Worked Out"], "the detail still shows in the fight")
+	T.eq(waiter.events.UNIT_STATS, nil, "in a fight: not on every stat change")
+	T.eq(waiter.events.PLAYER_REGEN_ENABLED, true, "but on the fight's end")
+	sheet()
+	waiter.scripts.OnEvent(waiter, "PLAYER_REGEN_ENABLED")
+	T.eq(waiter.events.PLAYER_REGEN_ENABLED, nil, "then it stops listening")
+	WORLD.combat = false
+	restore()
+	Advisor.Close()
 	w.set("advisorTab", true)
 	WORLD.bags = {}
 end)

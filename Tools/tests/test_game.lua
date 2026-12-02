@@ -348,4 +348,66 @@ T.case("item level and bind type (the Gear Advisor's facts)", function()
 	T.eq(load().ItemFacts("item:1"), nil, "no C_Item at all")
 end)
 
+T.case("the character sheet (the Gear Advisor's What It Does for You): each call, secret, missing, raising", function()
+	issecretvalue = nil
+	local G = load()
+	for _, name in ipairs({ "health", "mana", "ap", "rap", "crit", "spellCrit", "armor", "dodge", "regen", "hpPerStamina",
+		"healthMod", "dodgeFromAgility", "regenFromSpirit" }) do
+		T.eq(G.Sheet(name), nil, "nothing there: " .. name)
+	end
+	T.eq(G.Sheet("nonsense"), nil, "a name it doesn't know"); T.eq(G.PlayerStat(1), nil, "UnitStat missing")
+	T.eq(G.SheetFor("ap", 1, 10), nil, "GetAttackPowerForStat missing"); T.eq(G.SheetFor("nonsense", 1, 10), nil, "a kind it doesn't know")
+	local asked = {}
+	UnitHealthMax = function(unit) asked.health = unit; return 1180 end
+	UnitPowerMax = function(unit, kind) asked.mana = kind; return 900 end
+	UnitAttackPower = function() return 300, 20, -8 end
+	UnitRangedAttackPower = function() return 100, 0, 0 end
+	UnitArmor = function() return 1000, 1050, 1050, 0 end
+	GetCritChance, GetSpellCritChance, GetDodgeChance = function() return 6.2 end, function() return 1.5 end, function() return 5.1 end
+	GetManaRegen = function() return 3, 1 end
+	UnitHPPerStamina, GetUnitMaxHealthModifier = function() return 10 end, function() return 1 end
+	GetDodgeChanceFromAttribute, GetManaRegenFromSpirit = function() return 0.012 end, function() return 2, 0.5 end
+	UnitStat = function(_, i) return 50 + i, 60 + i, 0, 0 end
+	GetAttackPowerForStat = function(i, v) return i * 100 + v end
+	GetRangedAttackPowerForStat = function(_, v) return v end
+	GetCritChanceFromStat = function(_, v) return v / 2000 end
+	GetSpellCritChanceFromStat = function(_, v) return v / 6000 end
+	G = load()
+	T.eq(G.Sheet("health"), 1180, "UnitHealthMax"); T.eq(asked.health, "player", "for the player")
+	T.eq(G.Sheet("mana"), 900, "UnitPowerMax"); T.eq(asked.mana, 0, "mana: power type 0 with no Enum")
+	Enum = { PowerType = { Mana = 0 } }
+	T.eq(load().Sheet("mana"), 900, "and Enum.PowerType.Mana with it")
+	Enum = nil
+	T.eq(G.Sheet("ap"), 312, "attack power: base and buffs, as the sheet adds them"); T.eq(G.Sheet("rap"), 100, "ranged")
+	T.eq(G.Sheet("armor"), 1050, "the effective armor (UnitArmor's second)")
+	T.eq(G.Sheet("crit"), 6.2, "crit"); T.eq(G.Sheet("spellCrit"), 1.5, "spell crit"); T.eq(G.Sheet("dodge"), 5.1, "dodge")
+	T.eq(G.Sheet("regen"), 3, "mana regen out of casting (GetManaRegen's first)")
+	T.eq(G.Sheet("hpPerStamina"), 10, "health per Stamina"); T.eq(G.Sheet("healthMod"), 1, "the max health modifier")
+	T.eq(G.Sheet("dodgeFromAgility"), 0.012, "dodge from Agility"); T.eq(G.Sheet("regenFromSpirit"), 2, "regen from Spirit")
+	T.eq(G.PlayerStat(2), 62, "the effective stat (UnitStat's second)")
+	T.eq(G.SheetFor("ap", 1, 40), 140, "GetAttackPowerForStat(stat, value)"); T.eq(G.SheetFor("rap", 2, 40), 40, "ranged")
+	T.eq(G.SheetFor("crit", 2, 40), 0.02, "crit from a stat"); T.near(G.SheetFor("spellCrit", 4, 60), 0.01, "spell crit from a stat")
+	-- secret in a fight: nil, never the value
+	local SECRET = {}
+	issecretvalue = function(v) return v == SECRET end
+	UnitAttackPower = function() return SECRET, 0, 0 end
+	GetCritChance = function() return SECRET end
+	UnitStat = function() return SECRET, SECRET, 0, 0 end
+	GetAttackPowerForStat = function() return SECRET end
+	G = load()
+	T.eq(G.Sheet("ap"), nil, "a secret base: no attack power"); T.eq(G.Sheet("crit"), nil, "secret crit")
+	T.eq(G.PlayerStat(1), nil, "a secret stat"); T.eq(G.SheetFor("ap", 1, 10), nil, "a secret sum")
+	T.eq(G.Sheet("health"), 1180, "what isn't secret still reads")
+	-- raising: nil
+	local boom = function() error("boom") end
+	UnitHealthMax, GetDodgeChance, GetCritChanceFromStat = boom, boom, boom
+	G = load()
+	T.eq(G.Sheet("health"), nil, "raises: nil"); T.eq(G.Sheet("dodge"), nil, "raises: nil"); T.eq(G.SheetFor("crit", 2, 1), nil, "raises: nil")
+	UnitHealthMax, UnitPowerMax, UnitAttackPower, UnitRangedAttackPower, UnitArmor = nil, nil, nil, nil, nil
+	GetCritChance, GetSpellCritChance, GetDodgeChance, GetManaRegen, UnitHPPerStamina = nil, nil, nil, nil, nil
+	GetUnitMaxHealthModifier, GetDodgeChanceFromAttribute, GetManaRegenFromSpirit, UnitStat = nil, nil, nil, nil
+	GetAttackPowerForStat, GetRangedAttackPowerForStat, GetCritChanceFromStat, GetSpellCritChanceFromStat = nil, nil, nil, nil
+	issecretvalue = nil
+end)
+
 return T.done()

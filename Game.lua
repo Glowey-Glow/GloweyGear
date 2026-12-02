@@ -6,10 +6,12 @@
 --
 -- Every call here was checked in the client's generated API docs (DOC = Blizzard_APIDocumentation
 -- Generated, branch forever) or, where the docs have no entry, in the client's own UI source (FX).
--- None of them is a character-sheet stat call: those (UnitStat, GetCombatRating, GetHitModifier,
--- GetSpellHitModifier) turn secret in a fight (DOC PlayerScriptDocumentation.lua:303, :533, :1113)
--- and this plugin never reads them. What is read here carries no secret marker on its returns;
--- values are still passed through Plain() so a later client that marks one cannot raise an error.
+-- The engine reads none of the character-sheet stat calls: those (UnitStat, GetCombatRating,
+-- GetHitModifier, GetSpellHitModifier, ...) turn secret in a fight (DOC PlayerScriptDocumentation
+-- .lua:303, :533, :1113). Two places do read some, each through Plain() so a secret answer is
+-- simply no answer: Game.HitModifiers (the hit cap) and THE CHARACTER SHEET below (the Gear
+-- Advisor's "What It Does for You" table). Every other value is passed through Plain() as well,
+-- so a later client that marks one cannot raise an error.
 --
 -- luacheck: read globals C_Item C_Traits C_SpecializationInfo C_SkillInfo C_SpellBook C_Container
 -- luacheck: read globals GetInventoryItemLink UnitClass UnitLevel InCombatLockdown debugprofilestop
@@ -475,4 +477,79 @@ function Game.RealmID()
 	end
 	local guid = Game.Guid()
 	return guid and tonumber(guid:match("^Player%-(%d+)%-")) or nil
+end
+
+-- =============================================================================================
+-- THE CHARACTER SHEET: what the Gear Advisor's "What It Does for You" table reads. Each call is
+-- the one the client's own character sheet makes for that number (FX Blizzard_UIPanels_Game\
+-- Camelot\PaperDollFrame.lua:615 health, :639 power, :688 UnitStat, :800 dodge;
+-- PaperDollFrameStats.lua:264-334 the stat tooltips: GetAttackPowerForStat,
+-- GetRangedAttackPowerForStat, GetCritChanceFromStat, GetSpellCritChanceFromStat, UnitHPPerStamina,
+-- GetDodgeChanceFromAttribute, GetManaRegenFromSpirit; :487 UnitArmor; :602-604 crit) and is in
+-- the generated docs (DOC UnitDocumentation.lua:198, :645, :664, :1350, :1472, :2801, :2944,
+-- :3198; PlayerScriptDocumentation.lua:221, :378, :388, :414, :424, :571, :582, :908, :1086,
+-- :1096). Most are secret while unit stats are restricted (a fight): Plain() makes that nil, and
+-- a call the client lacks, or one that raises, is nil too. The Advisor leaves out a row it has
+-- no number for.
+-- =============================================================================================
+local function num(name, ...)
+	local f = rawget(_G, name)
+	if type(f) ~= "function" then return nil end
+	local r = { n = 0 }
+	local function keep(ok, ...)
+		if not ok then return false end
+		r.n = select("#", ...)
+		for i = 1, r.n do r[i] = Plain((select(i, ...))) end
+		return true
+	end
+	if not keep(pcall(f, ...)) then return nil end
+	return unpack(r, 1, r.n)
+end
+local function number(v) return type(v) == "number" and v == v and v or nil end
+local function sum3(a, b, c)
+	a, b, c = number(a), number(b), number(c)
+	if not (a and b and c) then return nil end
+	return a + b + c
+end
+local MANA = 0   -- Enum.PowerType.Mana (DOC PowerTypeConstantsDocumentation.lua:25)
+local SHEET = {
+	health = function() return number(num("UnitHealthMax", "player")) end,
+	mana = function()
+		local E = rawget(_G, "Enum")
+		local mana = type(E) == "table" and type(E.PowerType) == "table" and E.PowerType.Mana or MANA
+		return number(num("UnitPowerMax", "player", mana))
+	end,
+	ap = function() return sum3(num("UnitAttackPower", "player")) end,
+	rap = function() return sum3(num("UnitRangedAttackPower", "player")) end,
+	crit = function() return number(num("GetCritChance")) end,
+	spellCrit = function() return number(num("GetSpellCritChance")) end,
+	armor = function() return number((select(2, num("UnitArmor", "player")))) end,
+	dodge = function() return number(num("GetDodgeChance")) end,
+	regen = function() return number((num("GetManaRegen"))) end,
+	hpPerStamina = function() return number(num("UnitHPPerStamina", "player")) end,
+	healthMod = function() return number(num("GetUnitMaxHealthModifier", "player")) end,
+	dodgeFromAgility = function() return number(num("GetDodgeChanceFromAttribute")) end,
+	regenFromSpirit = function() return number((num("GetManaRegenFromSpirit"))) end,
+}
+-- Game.Sheet(name) -> the number, or nil. name: health, mana (max mana: 0 for a class without),
+-- ap, rap (base + buffs, as the sheet adds them), crit, spellCrit, dodge (percent), armor (the
+-- effective armor), regen (mana per second out of casting), hpPerStamina, healthMod,
+-- dodgeFromAgility (a fraction, as the sheet's tooltip reads it), regenFromSpirit (per second).
+function Game.Sheet(name)
+	local f = SHEET[name]
+	return f and f() or nil
+end
+
+-- The character's effective stat (UnitStat's second return): index is LE_UNIT_STAT_*.
+function Game.PlayerStat(index)
+	return number((select(2, num("UnitStat", "player", index))))
+end
+
+-- What `value` of stat `index` gives (the sheet's own sums): kind ap, rap (attack power), crit,
+-- spellCrit (a fraction).
+local FOR = { ap = "GetAttackPowerForStat", rap = "GetRangedAttackPowerForStat", crit = "GetCritChanceFromStat",
+	spellCrit = "GetSpellCritChanceFromStat" }
+function Game.SheetFor(kind, index, value)
+	local name = FOR[kind]
+	return name and number(num(name, index, value)) or nil
 end
