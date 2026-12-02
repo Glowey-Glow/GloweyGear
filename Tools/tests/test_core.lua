@@ -344,6 +344,28 @@ T.case("talents not readable at login, readable later (the audit's M5)", functio
 	for _ = 1, 8 do tick() end
 end)
 
+T.case("a talent point in Dual Wield Specialization changes the off-hand weight, on the talent events", function()
+	for _ = 1, 8 do tick() end
+	T.reset()
+	GloweyGearDB.chars = {}
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	WORLD.trees = { { name = "Arms", spent = 0 }, { name = "Fury", spent = 31 }, { name = "Protection", spent = 0 } }
+	WORLD.talents = { [23584] = { 3, 5, "Dual Wield Specialization" } }
+	fire("PLAYER_TALENT_UPDATE"); tick()
+	local who = NS.Who()
+	T.eq(who.spec, "FURY", "Fury"); T.eq(who.offHand.rank, 3, "3 of 5 read")
+	local plain = NS.Spec.Weights("WARRIOR", "FURY", 60).OH_DPS
+	T.near(who.weights.OH_DPS, plain * 1.15 / 1.25, "the off-hand weight for 3 of 5")
+	local changed = 0
+	NS.On("WhoChanged", function() changed = changed + 1 end)
+	fire("TRAIT_CONFIG_UPDATED"); tick()
+	T.eq(changed, 0, "the same rank: nothing changed")
+	WORLD.talents[23584] = { 5, 5, "Dual Wield Specialization" }
+	fire("TRAIT_CONFIG_UPDATED"); tick()
+	T.eq(changed, 1, "a point more: WhoChanged"); T.near(NS.Who().weights.OH_DPS, plain, "5 of 5: the preset's own weight")
+	T.eq(NS.Who().offHand.rank, 5, "and the rank said")
+end)
+
 T.case("characters are kept by GUID, whatever the realm is called", function()
 	for _ = 1, 8 do tick() end
 	T.reset()

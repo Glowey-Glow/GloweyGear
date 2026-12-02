@@ -331,6 +331,8 @@ L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, s
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "Этого предмета больше нет в списке улучшений на продажу. Выберите другой."
 L["Holding two weapons changes how much your Hit is worth: %s points."] = "С двумя оружиями ваша меткость стоит по-другому: %s очков."
 L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "С одним оружием вместо двух ваша меткость стоит по-другому: %s очков."
+L["%s (%d of %d): your off hand's damage counts for %s%% more."] = "%s (%d из %d): урон оружия в левой руке считается на %s%% больше."
+L["Your off-hand talent"] = "Ваш талант для левой руки"
 L["Two Weapons"] = "Два оружия"
 L["One Weapon"] = "Одно оружие"
 L["Advisor"] = "Советник"

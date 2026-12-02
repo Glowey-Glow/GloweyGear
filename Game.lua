@@ -13,7 +13,7 @@
 -- Advisor's "What It Does for You" table). Every other value is passed through Plain() as well,
 -- so a later client that marks one cannot raise an error.
 --
--- luacheck: read globals C_Item C_Traits C_SpecializationInfo C_SkillInfo C_SpellBook C_Container
+-- luacheck: read globals C_Item C_Traits C_SpecializationInfo C_SkillInfo C_SpellBook C_Container C_Spell
 -- luacheck: read globals GetInventoryItemLink UnitClass UnitLevel InCombatLockdown debugprofilestop
 -- luacheck: read globals issecretvalue NUM_BAG_SLOTS IsSpellKnown C_TooltipInfo Enum UnitGUID
 -- luacheck: read globals GetProfessions GetProfessionInfo C_TradeSkillUI
@@ -256,6 +256,81 @@ function Game.Trees()
 		return out
 	end)
 	if ok and type(trees) == "table" then return trees end
+	return nil
+end
+
+-- One talent's rank in the active build: rank, max ranks, the talent's name in the player's
+-- language (or nil), or nil when the game cannot say. The talent is named by its spell ID and its
+-- trait definition ID (either one matching is enough). The walk is the client's own: its talent
+-- export reads every node of the tree with GetTreeNodes and GetNodeInfo and takes activeRank and
+-- ranksPurchased (FX Blizzard_PlayerSpells\ClassTalents\Blizzard_ClassTalentImportExport.lua:70-75,
+-- a file Forever loads: the .toc lists it for every game type), and a node's entries lead to their
+-- definitions (FX Blizzard_SharedTalentUI\Blizzard_SharedTalentFrame.lua:1210, :1219). Docs:
+--   C_Traits.GetTreeNodes        DOC SharedTraitsDocumentation.lua:586-600
+--   C_Traits.GetNodeInfo         DOC SharedTraitsDocumentation.lua:370-384 (struct :1093-1120)
+--   C_Traits.GetEntryInfo        DOC SharedTraitsDocumentation.lua:264-278 (struct :1048-1058)
+--   C_Traits.GetDefinitionInfo   DOC SharedTraitsDocumentation.lua:248-262 (struct :1034-1045)
+--   C_Spell.GetSpellName         DOC SpellDocumentation.lua:518-532
+-- The node a talent sits on never moves, so it is found once (a walk of the tree) and kept; later
+-- reads are one GetNodeInfo. activeRank is the rank in effect (bought and granted); ranksPurchased
+-- stands in when it is missing.
+local nodeOf = {}   -- spell ID -> node ID, or false: the tree has no such talent
+function Game.TalentRank(spellID, definitionID)
+	local S, T = C_SpecializationInfo, C_Traits
+	if not (S and T and S.GetActiveSpecGroup and S.GetCombatConfigIDForSpecGroup and T.GetConfigInfo
+		and T.GetTreeNodes and T.GetNodeInfo and T.GetEntryInfo and T.GetDefinitionInfo) then
+		return nil
+	end
+	local ok, rank, max, name = pcall(function()
+		local group = S.GetActiveSpecGroup()
+		local configID = group and S.GetCombatConfigIDForSpecGroup(group)
+		if not configID then return nil end
+		local config = T.GetConfigInfo(configID)
+		local treeID = config and config.treeIDs and config.treeIDs[1]
+		if not treeID then return nil end
+		local function rankOf(info)
+			if type(info) ~= "table" then return nil end
+			local r = Plain(info.activeRank)
+			if type(r) ~= "number" then r = Plain(info.ranksPurchased) end
+			if type(r) ~= "number" then return nil end
+			return r, Plain(info.maxRanks)
+		end
+		local node = nodeOf[spellID]
+		if node == false then return 0, nil end
+		local def
+		if not node then
+			local nodes = T.GetTreeNodes(treeID)
+			if type(nodes) ~= "table" or #nodes == 0 then return nil end
+			for _, id in ipairs(nodes) do
+				local info = T.GetNodeInfo(configID, id)
+				for _, entryID in ipairs(type(info) == "table" and info.entryIDs or {}) do
+					local entry = T.GetEntryInfo(configID, entryID)
+					local d = type(entry) == "table" and Plain(entry.definitionID) or nil
+					if d then
+						local dinfo = d == definitionID and true or T.GetDefinitionInfo(d)
+						if dinfo == true or (type(dinfo) == "table" and Plain(dinfo.spellID) == spellID) then
+							node, def = id, d
+							break
+						end
+					end
+				end
+				if node then break end
+			end
+			-- (Not in this class's tree at all: no such talent, rank 0, and no walk again.)
+			nodeOf[spellID] = node or false
+			if not node then return 0, nil end
+		end
+		local r, m = rankOf(T.GetNodeInfo(configID, node))
+		if not r then return nil end
+		local text
+		local d = def and T.GetDefinitionInfo(def)
+		text = type(d) == "table" and Plain(d.overrideName) or nil
+		if (type(text) ~= "string" or text == "") and C_Spell and C_Spell.GetSpellName then
+			text = Plain(C_Spell.GetSpellName(spellID))
+		end
+		return r, m, type(text) == "string" and text ~= "" and text or nil
+	end)
+	if ok and type(rank) == "number" then return rank, max, name end
 	return nil
 end
 

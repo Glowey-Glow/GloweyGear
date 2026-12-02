@@ -20,6 +20,7 @@ WORLD = {
 	class = "WARRIOR",
 	level = 60,
 	trees = nil,         -- { { name, spent }, ... } or nil
+	talents = nil,       -- [spell ID] = { rank, max, name }; nil = the game cannot say (Game.TalentRank)
 	skills = nil,        -- { [skill line] = true }; nil = the game cannot list skills
 	spells = {},         -- [spell ID] = true
 	worn = {},           -- [slot] = link
@@ -134,6 +135,14 @@ function Game.Level() return WORLD.level end
 function Game.Trees()
 	called("Trees")
 	return WORLD.trees
+end
+-- WORLD.talents: nil = the game cannot say; else spell ID -> { rank, max, name } (absent: rank 0).
+function Game.TalentRank(spellID)
+	called("TalentRank")
+	if WORLD.talents == nil then return nil end
+	local t = WORLD.talents[spellID]
+	if not t then return 0, nil, nil end
+	return t[1], t[2], t[3]
 end
 function Game.KnowsSkill(line)
 	if WORLD.skills == nil then return nil end
@@ -266,6 +275,7 @@ function T.reset()
 	WORLD.combat, WORLD.clock, WORLD.hitMod, WORLD.quest = false, 0, nil, nil
 	WORLD.guid, WORLD.name, WORLD.realm, WORLD.realmID, WORLD.faction = "Player-4407-00ABCDEF", "Tester", "Test Realm", nil, "Alliance"
 	WORLD.class, WORLD.level, WORLD.trees, WORLD.skills, WORLD.spells = "WARRIOR", 60, nil, nil, {}
+	WORLD.talents = nil
 	WORLD.calls, WORLD.requested, WORLD.noCacheCall = {}, {}, nil
 	WORLD.professions, WORLD.professionNames = nil, nil
 	NS.ItemSkill = nil

@@ -488,7 +488,9 @@ local function ReadWho()
 	who, whoWhy = nil, nil
 	local new = ns.Who()
 	if old and new and old.class == new.class and old.spec == new.spec and old.level == new.level
-		and old.weights == new.weights and not hitChanged then
+		and old.weights == new.weights and not hitChanged
+		-- (The off-hand talent's rank: the Gear Advisor names it even where no weight changes.)
+		and (old.offHand and old.offHand.rank) == (new.offHand and new.offHand.rank) then
 		return
 	end
 	context = nil

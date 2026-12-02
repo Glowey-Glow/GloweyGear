@@ -325,12 +325,23 @@ local function named(l, ex) return Advisor.Amount(l.stat, l.delta, true) .. " " 
 local function unsigned(l, ex) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat, ex) end
 local HIT_STAT = { HIT = true, SPELL_HIT = true }
 
+-- Whether an off-hand weapon goes on or comes off in this comparison (one kept on both sides does
+-- not change the sum): where the off-hand talent's worth shows.
+function Advisor.OffHandWeighed(ex)
+	for _, list in ipairs({ ex.added or {}, ex.gone or {} }) do
+		for _, p in ipairs(list) do
+			if p.off and p.rec and p.rec.classID == 2 then return true end
+		end
+	end
+	return false
+end
+
 -- The sentences, in order. w = { spec, slot (the slot's name), pct (the percent as written, "12"),
 -- percent(n) -> n written as the list writes a percent (Marks.Percent), money(copper) -> text,
 -- level, oldLevel (item levels), levels, oldLevels (a pair's: two new, one or two replaced),
--- bind (the game's words for how it binds) }.
+-- bind (the game's words for how it binds), offHand (ns.Who().offHand: the off-hand talent) }.
 -- ids: why (the highest contributor), score (the total), percent (the floor, when it is used),
--- cap, dual, replace (what replacing gives and takes, and how it comes out), how, price, outdated,
+-- cap, dual, offhand (the off-hand talent's rank, when an off-hand weapon is weighed), replace (what replacing gives and takes, and how it comes out), how, price, outdated,
 -- source, level, bind.
 -- The highest contributor's percent is its share of the item's: its points over what the percent
 -- is measured from (what is worn, or the floor), which is pct x its points / the gain, so the
@@ -376,6 +387,13 @@ function Advisor.Words(ex, w)
 	if ex.dual and ex.dual ~= 0 then
 		say("dual", (ex.dualOn and L["Holding two weapons changes how much your Hit is worth: %s points."]
 			or L["Holding one weapon instead of two changes how much your Hit is worth: %s points."]):format(Advisor.Points(ex.dual, true)))
+	end
+	-- The off-hand talent (Spec.lua, "The off hand"): said when an off-hand weapon goes on or comes
+	-- off (a second weapon, or a two-hander in place of two), as that is where it changes the sum.
+	local oh = w.offHand
+	if type(oh) == "table" and (tonumber(oh.rank) or 0) > 0 and Advisor.OffHandWeighed(ex) then
+		say("offhand", L["%s (%d of %d): your off hand's damage counts for %s%% more."]:format(
+			oh.name or L["Your off-hand talent"], oh.rank, oh.max or oh.rank, percent((tonumber(oh.bonus) or 0) * 100)))
 	end
 	-- What replacing gives and takes (every stat that changes) and how it comes out.
 	local gains, losses = {}, {}
@@ -824,7 +842,8 @@ end
 function Advisor.WordsFor(ex)
 	local who = ns.Who()
 	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "", slot = slotName(ex.entry and ex.entry.group or ex.group),
-		pct = ex.pct and Percent(ex.pct) or nil, percent = Percent, money = ns.Money or (ns.Text and ns.Text.Money) }
+		pct = ex.pct and Percent(ex.pct) or nil, percent = Percent, money = ns.Money or (ns.Text and ns.Text.Money),
+		offHand = who and who.offHand or nil }
 	w.outdated = Advisor.Outdated()
 	local new = ex.added[1]
 	if new then
@@ -1348,10 +1367,10 @@ local function PaintDetail(ex, why, w, C)
 	y = Heading(L["What It Changes"], y, w, C)
 	y = StatTable(ex, y, w, C, said.spec)
 	y = EffectsTable(ex, y, w, C)
-	-- How it's worked out: the highest contributor, the total, what replacing gives and takes, and
-	-- (dim) how points are made.
+	-- How it's worked out: the highest contributor, the total, the off-hand talent when it counts,
+	-- what replacing gives and takes, and (dim) how points are made.
 	y = Heading(L["How It's Worked Out"], y, w, C)
-	for _, id in ipairs({ "why", "score", "percent", "cap", "dual", "replace", "how" }) do
+	for _, id in ipairs({ "why", "score", "percent", "cap", "dual", "offhand", "replace", "how" }) do
 		if by[id] then y = Paragraph(by[id], y, w, C, id == "how" and "OFF" or nil) end
 	end
 	local facts = {}

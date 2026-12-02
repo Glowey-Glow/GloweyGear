@@ -328,6 +328,8 @@ L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, s
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "该物品已不在出售的提升列表中。请选择另一件。"
 L["Holding two weapons changes how much your Hit is worth: %s points."] = "拿两把武器会改变你的命中值多少：%s分。"
 L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "只拿一把武器而不是两把，会改变你的命中值多少：%s分。"
+L["%s (%d of %d): your off hand's damage counts for %s%% more."] = "%s（%d/%d）：你副手的伤害按多%s%%计算。"
+L["Your off-hand talent"] = "你的副手天赋"
 L["Two Weapons"] = "两把武器"
 L["One Weapon"] = "一把武器"
 L["Advisor"] = "顾问"

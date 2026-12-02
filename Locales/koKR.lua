@@ -328,6 +328,8 @@ L["Opens the Gear Advisor in a window of its own: why each pick is an upgrade, s
 L["That item isn't on the list of upgrades for sale anymore. Pick another one."] = "그 아이템은 이제 판매 중인 상위 장비 목록에 없습니다. 다른 것을 고르세요."
 L["Holding two weapons changes how much your Hit is worth: %s points."] = "무기를 두 개 들면 적중의 가치가 바뀝니다: %s점."
 L["Holding one weapon instead of two changes how much your Hit is worth: %s points."] = "무기를 두 개 대신 하나만 들면 적중의 가치가 바뀝니다: %s점."
+L["%s (%d of %d): your off hand's damage counts for %s%% more."] = "%s (%d/%d): 보조 손 무기의 피해가 %s%% 더 많은 것으로 계산됩니다."
+L["Your off-hand talent"] = "보조 손 특성"
 L["Two Weapons"] = "무기 두 개"
 L["One Weapon"] = "무기 하나"
 L["Advisor"] = "조언"

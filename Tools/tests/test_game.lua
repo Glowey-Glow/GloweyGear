@@ -22,6 +22,7 @@ T.case("with nothing of the game there, every call answers quietly", function()
 	T.eq(G.ItemInfo("item:1"), nil, "ItemInfo"); T.eq(G.ItemSpeed("item:1"), nil, "ItemSpeed")
 	T.eq(G.ItemUnique("item:1"), false, "ItemUnique"); G.RequestItem(1)
 	T.eq(G.Class(), nil, "Class"); T.eq(G.Level(), nil, "Level"); T.eq(G.Trees(), nil, "Trees")
+	T.eq(G.TalentRank(23584, 135464), nil, "TalentRank")
 	T.eq(G.KnowsSkill(43), nil, "KnowsSkill cannot say"); T.eq(G.KnowsSpell(674), false, "KnowsSpell")
 	T.eq(G.WornLink(1), nil, "WornLink"); T.eq(#G.BagLinks(), 0, "BagLinks"); T.eq(G.InCombat(), false, "InCombat")
 	T.eq(G.Clock(), 0, "Clock")
@@ -94,6 +95,52 @@ T.case("talent trees: the client's own steps, matched by ID and sorted left to r
 	C_SpecializationInfo.GetCombatConfigIDForSpecGroup = function() return 777 end
 	C_Traits.GetGroupDisplayInfoByTreeID = function() return {} end
 	T.eq(load().Trees(), nil, "no groups: nil")
+end)
+
+T.case("a talent's rank: the tree walked once by spell or definition ID, then one node read", function()
+	local nodeCalls, walks = 0, 0
+	local ranks = { [101] = { activeRank = 0, ranksPurchased = 0, maxRanks = 3 }, [102] = { activeRank = 3, ranksPurchased = 3, maxRanks = 5 },
+		[103] = { ranksPurchased = 1, maxRanks = 2 } }
+	C_SpecializationInfo = { GetActiveSpecGroup = function() return 1 end, GetCombatConfigIDForSpecGroup = function() return 777 end }
+	C_Traits = {
+		GetConfigInfo = function() return { treeIDs = { 55 } } end,
+		GetTreeNodes = function(tree) walks = walks + 1 return tree == 55 and { 101, 102, 103 } or {} end,
+		GetNodeInfo = function(config, node)
+			nodeCalls = nodeCalls + 1
+			local r = ranks[node]
+			return { ID = node, entryIDs = { node * 10 }, activeRank = r.activeRank, ranksPurchased = r.ranksPurchased, maxRanks = r.maxRanks }
+		end,
+		GetEntryInfo = function(config, entry) return { definitionID = entry * 10, maxRanks = 5 } end,
+		GetDefinitionInfo = function(def)
+			if def == 10200 then return { spellID = 23584 } end
+			if def == 10300 then return { spellID = 13715, overrideName = "Beidhändigkeit" } end
+			return { spellID = 1 }
+		end,
+	}
+	C_Spell = { GetSpellName = function(id) if id == 23584 then return "Dual Wield Specialization" end end }
+	local G = load()
+	local rank, max, name = G.TalentRank(23584, 999)
+	T.eq(rank, 3, "activeRank"); T.eq(max, 5, "maxRanks"); T.eq(name, "Dual Wield Specialization", "the game's spell name")
+	T.eq(walks, 1, "one walk of the tree")
+	ranks[102].activeRank = 4
+	nodeCalls = 0
+	T.eq(G.TalentRank(23584, 999), 4, "read again: the new rank"); T.eq(walks, 1, "the node is kept: no walk again")
+	T.eq(nodeCalls, 1, "one node read")
+	-- matched by its definition ID alone; ranksPurchased when activeRank is missing; overrideName first
+	rank, max, name = G.TalentRank(5, 10300)
+	T.eq(rank, 1, "by definition ID, ranksPurchased"); T.eq(max, 2, "max"); T.eq(name, "Beidhändigkeit", "the definition's name")
+	-- not in the tree: rank 0, and no walk next time
+	T.eq(G.TalentRank(1310627, 142607), 0, "no such talent in this tree: 0")
+	local before = walks
+	T.eq(G.TalentRank(1310627, 142607), 0, "still 0"); T.eq(walks, before, "not walked again")
+	-- the game cannot say
+	C_SpecializationInfo.GetCombatConfigIDForSpecGroup = function() return nil end
+	T.eq(load().TalentRank(23584, 999), nil, "no config: nil")
+	C_SpecializationInfo.GetCombatConfigIDForSpecGroup = function() error("boom") end
+	T.eq(load().TalentRank(23584, 999), nil, "raises: nil")
+	C_Traits.GetTreeNodes = nil
+	T.eq(load().TalentRank(23584, 999), nil, "no such call: nil")
+	C_Spell = nil
 end)
 
 T.case("class, level, skills, spells, worn and carried", function()

@@ -206,6 +206,51 @@ T.case("weapons: a two-hander against a pair, and a one-hander with the other ha
 	T.eq(#ex.added, 2, "the new sword and the old main hand in the off hand go on"); T.near(ex.sum, v.gain, "adds up")
 end)
 
+T.case("the off-hand talent: one plain line, only when an off-hand weapon is weighed", function()
+	T.reset()
+	local function arm(loc, dps)
+		return T.item({ equipLoc = loc, classID = 2, subclassID = loc == "INVTYPE_2HWEAPON" and 8 or 7,
+			raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps } })
+	end
+	local talent = { rank = 3, max = 5, bonus = 0.15, name = "Dual Wield Specialization", factor = 0.92 }
+	local function said(ex, oh)
+		for _, s in ipairs(Advisor.Words(ex, { spec = "Fury", offHand = oh })) do
+			if s.id == "offhand" then return s.text end
+		end
+		return nil
+	end
+	local m, o = arm("INVTYPE_WEAPON", 28), arm("INVTYPE_WEAPON", 18)
+	local c = ctx({ [16] = m, [17] = o }, {}, "WARRIOR")
+	-- a two-hander in place of two weapons: the off hand comes off
+	local ex = explain(arm("INVTYPE_2HWEAPON", 40), c)
+	T.eq(said(ex, talent), "Dual Wield Specialization (3 of 5): your off hand's damage counts for 15% more.", "said for a two-hander")
+	-- a new off hand
+	ex = explain(arm("INVTYPE_WEAPON", 26), c)
+	T.check(said(ex, talent) ~= nil, "said for a new off hand")
+	-- the game gave no name: our words
+	T.eq(said(ex, { rank = 2, max = 2, bonus = 0.5 }), "Your off-hand talent (2 of 2): your off hand's damage counts for 50% more.", "no name")
+	-- not said: no rank, no talent, nothing off-hand in the comparison
+	T.eq(said(ex, { rank = 0, max = 5, bonus = 0, name = "X" }), nil, "rank 0: nothing to say")
+	T.eq(said(ex, nil), nil, "no talent: nothing")
+	local chest = explain(gear({ raw = str(9) }), ctx({ [5] = gear({ raw = str(5) }) }, {}, "WARRIOR"))
+	T.eq(said(chest, talent), nil, "a chest piece: nothing")
+	c = ctx({ [16] = arm("INVTYPE_2HWEAPON", 30) }, {}, "WARRIOR")
+	T.eq(said(explain(arm("INVTYPE_2HWEAPON", 33), c), talent), nil, "a two-hander for a two-hander: nothing")
+	T.eq(Advisor.OffHandWeighed({ added = {}, gone = {}, kept = {} }), false, "nothing weighed")
+	-- the panel's words come from the character: ns.Who().offHand
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	WORLD.trees = { { name = "Arms", spent = 0 }, { name = "Fury", spent = 31 }, { name = "Protection", spent = 0 } }
+	WORLD.talents = { [23584] = { 3, 5, "Dual Wield Specialization" } }
+	w.fire("PLAYER_TALENT_UPDATE"); w.advance(1)
+	T.eq(NS.Who().offHand.rank, 3, "read for the character")
+	c = ctx({ [16] = m, [17] = o }, {}, "WARRIOR")
+	local ids = {}
+	for _, s in ipairs(Advisor.WordsFor(explain(arm("INVTYPE_2HWEAPON", 40), c))) do ids[s.id] = s.text end
+	T.eq(ids.offhand, "Dual Wield Specialization (3 of 5): your off hand's damage counts for 15% more.", "WordsFor says it")
+	WORLD.talents = nil
+	w.fire("PLAYER_TALENT_UPDATE"); w.advance(1)
+end)
+
 T.case("rings and trinkets: the weaker of the two comes off", function()
 	T.reset()
 	local r1, r2 = gear({ equipLoc = "INVTYPE_FINGER", raw = str(10) }), gear({ equipLoc = "INVTYPE_FINGER", raw = str(4) })

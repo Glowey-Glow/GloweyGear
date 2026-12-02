@@ -9,8 +9,12 @@
 --   Spec.Weights(class, key, level)       -> { STR = 1, ... } | nil   (Glowey's recommendation)
 --   Spec.Effective(class, key, level)     -> weights, custom count    (the player's own on top)
 --   Spec.Touched()                        -> the player's own weights changed: build again
+--   Spec.OffHandFactor(class, key, level, rank) -> what the off-hand weight is multiplied by for
+--                                            that rank of the class's off-hand talent, or nil
+--   Spec.OffHand(class, key, level, weights) -> weights, info   (the talent read through ns.Game)
 --   Spec.Current()                        -> who | nil, why
---        who = { class, spec, level, weights, how, custom };  why: "noclass" | "noweights" | "nolevel"
+--        who = { class, spec, level, weights, how, custom, offHand };  why: "noclass" | "noweights" | "nolevel"
+--        offHand = Spec.OffHand's info, or nil (see "The off hand" below)
 --
 -- The data is Data/Weights.lua (ns.WeightData), a pure table whose shape is the contract in
 -- design/data-format.md. This file checks it (a broken spec is left out, never an error) and
@@ -38,6 +42,7 @@ Spec.MAX_LEVEL = MAX_LEVEL
 local data = {}          -- class -> { default, order = { keys }, specs = { key -> spec } } (checked)
 local merged = {}        -- "CLASS:SPEC:level" -> weights for that level
 local anchored = {}      -- spec -> its level anchors (see Spec.Weights)
+local offAnchors = {}    -- spec -> { { level, oh, oh0 }, ... }: the off-hand weight and its no-talent value (Spec.OffHandFactor)
 
 local NONE = {}
 
@@ -85,7 +90,7 @@ end
 
 -- Takes the data in. Returns what was left out and why, for the debug command and the tests.
 function Spec.Load(raw)
-	data, merged, anchored = {}, {}, {}
+	data, merged, anchored, offAnchors = {}, {}, {}, {}
 	Spec.Touched()
 	local problems = {}
 	if type(raw) ~= "table" then return problems end
@@ -334,6 +339,143 @@ function Spec.Label(class, key, trees)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- The off hand and the talents that make it hit harder
+-- ---------------------------------------------------------------------------------------------
+-- An off-hand weapon hits for half damage; three talents on this client raise that, as a percent
+-- of the off hand's damage per rank. Facts from the wowsims/forever simulator at the commit the
+-- weights cite (Data/README.md; MIT), which reads them from the client's own spell data:
+--   WARRIOR  Dual Wield Specialization, Fury tree, 5 ranks, +5% a rank   spell 23584, trait
+--            definition 135464 (sim/core/spelldata/spells_auto_gen.go: the spell's effect is
+--            A_MOD_OFFHAND_DAMAGE_PCT with ranks 5, 10, 15, 20, 25; proto/warrior.proto:38;
+--            ui/sim/talents/trees/warrior.json)
+--   ROGUE    Dual Wield Specialization, Combat tree, 2 ranks, +25% a rank  spell 13715, trait
+--            definition 145965 (ranks 25, 50; proto/rogue.proto:45; trees/rogue.json)
+--   HUNTER   Predator's Edge, Survival tree, 5 ranks, +10% a rank   spell 1310627, trait
+--            definition 142607 (its second effect: ranks 10 to 50; proto/hunter.proto:57)
+-- The simulator multiplies the off hand's half damage by (1 + the bonus) (sim/core/attack.go:174-
+-- 179 and the A_MOD_OFFHAND_DAMAGE_PCT rule in sim/core/spelldata/parse_effects_table.go, applied
+-- as a multiplier in sim/core/spell_mod.go:876-878). No class can take up a second weapon through
+-- a talent on this client (the simulator lets only hunters, rogues and warriors dual wield), so
+-- Score.CanDualWield stays as it is.
+--
+-- THE WEIGHT. OH_DPS says what a point of off-hand DPS is worth for a character with the rank of
+-- the talent the weight was made with (the "assumed" rank). A character with another rank gets
+--     OH_DPS x (1 + bonus x rank) / (1 + bonus x assumed)
+-- (the half damage is on both sides and cancels). Assumed ranks, from the talent strings of the
+-- simulator presets the level 60 weights came from (ui/specs/*/presets.ts at that commit):
+--   Fury 5 (FuryTalents, the Fury build of PreBiSFuryEpWeights, and the Dragonkin/Giant build: 5
+--   of 5 in both), Combat 2 (Combat SS and Combat Venom, both EP_PRESET_COMBAT_SINISTER: 2 of 2),
+--   Assassination 0 (Asn Muti), Subtlety 0 (Sub Hemo, Hemo Seal Fate), Arms 0 (and no off-hand
+--   weight at 60), Protection Warrior 0 (Balanced). Hunters: 0 everywhere (the Turret preset has no
+--   off-hand weight; the authored ones assume nothing).
+-- Below 60 (Data/README.md, "Leveling"): each bracket is (1 - a) x the class leveling profile
+-- + a x the spec's level 60 table, a = 0.15, 0.45, 0.75. The profile's off-hand weight is the
+-- level 60 one of the class's dual wield tree (README point 4: warrior 1.2 = Fury's 1.21, rogue
+-- 1.5 = Combat's 1.49), so it is taken to assume that tree's rank: warrior 5, rogue 2. A hunter's
+-- profile (0.1) says nothing of the talent: 0. So a bracket's assumption is the mix of the two
+-- parts, each part with its own (Spec.OffHandFactor works it out per bracket); a profile or spec
+-- with no off-hand weight adds nothing to the mix.
+-- The player's own OH_DPS weight (Stat Weights page) is used as they set it: never scaled.
+Spec.OFFHAND = {
+	WARRIOR = { spell = 23584, definition = 135464, bonus = 0.05, max = 5, assumed = { FURY = 5, LEVELING = 5 } },
+	ROGUE = { spell = 13715, definition = 145965, bonus = 0.25, max = 2, assumed = { COMBAT = 2, LEVELING = 2 } },
+	HUNTER = { spell = 1310627, definition = 142607, bonus = 0.10, max = 5, assumed = {} },
+}
+Spec.BLEND = { 0.15, 0.45, 0.75 }   -- a, bracket by bracket (Data/README.md, "Leveling", point 6)
+local PROFILE = "LEVELING"
+
+-- The off-hand weight at each anchor of a spec, and what it would be with no rank of the talent.
+local function offAnchorsOf(class, key, s, t)
+	local list = offAnchors[s]
+	if list then return list end
+	local function mult(rank) return 1 + t.bonus * (rank or 0) end
+	local ms = mult(t.assumed[key])
+	local mp = mult(t.assumed[PROFILE])
+	local p = Spec.Info(class, PROFILE)
+	local P = p and p.weights.OH_DPS or 0
+	local S = s.weights.OH_DPS or 0
+	list = {}
+	local anchors = anchorsOf(s)
+	for i, a in ipairs(anchors) do
+		local oh = a.weights.OH_DPS or 0
+		local m = ms
+		if i < #anchors then
+			-- (A bracket: the mix of the profile's and the spec's parts.)
+			local blend = Spec.BLEND[i]
+			if key == PROFILE then
+				m = mp
+			elseif blend then
+				local mixed = (1 - blend) * P + blend * S
+				local none = (1 - blend) * P / mp + blend * S / ms
+				m = none > 0 and mixed / none or 1
+			end
+		end
+		list[i] = { level = a.level, oh = oh, oh0 = oh / m }
+	end
+	offAnchors[s] = list
+	return list
+end
+
+-- What the spec's off-hand weight is multiplied by for a character with `rank` of the class's
+-- off-hand talent at `level`: nil when the class has no such talent or the spec no off-hand weight.
+function Spec.OffHandFactor(class, key, level, rank)
+	local t = Spec.OFFHAND[class]
+	local s = Spec.Info(class, key)
+	if not t or not s or type(rank) ~= "number" then return nil end
+	local list = offAnchorsOf(class, key, s, t)
+	level = math.floor(tonumber(level) or MAX_LEVEL)
+	local oh, oh0
+	if level >= MAX_LEVEL then
+		oh, oh0 = list[#list].oh, list[#list].oh0
+	else
+		-- (The same slide between anchors as Spec.Weights.)
+		local below, above
+		for i = 1, #list do
+			if list[i].level <= level then below = list[i] else above = above or list[i] end
+		end
+		if not below then
+			oh, oh0 = list[1].oh, list[1].oh0
+		elseif not above then
+			oh, oh0 = below.oh, below.oh0
+		else
+			local f = (level - below.level) / (above.level - below.level)
+			oh = below.oh + (above.oh - below.oh) * f
+			oh0 = below.oh0 + (above.oh0 - below.oh0) * f
+		end
+	end
+	if oh <= 0 then return nil end
+	return oh0 * (1 + t.bonus * rank) / oh
+end
+
+-- The weights with the off-hand weight set for the character's talent, and what the Gear Advisor
+-- says of it: { rank, max, bonus (0.15 = 15% more), name (the game's, or nil), factor }, or the
+-- weights unchanged and nil (no such talent, no off-hand weight, the player's own weight for it,
+-- or the game cannot say the rank). The same table comes back for the same weights and factor.
+local scaled = setmetatable({}, { __mode = "k" })   -- weights -> { factor, w }
+function Spec.OffHand(class, key, level, weights)
+	local t = Spec.OFFHAND[class]
+	if not t or type(weights) ~= "table" or (weights.OH_DPS or 0) <= 0 then return weights, nil end
+	local custom = Spec.GetCustom(class, key)
+	if type(custom) == "table" and custom.OH_DPS ~= nil then return weights, nil end
+	local G = ns.Game
+	local rank, max, name
+	if G.TalentRank then rank, max, name = G.TalentRank(t.spell, t.definition) end
+	if type(rank) ~= "number" then return weights, nil end
+	local factor = Spec.OffHandFactor(class, key, level, rank)
+	if not factor then return weights, nil end
+	local info = { rank = rank, max = type(max) == "number" and max > 0 and max or t.max, bonus = t.bonus * rank,
+		name = name, factor = factor }
+	if math.abs(factor - 1) < 1e-9 then return weights, info end
+	local kept = scaled[weights]
+	if kept and math.abs(kept.factor - factor) < 1e-12 then return kept.w, info end
+	local w = {}
+	for k, v in pairs(weights) do w[k] = v end
+	w.OH_DPS = weights.OH_DPS * factor
+	scaled[weights] = { factor = factor, w = w }
+	return w, info
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- The player
 -- ---------------------------------------------------------------------------------------------
 -- Core.lua sets these three to read and write the character's saved choice; left alone (the
@@ -354,5 +496,7 @@ function Spec.Current()
 	if not key then return nil, "noweights" end
 	if how == "talents" and key ~= last then Spec.SetLast(key) end
 	local weights, custom = Spec.Effective(class, key, level)
-	return { class = class, spec = key, level = level, how = how, weights = weights, custom = custom }
+	local offHand
+	weights, offHand = Spec.OffHand(class, key, level, weights)
+	return { class = class, spec = key, level = level, how = how, weights = weights, custom = custom, offHand = offHand }
 end
