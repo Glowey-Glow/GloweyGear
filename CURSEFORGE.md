@@ -6,27 +6,40 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.5.0
-- **Comparison Fix:** with Daylight UI 2.5.4, the comparison beside an Upgrades for Sale row has Daylight UI's look and lines again.
-- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Polestar, Pawn, Forever Leveling BiS, CheapUpgrades), sharing `/gear`, or moving Gear's windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Gear** / **Use Polestar** buttons, the same choice as Gear's own question.
+## New in 1.6.0
+- **Three Advisor Looks:** Trading Cards, Stat Chips and Classic RPG; pick one with **Advisor Look** or the Look button.
+- **Stats for Nerds:** every number for a pick, with Back to the look.
+- **Character Sheet Table:** Health, Mana, Attack Power, crit and Armor, now and with the item.
+- **Dual Wield Talents** decide between a Two-Hand weapon and two One-Hand weapons.
+- **Why? and Search** on every Upgrades for Sale row.
+- **Gold, Silver and Copper** in Max Price per Item and Max Spend for All Slots.
+- **Fixed:** a stack overflow on the options page with Daylight UI.
+- **What's New Tour:** after the update, **Start Tour** shows what's new.
 
 ---
 
 ## What's in it
 
 ### Upgrades for Sale
-- **The best upgrade on the Auction House for every gear slot**, with its price and how much better it is than what you own ("+12%", "Far Better" when a percent would be meaningless, or "Empty Slot" when you have nothing there). Select a slot to see up to ten alternatives.
-- **Most per Gold or Biggest Gain:** rank by the most improvement for each gold spent, or by the biggest improvement within your max price. **Max Price per Item** keeps it within what you want to spend.
+- **The best upgrade on the Auction House for every gear slot**, with its price and how much better it is than what you own ("12% better", "Far Better" when a percent would be meaningless, or "Empty Slot" when you have nothing there). Select a slot to see up to ten alternatives.
+- **Most per Gold or Biggest Gain:** rank by the most improvement for each gold spent, or by the biggest improvement within your max price. **Max Price per Item** keeps it within what you want to spend (gold, silver and copper: 1g 50s, 50s or 25c).
 - **Reads the scan you already run:** the auctions Daylight UI's **Full scan** fetched, or the full scan of Auctionator, AuctionMaster, AHDB, Auctioneer or ForeverForge Auction; without one, **Scan the Auction House** goes through the weapon and armor pages itself. It keeps the gear list for each Auction House, so the window also works away from it.
 - **Click an item** (or press A on a controller) to search it on the Buy page of Daylight UI's Auction House. **It never buys anything for you.**
 - **Prices stay true after the scan.** Whenever you look at an item in the Auction House, its row gets the current price, and items that sold out drop off the list. **Check Prices** looks up everything shown, one item at a time.
 - **Weapon pairs:** a main hand and an off hand that are the better buy together get one row, priced as a set.
-- **Compare as you hover:** beside an item's tooltip, the piece it replaces (Equipped or In Your Bags) and the stat changes the swap makes.
+- **Compare as you hover:** beside an item's tooltip, the piece it replaces (Equipped or In Bags) and the stat changes the swap makes.
+- **Why? and Search** on every row: the Gear Advisor on it, or the item in the Auction House.
 - **Docked** flush against Daylight UI's Auction House window while that is open (or the game's own Auction House window, if that's the one you use), with a fold tab; on its own anywhere else. Open it with `/gear`.
 
 ### Item tooltips
-- **One Gear Advice row** on gear tooltips, in both of Daylight UI's tooltip looks: "+12% over your Chest", "12% worse than your Chest", "No better than your Chest", "Fills your empty Finger slot" or "Wearable at level 40". If you dual wield, a one-hand weapon is judged for the hand it helps most ("+8% over your Off Hand").
+- **One Glowey's Gear row** on gear tooltips, in both of Daylight UI's tooltip looks: "12% better than the Chest", "No better than the Chest", "Fills the empty Finger slot" or "Wearable at level 40". If you dual wield, a one-hand weapon is judged for the hand it helps most ("8% better than the Off Hand").
 - Gear your class can't wear gets no row, and neither does what you already have on.
+
+### Gear Advisor
+- **A tab on the character window** showing why each upgrade is one, stat by stat, with the spec's weights.
+- **Three looks (new in 1.6.0):** Trading Cards (the two items face to face), Stat Chips (each change as a chip) and Classic RPG (a Status panel and a Stat Graph). Pick one with **Advisor Look** or the Look button.
+- **Stats for Nerds** on each pick: every number, the stat table, the **Character Sheet** table (Health, Mana, Attack Power, crit, Armor, now and with the item) and **How It's Worked Out**.
+- On a controller: X Stats for Nerds, Y Search Auction House, LB / RB the other choices for the slot.
 
 ### Bag slots
 - **A green plus** in a corner of bag and bank slots that hold an upgrade, on Daylight UI's bags. **Bag Corner** moves it to the corner you like.
@@ -36,6 +49,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 - **Found from your talents:** the tree with the most points. Before your first talent point a Leveling profile is used. Or pick a spec yourself.
 - **Upgrades are measured against the best you own** for that slot, worn or in your bags, so it never suggests buying something worse than what you already carry.
 - **Smallest Gain to Show** (3% to start) leaves out upgrades too small to care about; **Only My Best Armor Type** leaves out armor lighter than the heaviest your class wears.
+- **Dual Wield talents count:** Dual Wield Specialization and Predator's Edge decide between a Two-Hand weapon and two One-Hand weapons.
 - **Hit you do not need is not counted:** the game's own hit caps, with your hit added up from your gear and talents.
 - **Quest rewards:** when a quest gives a choice, a chat line names the best reward for you.
 - **Chat Alert:** one quiet line when the Auction House has a better buy for a slot than last time.
@@ -59,7 +73,7 @@ Stat weights are **a starting point, not a final answer**, and can be wrong for 
 ## What it does not do yet
 
 - **Weapon speed** counts for nothing yet.
-- **Talents, procs, Use effects, some Equip effects, set bonuses, enchants and gems** are not counted: an item is the sum of its plain stats. An item with an effect that is not counted says so on its tooltip, and has a * in the list.
+- **Talents (besides Dual Wield), procs, Use effects, some Equip effects, set bonuses, enchants and gems** are not counted: an item is the sum of its plain stats. An item with an effect that is not counted says so on its tooltip, and has a * in the list.
 - **Class-restricted and profession-only gear** can be suggested wrongly.
 - **Your bank and your other characters** do not count as owned: only what you wear and carry.
 - No second spec to follow.
@@ -80,7 +94,7 @@ Glowey's Gear speaks German, French, Spanish, Russian, Korean and Simplified Chi
 - **Settings:** Daylight UI options > **Plugins > Gear**.
 - **The list:** run a Full scan in Daylight UI's Auction House, then `/gear`.
 - **Controller:** the window, the welcome and the tour work with a controller.
-- **Help** on the settings page: **Retake Tour** and **What's New**.
+- **Help** on the settings page: **Retake Tour** and **What's New** (with **Start Tour** for the latest changes).
 
 ---
 
