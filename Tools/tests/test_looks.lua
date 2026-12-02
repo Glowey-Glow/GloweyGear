@@ -833,6 +833,7 @@ T.case("Trading Cards: the winner's ribbon stays inside the card and the detail"
 				width .. ": inside the card (" .. b.x + b.w .. " <= " .. b.cardX + b.cardW .. ")")
 			T.check(b.x + b.w <= view.detailChild.width, width .. ": inside the detail")
 			T.check(b.y >= 0, width .. ": not above the detail's top")
+			T.check(b.y + b.h <= b.cardTop, width .. ": above the card's top line, never across it (" .. b.y + b.h .. " <= " .. b.cardTop .. ")")
 		end
 	end
 	panel.width = 720

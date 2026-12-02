@@ -549,6 +549,7 @@ local function Shell(x, y, w, h, opts)
 	-- (Above the shells under it: an accent badge over a card's corner. Under the front layer.)
 	f:SetFrameLevel((D.holder.back:GetFrameLevel() or 0) + ((opts and opts.over) and 3 or 1))
 	f.fill:Hide()
+	if f.inner then f.inner:Hide() end
 	if type(API.Skin) == "function" then pcall(API.Skin, f, opts and { noBackground = opts.noBackground } or nil) end
 	return f
 end
@@ -563,6 +564,22 @@ local function AccentShell(x, y, w, h)
 		local r, g, b = API.Accent()
 		t:SetColorTexture(r, g, b, 0.9)
 	end
+	return f
+end
+
+-- The winner's badge: solid, never a gradient under text. A 1 px GOOD edge round a dark GOOD
+-- fill, as the stat chips' "+4", so its words read on any accent and any background.
+local function GoodBadge(x, y, w, h, C)
+	local g = C.GOOD or { 0.3, 0.9, 0.3 }
+	local f = Shell(x, y, w, h, { noBackground = true, over = true })
+	f.fill:Show()
+	f.fill:SetColorTexture(g[1], g[2], g[3], 1)
+	if not f.inner then f.inner = f:CreateTexture(nil, "ARTWORK", nil, 1) end
+	f.inner:ClearAllPoints()
+	f.inner:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+	f.inner:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+	f.inner:SetColorTexture(g[1] * 0.18, g[2] * 0.18, g[3] * 0.18, 1)
+	f.inner:Show()
 	return f
 end
 
@@ -887,9 +904,20 @@ local function Cards(m, ex, w, C)
 	end
 	local rlabel = Advisor.SourceText(e.kind)
 	local lx, rx = 0, across and (cw + GAP + VS + GAP) or 0
-	local la = Txt("small", EquippedWord(), C.LABEL, lx, 0)
-	if across then Txt("small", rlabel, C.LABEL, rx, 0) end
-	local leftTop = TH(la) + 4
+	-- (The winner's badge sits on the pick's label row, right-aligned: never across a card's top line.)
+	local badge = m.ribbon and (m.win or m.empty) and m.ribbon or nil
+	local bw, bh = 0, 0
+	if badge then
+		local tw, th = Measure("body", badge)
+		bw, bh = math.min(tw + 16, cw), th + 6
+	end
+	local lh = select(2, Measure("small", EquippedWord()))
+	local row = math.max(lh, across and bh or 0)
+	local ly = math.floor((row - lh) / 2)
+	local la = Txt("small", EquippedWord(), C.LABEL, lx, ly)
+	if across then Txt("small", rlabel, C.LABEL, rx, ly) end
+	local leftTop = math.max(TH(la) + ly, row) + 4
+	local badgeY = across and 0 or nil
 	-- What you have.
 	local leftH
 	local drawn = {}
@@ -916,8 +944,11 @@ local function Cards(m, ex, w, C)
 		AccentShell(math.floor((w - VS) / 2), vy, VS, 22)
 		local t = Txt("small", L["VS"], C.VALUE, math.floor((w - VS) / 2), vy + 4, VS, "CENTER")
 		Looks.shown.vs = t:GetText()
-		local rl = Txt("small", rlabel, C.LABEL, 0, vy + 22 + GAP)
-		rightTop = vy + 22 + GAP + TH(rl) + 4
+		local ry = vy + 22 + GAP
+		local srow = math.max(lh, bh)
+		local rl = Txt("small", rlabel, C.LABEL, 0, ry + math.floor((srow - lh) / 2))
+		rightTop = ry + math.max(TH(rl), srow) + 4
+		badgeY = ry
 	end
 	local newH = CardBody(newSide, rx, rightTop, cw, C, heights)
 	local tall = across and math.max(newH, leftH or newH) or newH
@@ -943,16 +974,13 @@ local function Cards(m, ex, w, C)
 		local t = Txt("head", L["VS"], C.VALUE, cw + GAP, vy + math.floor((VS - 15) / 2), VS, "CENTER")
 		Looks.shown.vs = t:GetText()
 	end
-	-- The winner's ribbon on the pick's top right corner, in the accent: inside the card's right
-	-- edge (the detail's own edge when the cards are side by side), riding its top line.
-	if m.ribbon and (m.win or m.empty) then
-		local tw, th = Measure("body", m.ribbon)
-		local rw, rh = math.min(tw + 16, cw - 2 * PAD), th + 8
-		local rxr, ryr = rx + cw - rw - PAD, math.max(0, rightTop - math.floor(rh / 2))
-		AccentShell(rxr, ryr, rw, rh)
-		Txt("body", m.ribbon, C.VALUE, rxr + 8, ryr + 4, rw - 16)
-		Looks.shown.ribbon = m.ribbon
-		Looks.shown.ribbonBox = { x = rxr, y = ryr, w = rw, h = rh, cardX = rx, cardW = cw }
+	-- The winner's badge: on the pick's label row, flush with the card's right edge, above its top line.
+	if badge and badgeY then
+		local rxr = rx + cw - bw
+		GoodBadge(rxr, badgeY, bw, bh, C)
+		Txt("body", badge, C.GOOD or C.VALUE, rxr + 8, badgeY + 3, bw - 16, "CENTER")
+		Looks.shown.ribbon = badge
+		Looks.shown.ribbonBox = { x = rxr, y = badgeY, w = bw, h = bh, cardX = rx, cardW = cw, cardTop = rightTop }
 	end
 	Looks.shown.winner = (m.win or m.empty) and "new" or nil
 	Looks.shown.stats, Looks.shown.colors = {}, {}
