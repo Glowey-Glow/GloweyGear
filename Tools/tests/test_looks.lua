@@ -185,7 +185,7 @@ T.case("the model: shoulders against shoulders", function()
 	T.eq(m.win, true, "an upgrade"); T.eq(m.empty, false, "not an empty slot"); T.eq(m.pair, false, "one piece comes off")
 	T.eq(stats(m.cards), "STR,ARMOR,AGI,INT", "gains first (Strength, Armor), then the loss (Agility), then what Arms has no use for")
 	T.eq(stats(m.chips), "STR,ARMOR,AGI", "the chips leave out what is of no use")
-	T.eq(stats(m.power), "STR,ARMOR,AGI", "three Power bars")
+	T.eq(m.power, nil, "no Power bars any more")
 	T.eq(m.cards[4].dim, true, "Intellect is dim")
 	T.eq(m.cards[1].color, Looks.STAT_COLOR.STR, "Strength in its color"); T.eq(Looks.STAT_COLOR.STR[2], 0.42, "the mockup's Strength")
 	T.eq(m.cards[2].color[1], 0.86, "Armor tan, as Glowey's Essentials has it")
@@ -275,23 +275,40 @@ local function meaningful(axes, weights, label)
 	end
 end
 
-T.case("the Stat Graph: the stats that change, then the spec's most weighted the character has, 5 to 8, in families", function()
+T.case("the Stat Graph: only the stats that change (3 to 8), topped up to 3 with the spec's most weighted the character has, in families", function()
 	reset()
 	local c = ctx({ [9] = WINDSONG }, "MAGE", FROST)
 	local ex = explain(GREENWEAVE, c)
 	local axes = Looks.Graph(ex, c)
-	T.check(#axes >= 5 and #axes <= 8, "five to eight corners (" .. #axes .. ")")
+	T.eq(#axes, 4, "four stats change: four corners, nothing added")
 	local by = {}
 	for _, a in ipairs(axes) do by[a.stat] = a end
+	for _, a in ipairs(axes) do T.check(a.changed, a.stat .. ": changes") end
 	for _, stat in ipairs({ "STA", "SPI", "SPELL_DMG", "HEAL" }) do T.check(by[stat] and by[stat].changed, stat .. " changes: a corner") end
-	T.check(by.INT and not by.INT.changed, "Intellect, the most weighted stat the character has, makes five")
+	T.eq(by.INT, nil, "no Intellect: it doesn't change, and four corners are enough")
 	T.eq(by.SPELL_DMG_FIRE, nil, "no Fire Damage: neither item nor the character has any")
 	T.eq(by.SPELL_DMG_ARCANE, nil, "no Arcane Damage either")
 	meaningful(axes, FROST, "Frost mage")
-	-- (Per corner: the bigger of the two at the rim; what doesn't change at the middle ring.)
+	-- (Per corner: the bigger of the two at the rim.)
 	T.eq(by.STA.vNew, 1, "Stamina 0 -> 3: the new one at the rim"); T.eq(by.STA.vNow, 0, "and none now: the middle")
 	T.eq(by.SPELL_DMG.vNow, 1, "Spell Damage 1 -> 0: now at the rim"); T.eq(by.SPELL_DMG.vNew, 0, "new at the middle")
-	T.eq(by.INT.vNow, Looks.GRAPH_MID, "Intellect doesn't change: the middle ring"); T.eq(by.INT.vNew, by.INT.vNow, "the same for both")
+	-- (Two changes: topped up to three with the most weighted stat the character has; never a weapon's
+	-- DPS, even the spec's most weighted with a staff worn.)
+	local staff = arm({ name = "Oak Staff", equipLoc = "INVTYPE_2HWEAPON", raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 9 } })
+	local cuffA = gear({ name = "Plain Cuffs", equipLoc = "INVTYPE_WRIST", subclassID = 1, raw = { ITEM_MOD_INTELLECT_SHORT = 1 } })
+	local cuffB = gear({ name = "Better Cuffs", equipLoc = "INVTYPE_WRIST", subclassID = 1,
+		raw = { ITEM_MOD_INTELLECT_SHORT = 2, ITEM_MOD_STAMINA_SHORT = 1 } })
+	local dpsW = {}
+	for k, v in pairs(FROST) do dpsW[k] = v end
+	dpsW.MH_DPS, dpsW.RANGED_DPS = 3, 2
+	local c4 = ctx({ [9] = cuffA, [16] = staff }, "MAGE", dpsW)
+	local few = Looks.Graph(explain(cuffB, c4), c4)
+	T.eq(#few, 3, "two change: three corners")
+	T.eq(stats(few), "STA,INT,SPI", "Stamina and Intellect change, Spirit (weighed, every character has it) makes three, in families")
+	for _, a in ipairs(few) do T.check(a.stat ~= "MH_DPS" and a.stat ~= "RANGED_DPS", a.stat .. ": no weapon DPS corner for a caster") end
+	local spi = few[3]
+	T.eq(spi.changed, false, "Spirit doesn't change"); T.eq(spi.vNow, Looks.GRAPH_MID, "the middle ring"); T.eq(spi.vNew, spi.vNow, "the same for both")
+	meaningful(few, dpsW, "two changes")
 	for _, a in ipairs(axes) do
 		if a.changed then T.eq(math.max(a.vNow, a.vNew), 1, a.stat .. ": the bigger reaches the rim") end
 	end
@@ -316,14 +333,14 @@ T.case("the Stat Graph: the stats that change, then the spec's most weighted the
 	local big = Looks.Graph(explain(many, c2), c2)
 	T.eq(#big, 8, "nine changes: eight corners")
 	for _, a in ipairs(big) do T.check(a.changed, a.stat .. ": a change") end
-	-- (The shoulders: four change, one weighted stat the character has makes five.)
+	-- (The shoulders: four change, four corners.)
 	local c3 = ctx({ [3] = OLD_SHOULDERS })
 	local sh = Looks.Graph(explain(NEW_SHOULDERS, c3), c3)
-	T.eq(#sh, 5, "the shoulders: five corners")
+	T.eq(#sh, 4, "the shoulders: four corners")
 	meaningful(sh, W, "shoulders")
 end)
 
-T.case("the Power bars: the bigger of now and new fills the bar; what stays, then the gain or the loss", function()
+T.case("the Status bars: the bigger of now and new fills the bar; what stays, then the gain or the loss", function()
 	local p = Looks.BarParts(1, 0)
 	T.eq(p.keep, 0, "1 -> 0: nothing stays"); T.eq(p.from, 0, "the loss from the start"); T.eq(p.to, 1, "over the whole of what was 1")
 	T.eq(p.tone, "BAD", "in BAD")
@@ -486,21 +503,26 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 				T.check(#s.chips >= 1 and #s.chips <= 5, at .. ": one to five chips")
 				T.check(s.colors[s.chips[1]] == Looks.STAT_COLOR[s.chips[1]], at .. ": each chip in its stat's color")
 			elseif look == "rpg" then
-				T.check(#s.status >= 1 and #s.status <= 5, at .. ": Status lines")
-				T.check(#s.power >= 1 and #s.power <= 3, at .. ": Power bars")
-				T.check((s.segments or 0) >= 1, at .. ": each change on a bar in GOOD or BAD")
-				T.check(s.graph.axes >= 5 and s.graph.axes <= 8, at .. ": five to eight corners (" .. s.graph.axes .. ")")
+				T.check(#s.status >= 1, at .. ": Status rows")
+				local titles = {}
+				for _, p in ipairs(s.panels) do titles[#titles + 1] = p.title end
+				table.sort(titles)
+				T.eq(table.concat(titles, ","), "Equip,Stat Graph,Status", at .. ": three panels, no Power")
+				local toned = 0
+				for _, stat in ipairs(s.status) do if s.bars[stat] and s.bars[stat].tone then toned = toned + 1 end end
+				T.eq(toned, #s.status, at .. ": each row's change on its bar in GOOD or BAD")
+				T.check(s.graph.axes >= 3 and s.graph.axes <= 8, at .. ": three to eight corners (" .. s.graph.axes .. ")")
 				T.eq(s.graph.fills, s.graph.axes, at .. ": the new shape filled, a wedge for each corner")
-				T.check(s.graph.lines >= 30, at .. ": rings, spokes, outlines and the dashed now (" .. s.graph.lines .. " lines)")
+				T.check(s.graph.lines >= 20, at .. ": rings, spokes, outlines and the dashed now (" .. s.graph.lines .. " lines)")
 				local l = Looks.D.pool.line and Looks.D.pool.line[1]
 				T.check(lines > 0 and l and l.from and l.to, at .. ": drawn with Line regions (" .. lines .. " made)")
 			end
 		end
 	end
-	T.check(used.ProgressBar > 0, "the Power bars are Daylight UI's progress pills (API.ProgressBar)")
+	T.check(used.ProgressBar > 0, "the Status bars are Daylight UI's progress pills (API.ProgressBar)")
 	-- (The bar's fill takes the stat's color.)
 	local bar = Looks.D.pool.bar and Looks.D.pool.bar[1]
-	T.check(bar and bar.fill.color and bar.fill.color[1] > 0, "a Power bar in its stat's color")
+	T.check(bar and bar.fill.color and bar.fill.color[1] > 0, "a Status bar in its stat's color")
 	w.set("advisorLook", nil)
 end)
 
@@ -517,17 +539,18 @@ end
 local MAGE18 = { class = "MAGE", level = 18,
 	trees = { { name = "Arcane", spent = 0 }, { name = "Fire", spent = 0 }, { name = "Frost", spent = 10 } } }
 
-T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, losses in BAD, the changes marked", function()
+T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, no loss shading, the changes marked under the names", function()
 	w.set("advisorLook", "rpg")
 	open({ [9] = WINDSONG }, GREENWEAVE, MAGE18)
 	T.eq(Advisor.S.shown, "rpg", "the Frost mage's bracers in Classic RPG")
 	local g = Looks.shown.graph
-	T.check(g.axes >= 5 and g.axes <= 8, "five to eight corners (" .. g.axes .. ")")
+	T.eq(g.axes, 4, "the four stats that change")
 	local has = {}
 	for _, stat in ipairs(g.stats) do has[stat] = true end
 	T.check(has.STA and has.SPI and has.SPELL_DMG, "Stamina, Spirit and Spell Damage")
 	T.check(not has.SPELL_DMG_FIRE and not has.SPELL_DMG_ARCANE, "no Fire or Arcane Damage: nobody has any")
-	-- (The wedges: one per corner, each from its stat's color to the next's, about 0.55.)
+	-- (The wedges: one per corner, each from its stat's color to the next's, about 0.45: light enough
+	-- for the now outline to read.)
 	T.eq(g.mode, "fill", "filled")
 	local wedges = pool("wedge")
 	T.eq(#wedges, g.axes, "a wedge for each corner")
@@ -536,7 +559,7 @@ T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, loss
 		T.eq(t.grad and t.grad.o, "HORIZONTAL", "wedge " .. i .. ": a horizontal gradient")
 		same(t.grad and t.grad.lo, Looks.STAT_COLOR[from], "wedge " .. i .. ": its left edge in " .. from .. "'s color")
 		same(t.grad and t.grad.hi, Looks.STAT_COLOR[to], "wedge " .. i .. ": its right edge in " .. to .. "'s color")
-		T.check(t.grad and math.abs(t.grad.lo.a - 0.55) < 0.06, "wedge " .. i .. ": about 0.55 alpha")
+		T.check(t.grad and math.abs(t.grad.lo.a - 0.45) < 0.03, "wedge " .. i .. ": about 0.45 alpha")
 		T.eq(g.wedges[i].from, from, "the wedge's stats, in order")
 	end
 	local depth = pool("wedgedepth")
@@ -544,14 +567,9 @@ T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, loss
 	T.check(depth[1] and depth[1].grad and depth[1].grad.o == "VERTICAL" and depth[1].grad.hi.a >= 0.4 and depth[1].grad.lo.a == 0,
 		"dark at the middle, clear at the rim")
 	T.check(depth[1] and wedges[1] and depth[1].sub > wedges[1].sub, "over the color")
-	-- (Losses shaded in BAD on the corners that go down, and only there.)
-	T.check((g.losses.SPELL_DMG or 0) > 0, "Spell Damage's loss shaded")
-	T.eq(g.losses.STA, nil, "no shade on Stamina, a gain")
-	local shades = pool("lossshade")
-	T.eq(#shades, g.shades, "the shades drawn")
-	T.check(shades[1] and shades[1].color[1] == 1 and shades[1].color[2] == 0 and math.abs(shades[1].color[4] - 0.35) < 0.06,
-		"in BAD, about 0.35")
-	T.check(shades[1] and depth[1] and shades[1].sub > depth[1].sub, "over the gem")
+	-- (No loss shading: a loss is the dent inside the now outline, its red dot and its label.)
+	T.eq(#pool("lossshade"), 0, "no loss-shading wedges")
+	T.eq(g.losses, nil, "nothing shaded")
 	-- (Now: a dashed 2 px outline in the VALUE ink at about 0.8, above the rings and the rim.)
 	T.eq(g.outline, "dashed", "now: dashed")
 	local nowLines, ringSub = 0, nil
@@ -563,13 +581,22 @@ T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, loss
 	end
 	T.check(nowLines >= g.axes, "the now outline, dashed, over the rings and the rim (" .. nowLines .. " dashes)")
 	T.eq(ringSub, 0, "rings and spokes under it")
-	-- (Dots and "+3" / "-1" by the names, in the stat's color or BAD.)
+	-- (Dots on the corners, and "+3" / "-1" on a line under each name, smaller, in GOOD or BAD.)
 	local marks = {}
 	for _, mk in ipairs(g.marks) do marks[mk.stat] = mk end
-	T.eq(marks.STA and marks.STA.text, "+3", "Stamina +3"); T.eq(marks.STA and marks.STA.color, Looks.STAT_COLOR.STA, "in Stamina's color")
+	T.eq(marks.STA and marks.STA.text, "+3", "Stamina +3")
+	T.check(marks.STA and marks.STA.color[1] == 0 and marks.STA.color[2] == 1, "a gain's mark in GOOD")
 	T.eq(marks.SPELL_DMG and marks.SPELL_DMG.text, "-1", "Spell Damage -1")
 	T.check(marks.SPELL_DMG and marks.SPELL_DMG.color[1] == 1 and marks.SPELL_DMG.color[2] == 0, "a loss's mark in BAD")
 	T.check(shownText("+3") and shownText("-1"), "the changes written")
+	for _, mk in ipairs(g.marks) do
+		T.check(mk.y >= mk.nameY + 13, mk.stat .. ": the change on the line under the name (" .. mk.y .. " vs " .. mk.nameY .. ")")
+		T.check(math.abs((mk.x + mk.w / 2) - (mk.nameX + mk.nameW / 2)) <= 1, mk.stat .. ": centered under it")
+	end
+	local plus = shownText("+3")
+	T.check(plus and Looks.D.pool["text.tiny"] and (function()
+		for _, t in ipairs(Looks.D.pool["text.tiny"]) do if t == plus then return true end end
+	end)(), "the change smaller than the name (tiny)")
 	local dots, changed = pool("dot"), 0
 	for _, stat in ipairs(g.stats) do if marks[stat] then changed = changed + 1 end end
 	T.eq(#dots, changed, "a dot on each corner that changes")
@@ -599,7 +626,7 @@ T.case("Classic RPG's Stat Graph: a gem in the stats' colors, now outlined, loss
 	w.set("advisorLook", nil)
 end)
 
-T.case("Classic RPG's Power bars: SP 1 -> 0 is an empty bar, red over what was 1, labeled 0 and -1", function()
+T.case("Classic RPG's Status bars: SP 1 -> 0 is an empty bar with a thin half-alpha red strip over what was 1", function()
 	w.set("advisorLook", "rpg")
 	open({ [9] = WINDSONG }, GREENWEAVE, MAGE18)
 	local bars = Looks.shown.bars
@@ -607,19 +634,182 @@ T.case("Classic RPG's Power bars: SP 1 -> 0 is an empty bar, red over what was 1
 	T.check(sp, "a bar for what is given up")
 	if sp then
 		T.eq(sp.keep, 0, "nothing stays"); T.eq(sp.tone, "BAD", "the loss in BAD")
-		T.eq(sp.segX, 0, "from the start"); T.eq(sp.segW, sp.width, "over the whole of what was 1")
-		T.eq(sp.label.value, "0", "labeled 0"); T.eq(sp.label.change, "-1", "and -1"); T.eq(sp.label.tone, "BAD", "in BAD")
+		T.eq(sp.segX, 0, "from the start"); T.eq(sp.segW, sp.width, "over the whole of what was 1: its true length")
+		T.check((sp.segH or 99) < sp.h, "a thin strip (" .. tostring(sp.segH) .. " of " .. tostring(sp.h) .. " px)")
+		T.eq(sp.segA, 0.5, "at half alpha, so a loss reads small")
 	end
 	local sta = bars.STA or bars.SPI
 	T.check(sta and sta.tone == "GOOD" and sta.segX == 0 and sta.segW == sta.width, "0 -> 3: all of it a gain, in GOOD")
-	T.eq(sta and sta.label.change, "+3", "+3")
+	T.check(sta and sta.segH == sta.h and sta.segA == 1, "a gain the bar's full height, solid")
+	for stat, b in pairs(bars) do
+		T.check(b.width <= (Looks.BAR_W or 0) and b.width >= 40, stat .. ": a short bar (" .. b.width .. " px)")
+	end
 	-- (The shoulders: Strength 2 -> 6, a third in Strength's color, the rest GOOD.)
 	open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
 	local str = Looks.shown.bars.STR
 	T.near(str.keep, 1 / 3, "Strength: a third stays"); T.eq(str.tone, "GOOD", "the gain in GOOD")
 	T.eq(str.segX + str.segW, str.width, "up to the end")
+	local agi = Looks.shown.bars.AGI
+	T.check(agi and agi.tone == "BAD" and agi.segX == 0 and agi.segW == agi.width and agi.segA == 0.5,
+		"Agility 3 -> 0: the thin half-alpha strip, all of it")
 	local first = Looks.D.pool.bar[1]
-	T.near(first.value, Looks.shown.bars[Looks.shown.power[1]].keep, "the bar's own fill is what stays")
+	T.near(first.value, Looks.shown.bars[Looks.shown.status[1]].keep, "the bar's own fill is what stays")
+	w.set("advisorLook", nil)
+end)
+
+-- The user's case (2026-12-01, in game): a mage, Sash of Sorrow (Intellect 1) worn, Lesser Belt of
+-- the Spire (Stamina 4, Spirit 3, 8 more Armor) in the bags.
+local SASH = gear({ name = "Sash of Sorrow", equipLoc = "INVTYPE_WAIST", subclassID = 1,
+	raw = { ITEM_MOD_INTELLECT_SHORT = 1, RESISTANCE0_NAME = 10 } })
+local BELT = gear({ name = "Lesser Belt of the Spire", equipLoc = "INVTYPE_WAIST", subclassID = 1,
+	raw = { ITEM_MOD_STAMINA_SHORT = 4, ITEM_MOD_SPIRIT_SHORT = 3, RESISTANCE0_NAME = 18 } })
+
+local function overlap(a, b)
+	return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+local function inBox(px, py, b, pad)
+	return px >= b.x - pad and px <= b.x + b.w + pad and py >= b.y - pad and py <= b.y + b.h + pad
+end
+-- Classic RPG's layout: the panels and the verdict inside the detail and apart; the Equip line, the
+-- Status bars and the graph's labels inside their panels; no label touching the graph's rim (the
+-- shape is inside it) or another label.
+local function layout(label)
+	local s, dw = Looks.shown, view.detailChild.width
+	local P = {}
+	for _, p in ipairs(s.panels or {}) do P[p.title] = p end
+	T.check(P.Equip and P.Status and P["Stat Graph"] and s.verdictBox, label .. ": Equip, Status, Stat Graph and the verdict placed")
+	if not (P.Equip and P.Status and P["Stat Graph"] and s.verdictBox) then return end
+	local list = { P.Equip, P.Status, P["Stat Graph"], s.verdictBox }
+	for i, a in ipairs(list) do
+		T.check(a.x >= 0 and a.y >= 0 and a.x + a.w <= dw + 0.5, label .. ": box " .. i .. " inside the " .. dw .. " px detail")
+		for j = i + 1, #list do T.check(not overlap(a, list[j]), label .. ": boxes " .. i .. " and " .. j .. " apart") end
+	end
+	local e = s.equip
+	T.check(e.right <= P.Equip.x + P.Equip.w - 10 and e.y + 13 <= P.Equip.y + P.Equip.h, label .. ": the Equip line inside its panel")
+	for stat, b in pairs(s.bars) do
+		T.check(b.x >= P.Status.x and b.x + b.width <= P.Status.x + P.Status.w - 10 and b.y + b.h <= P.Status.y + P.Status.h,
+			label .. ": " .. stat .. "'s bar inside Status")
+	end
+	local g, G = s.graph, P["Stat Graph"]
+	for i, box in ipairs(g.labels) do
+		local stat = g.stats[i]
+		T.check(box.x >= G.x + 2 and box.x + box.w <= G.x + G.w - 2 and box.y >= G.y + 20 and box.y + box.h <= s.legend.y,
+			label .. ": " .. stat .. "'s label inside the graph panel, above the key")
+		local touch = false
+		for k = 1, #g.rim do
+			local a, b = g.rim[k], g.rim[k % #g.rim + 1]
+			for t = 0, 1, 1 / 64 do
+				if inBox(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, box, 2) then touch = true end
+			end
+		end
+		T.check(not touch, label .. ": " .. stat .. "'s label clear of the shape")
+		for j = i + 1, #g.labels do T.check(not overlap(box, g.labels[j]), label .. ": " .. stat .. "'s label apart from " .. g.stats[j] .. "'s") end
+	end
+end
+
+T.case("Classic RPG, calmer: one Status panel with every change incl. Armor, Equip on one line, a graph of the changes only", function()
+	w.set("advisorLook", "rpg")
+	for _, width in ipairs({ 720, 900, 560 }) do
+		local at = tostring(width)
+		open({ [6] = SASH }, BELT, MAGE18)
+		panel.width = width
+		Advisor.Paint()
+		local s = Looks.shown
+		T.eq(Advisor.S.shown, "rpg", at .. ": Classic RPG")
+		T.eq(s.layout, width >= 720 and "two" or "one", at .. ": " .. (width >= 720 and "two columns" or "stacked"))
+		-- (One Status panel; no Power panel.)
+		local titles = {}
+		for _, p in ipairs(s.panels or {}) do titles[#titles + 1] = p.title end
+		table.sort(titles)
+		T.eq(table.concat(titles, ","), "Equip,Stat Graph,Status", at .. ": Equip, Status and the Stat Graph, no Power")
+		T.check(not shownText("Power"), at .. ": no Power title")
+		-- (Every changed stat, Armor too, in the graph's order; the graph only those.)
+		T.eq(table.concat(s.status, ","), "STA,ARMOR,INT,SPI", at .. ": a row for each change, Armor included, in the graph's order")
+		T.eq(table.concat(s.graph.stats, ","), table.concat(s.status, ","), at .. ": the graph's corners are the same stats")
+		for _, stat in ipairs(s.graph.stats) do T.check(stat ~= "MH_DPS" and stat ~= "RANGED_DPS", at .. ": no DPS corner") end
+		T.eq(#pool("lossshade"), 0, at .. ": no loss shading")
+		T.check(shownText("ARM") and shownText("10") and shownText("18"), at .. ": ARM 10 -> 18 in Status")
+		local int = s.bars.INT
+		T.check(int and int.tone == "BAD" and int.keep == 0 and int.segW == int.width and int.segA == 0.5,
+			at .. ": INT 1 -> 0: an empty bar, a thin half-alpha strip of its true length")
+		-- (Equip: one line, no Now / New labels, both names in their quality's color.)
+		local e = s.equip
+		T.check(e, at .. ": the Equip line")
+		if e then
+			T.eq(e.full[1], "Sash of Sorrow", at .. ": yours, in full in the tooltip")
+			T.eq(e.full[2], "Lesser Belt of the Spire", at .. ": the pick, in full in the tooltip")
+			local nowT, newT = shownText(e.now), shownText(e.new)
+			T.check(nowT and newT and nowT.points[1][5] == newT.points[1][5], at .. ": both names on one line")
+			T.check(e.newX > e.arrowX and e.arrowX > e.x, at .. ": yours, the arrow, the pick")
+			if e.cut then
+				T.check(e.now:find("%.%.%.$") or e.new:find("%.%.%.$"), at .. ": a cut name ends in ...")
+				local P = {}
+				for _, p in ipairs(s.panels) do P[p.title] = p end
+				T.check((#e.full[1] + #e.full[2]) * 6 > P.Equip.w - 50, at .. ": cut only when both don't fit")
+			else
+				T.eq(e.now .. "|" .. e.new, e.full[1] .. "|" .. e.full[2], at .. ": whole names when they fit")
+			end
+			T.check(e.hover.tipLines[1]:find("Sash of Sorrow", 1, true) and e.hover.tipLines[2]:find("Lesser Belt of the Spire", 1, true),
+				at .. ": the full names on hover")
+			e.hover.scripts.OnEnter(e.hover)
+			e.hover.scripts.OnLeave(e.hover)
+		end
+		local P = {}
+		for _, p in ipairs(s.panels or {}) do P[p.title] = p end
+		for kind, list in pairs(Looks.D.pool) do
+			if kind:find("^text") and P.Equip then
+				for _, t in ipairs(list) do
+					local y = t.shown and t.points[1] and -t.points[1][5]
+					if y and y >= P.Equip.y and y < P.Equip.y + P.Equip.h then
+						T.check(t.words ~= "Now" and t.words ~= "New", at .. ": no Now / New label in Equip")
+					end
+				end
+			end
+		end
+		layout(at)
+		inside(at)
+	end
+	-- (An empty slot: "Empty Head Slot" -> the hood.)
+	panel.width = 720
+	open({ [5] = gear({ raw = { ITEM_MOD_STRENGTH_SHORT = 3 } }) }, HOOD)
+	T.eq(Looks.shown.equip and Looks.shown.equip.full[1], "Empty Head Slot", "an empty slot: Empty Head Slot")
+	T.eq(Looks.shown.equip and Looks.shown.equip.full[2], "Azure Silk Hood", "-> the hood")
+	layout("empty")
+	-- (Stacked, a name too long for the line: cut with "...", the whole of it on hover.)
+	local LONG = gear({ name = "Exceptionally Long Lesser Belt of the Spire of the Whale", equipLoc = "INVTYPE_WAIST", subclassID = 1,
+		raw = { ITEM_MOD_STAMINA_SHORT = 4, ITEM_MOD_SPIRIT_SHORT = 3, RESISTANCE0_NAME = 18 } })
+	open({ [6] = SASH }, LONG, MAGE18)
+	panel.width = 560
+	Advisor.Paint()
+	local e = Looks.shown.equip
+	T.eq(e and e.cut, true, "a long name: cut")
+	T.eq(e and e.now, "Sash of Sorrow", "the short one whole")
+	T.check(e and e.new:find("%.%.%.$") and #e.new < #e.full[2], "the long one ends in ... (" .. tostring(e and e.new) .. ")")
+	T.check(e and e.hover.tipLines[2]:find(e.full[2], 1, true), "its whole name on hover")
+	layout("long name, 560")
+	inside("long name, 560")
+	-- (Wider: whole names.)
+	open({ [6] = SASH }, BELT, MAGE18)
+	panel.width = 1400
+	Advisor.Paint()
+	T.eq(Looks.shown.equip and Looks.shown.equip.cut, false, "wide: nothing cut")
+	T.eq(Looks.shown.equip and Looks.shown.equip.now, "Sash of Sorrow", "the whole name")
+	layout("1400")
+	panel.width = 720
+	w.set("advisorLook", nil)
+end)
+
+T.case("Classic RPG's graph grows with the room: bigger than before at the window's width and stacked", function()
+	w.set("advisorLook", "rpg")
+	-- (Before: R = min(column - 40, 200) / 2 - 16: 65 px at 720, 84 stacked at 560.)
+	for _, c in ipairs({ { 720, 65 }, { 560, 84 } }) do
+		open({ [6] = SASH }, BELT, MAGE18)
+		panel.width = c[1]
+		Advisor.Paint()
+		local R = Looks.shown.graph.R or 0
+		T.check(R > c[2], c[1] .. ": radius " .. R .. " > " .. c[2])
+	end
+	panel.width = 720
 	w.set("advisorLook", nil)
 end)
 

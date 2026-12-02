@@ -6,12 +6,13 @@
 --   "chips"  Stat Chips: the items on one line (yours, an arrow, the pick), the verdict chip, then
 --            each change as a chip: an arrow up or down, the number large, the stat. (The price once,
 --            on the verdict's line, as in the other looks.)
---   "rpg"    Classic RPG: the old console equipment screen in Daylight UI's look: Equip (now and new),
---            Status lines (STR 2 -> 6 and an arrow), a Stat Graph (5 to 8 corners: the stats that
---            change and the spec's most weighted ones, each scaled to the bigger of now and new; the
---            new shape a gem in the stats' colors, now a clear outline, losses shaded in BAD), Power
---            bars on the same scale (what stays in the stat's color, the gain in GOOD or the loss in
---            BAD), and the verdict.
+--   "rpg"    Classic RPG: the old console equipment screen in Daylight UI's look: Equip (one line,
+--            yours -> the pick), Status (a row for every stat that changes: STR 2 -> 6, an arrow up
+--            or down and a short bar on the graph's scale: what stays in the stat's color, the gain
+--            in GOOD, the loss a thin BAD strip), a Stat Graph (3 to 8 corners: the stats that
+--            change, topped up to 3 with the spec's most weighted ones; each scaled to the bigger of
+--            now and new; the new shape a gem in the stats' colors, now a clear outline, a loss the
+--            dent between them), and the verdict.
 --   "full"   Full Details: Advisor.lua's own detail (the stat table and every sentence), as before.
 -- Every look ends with the verdict (a headline, the price, at most two lines) and the buttons Search
 -- Auction House (an item for sale) and Show the Math (Advisor.ShowMath: the full details of the same
@@ -21,7 +22,7 @@
 -- are API.Skin shells; text is API.Text in its sizes and API.Colors() inks (VALUE numbers, TEXT
 -- sentences, LABEL labels, OFF what doesn't count, GOOD and BAD for up and down); buttons API.Button
 -- and API.MainButton; the chips API.Chip (1.18, b.SetOn(false): never picked here); accent fills (the
--- VS badge, the ribbon, the verdict chip) API.PaintAccent (1.18) else API.Accent(); the Power bars
+-- VS badge, the ribbon, the verdict chip) API.PaintAccent (1.18) else API.Accent(); the Status bars
 -- API.ProgressBar (1.18) colored in the stat's color, else API.Bar. A call the player's Daylight UI
 -- (or Host.lua's stand-in without it) doesn't have falls back to plain textures in the same inks:
 -- GloweyLib's Host.lua offers Skin, Text, Button, MainButton, Bar, Accent and Colors, not Chip,
@@ -109,7 +110,7 @@ Looks.Abbr = Abbr
 -- =============================================================================================
 -- The model (pure: tested offline)
 -- =============================================================================================
-local MAX_CARD, MAX_CHIPS, MAX_POWER = 4, 5, 3
+local MAX_CARD, MAX_CHIPS = 4, 5
 
 -- One stat line as the looks show it: { stat, name, now, new, delta, value, up, gain (it adds
 -- points), loss (it takes points), dim (the spec has no use for it), color (the stat's, or nil) }.
@@ -175,7 +176,7 @@ local function Percent(pct)
 end
 
 -- m = { win (an upgrade), empty, ribbon (the winner's ribbon or nil), head (the headline), headTone
--- ("GOOD" or "BAD"), price (text), say (Looks.Say), cards (Looks.Order, 4), chips (5), power (3),
+-- ("GOOD" or "BAD"), price (text), say (Looks.Say), cards (Looks.Order, 4), chips (5),
 -- score, base (Gear Score: the pick's and what it replaces, as written), pair (two pieces come off),
 -- name (the pick's name), slot }
 function Looks.Model(ex, opts)
@@ -205,7 +206,6 @@ function Looks.Model(ex, opts)
 	m.say = Looks.Say(ex, opts.sheet)
 	m.cards = Looks.Order(ex, MAX_CARD, true)
 	m.chips = Looks.Order(ex, MAX_CHIPS, false)
-	m.power = Looks.Order(ex, MAX_POWER, false)
 	m.score = Advisor.Points(ex.score)
 	m.base = m.empty and "0" or Advisor.Points(ex.base)
 	m.pair = #(ex.gone or {}) >= 2
@@ -225,16 +225,16 @@ function Looks.PieceStat(p, stat)
 	return stats[stat] or 0
 end
 
--- The Stat Graph's corners (5 to 8): every stat that changes between the two (gains, losses, then
--- what the spec has no use for), then, to make five, the spec's most weighted stats that either
--- item or the character has (the five primary stats every character has, or one a worn piece
--- carries). Never a corner both items have none of that the spec doesn't weigh: no meaningless
--- zero. In stat families (attack, defense, resistances, spells), so neighboring colors blend.
+-- The Stat Graph's corners (3 to 8), the same stats as the Status rows: every stat that changes
+-- between the two (gains, losses, then what the spec has no use for), then, only to make three,
+-- the spec's most weighted stats that either item or the character has (the five primary stats
+-- every character has, or one a worn piece carries), never a weapon's DPS (it changes only with
+-- a weapon). Never a corner that doesn't change and the spec doesn't weigh: no meaningless zero. In stat families (attack, defense, resistances, spells), so neighboring colors blend.
 -- Each corner { stat, name, now, new, delta, color, changed, gain, loss, label ("+3", "-1"),
 -- vNow, vNew }: v is the share of the bigger of now and new on that corner, so the bigger one
 -- reaches the rim on every corner that changes; one that doesn't change sits at the MID ring,
 -- the same for both.
-Looks.GRAPH_MIN, Looks.GRAPH_MAX, Looks.GRAPH_MID = 5, 8, 0.6
+Looks.GRAPH_MIN, Looks.GRAPH_MAX, Looks.GRAPH_MID = 3, 8, 0.6
 local FAMILIES = {
 	-- (Attack: reds to golds to greens to blues.)
 	{ "attack", { "STR", "AP", "FERAL_AP", "RAP", "MH_DPS", "OH_DPS", "RANGED_DPS", "EXPERTISE", "ARMOR_PEN", "CRIT", "AGI",
@@ -256,6 +256,7 @@ for _, fam in ipairs(FAMILIES) do
 end
 Looks.FAMILY_OF = FAMILY_OF
 local PRIMARY = { STR = true, AGI = true, STA = true, INT = true, SPI = true }
+local NO_FILL = { MH_DPS = true, OH_DPS = true, RANGED_DPS = true }
 
 -- What a list of pieces carries of each stat, summed.
 local function Carried(pieces)
@@ -288,7 +289,7 @@ function Looks.Graph(ex, ctx)
 		for stat, wt in pairs(weights) do
 			wt = tonumber(wt) or 0
 			local has = (now[stat] or 0) > 0 or (new[stat] or 0) > 0 or PRIMARY[stat] or worn[stat]
-			if not seen[stat] and Advisor.ORDER[stat] and wt > 0 and has then rest[#rest + 1] = { stat = stat, w = wt } end
+			if not seen[stat] and not NO_FILL[stat] and Advisor.ORDER[stat] and wt > 0 and has then rest[#rest + 1] = { stat = stat, w = wt } end
 		end
 		table.sort(rest, function(a, b)
 			if a.w ~= b.w then return a.w > b.w end
@@ -723,6 +724,7 @@ local function Verdict(m, x, y, w, C, boxed)
 		Shell(x, top, w, y - top)
 		Tex(x + 1, top + 1, w - 2, 2, tone)
 	end
+	Looks.shown.verdictBox = { x = x, y = top, w = w, h = y - top }
 	Looks.shown.head, Looks.shown.say, Looks.shown.price = m.head, m.say, m.price
 	return y - top
 end
@@ -1131,17 +1133,112 @@ end
 -- =============================================================================================
 -- Classic RPG
 -- =============================================================================================
+-- A panel's shell and its title in the accent; Looks.shown.panels keeps where each one went.
 local function Panel(title, x, y, w, h)
 	Shell(x, y, w, h)
 	local r, g, b = API.Accent()
 	Txt("small", title, { r, g, b }, x + 10, y + 8)
-	return y + 8 + 16
+	local list = Looks.shown.panels or {}
+	Looks.shown.panels = list
+	list[#list + 1] = { title = title, x = x, y = y, w = w, h = h }
+end
+local TITLE_H = 8 + 18   -- a panel's title and the gap under it
+
+-- A text cut to maxW px with "..." at its end, a whole character at a time (UTF-8); the text
+-- itself when it fits. Returns the text and whether it was cut.
+local function Cut(size, text, maxW)
+	if Measure(size, text) <= maxW then return text, false end
+	local chars = {}
+	for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
+	local lo, hi = 0, #chars
+	while lo < hi do
+		local mid = math.ceil((lo + hi) / 2)
+		if Measure(size, table.concat(chars, "", 1, mid) .. "...") <= maxW then lo = mid else hi = mid - 1 end
+	end
+	local kept = table.concat(chars, "", 1, lo):gsub("%s+$", "")
+	return kept .. "...", true
+end
+
+-- A small arrow to the right: a 2 px line and its head, 18 px wide, centered on mid.
+local function Pointer(x, mid, C)
+	local c = C.LABEL or { 1, 1, 1 }
+	if not Line(x, mid, x + 12, mid, c, 2) then Tex(x, mid - 1, 12, 2, c) end
+	Arrow("right", x + 12, mid - 4, 6, 8, c)
+end
+
+-- The tooltip of the Equip line: both sides' full names.
+local function EquipTip(self)
+	local lines = self.tipLines or {}
+	local H = ns.Host
+	if H and H.Tip and H.Tip(self, nil, lines, nil, "ANCHOR_TOP") then return end
+	local tip = rawget(_G, "GameTooltip")
+	if not tip then return end
+	tip:SetOwner(self, "ANCHOR_TOP")
+	tip:SetText(lines[1] or "", 1, 1, 1, 1, true)
+	for i = 2, #lines do tip:AddLine(lines[i], 1, 1, 1, true) end
+	tip:Show()
+end
+
+-- Equip: one line, what you have -> the pick, each in its quality's color ("Empty Head Slot" in
+-- OFF for an empty slot; a pair "Twisted Sabre + Diamond Hammer"). A name too long for its half is
+-- cut with "..."; the whole line shows both full names on hover. Returns the panel's bottom.
+local function Equip(m, ex, x, y, w, C)
+	local function side(list)
+		local names = {}
+		for _, p in ipairs(list) do names[#names + 1] = p.rec and p.rec.name or "" end
+		local q = list[1] and list[1].rec and list[1].rec.quality
+		return table.concat(names, " + "), { Advisor.QualityColor(q) }
+	end
+	local old = ex.gone or {}
+	local adds = {}
+	for _, p in ipairs(ex.added or {}) do if p.new then adds[#adds + 1] = p end end
+	if #adds == 0 then adds = ex.added or {} end
+	local nowT, nowC
+	if #old == 0 then
+		nowT, nowC = L["Empty %s Slot"]:format(m.slot), C.OFF or { 0.5, 0.5, 0.5 }
+	else
+		nowT, nowC = side(old)
+	end
+	local newT, newC = side(adds)
+	-- (The two names share what the arrow leaves; a short one keeps its whole width.)
+	local avail = math.max(40, w - 20 - 30)
+	local nw0, ww0 = Measure("body", nowT), Measure("body", newT)
+	local nw, ww = nw0, ww0
+	if nw0 + ww0 > avail then
+		local half = math.floor(avail / 2)
+		if nw0 <= half then ww = avail - nw0
+		elseif ww0 <= half then nw = avail - ww0
+		else nw, ww = half, avail - half end
+	end
+	local nowS, cutNow = Cut("body", nowT, nw)
+	local newS, cutNew = Cut("body", newT, ww)
+	local ty = y + TITLE_H
+	local a = Txt("body", nowS, nowC, x + 10, ty)
+	local ax = x + 10 + Measure("body", nowS) + 6
+	Pointer(ax, ty + 7, C)
+	local bx = ax + 24
+	local b = Txt("body", newS, newC, bx, ty)
+	local right = bx + Measure("body", newS)
+	local h = math.max(TH(a), TH(b))
+	local hover = Take("hover", function()
+		local f = CreateFrame("Button", nil, D.holder.front)
+		f:SetScript("OnEnter", EquipTip)
+		f:SetScript("OnLeave", function() local tip = rawget(_G, "GameTooltip"); if tip then tip:Hide() end end)
+		return f
+	end)
+	hover:ClearAllPoints()
+	hover:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x + 10, -ty)
+	hover:SetSize(math.max(1, right - x - 10), h)
+	hover:SetFrameLevel((D.holder.front:GetFrameLevel() or 0) + 1)
+	hover.tipLines = { L["Now"] .. ": " .. Colored(nowT, nowC), L["New"] .. ": " .. Colored(newT, newC) }
+	Looks.shown.equip = { y = ty, now = nowS, new = newS, full = { nowT, newT }, cut = cutNow or cutNew, x = x + 10,
+		arrowX = ax, newX = bx, right = right, hover = hover }
+	return ty + h + 10
 end
 
 -- A bar on the Stat Graph's scale: the bigger of now and new fills it. What stays (the smaller of
 -- the two) in the stat's color, and the change over it: a gain in GOOD up to the new value, a loss
 -- in BAD from the new value up to what you had (1 -> 0: an empty bar, red where the 1 was).
--- Daylight UI's progress pill (API.ProgressBar) or the plain status bar (API.Bar).
 function Looks.BarParts(now, new)
 	now, new = math.max(0, tonumber(now) or 0), math.max(0, tonumber(new) or 0)
 	local top = math.max(now, new)
@@ -1151,12 +1248,18 @@ function Looks.BarParts(now, new)
 	if new > now then parts.tone = "GOOD" elseif new < now then parts.tone = "BAD" else parts.to = keep end
 	return parts
 end
-local function PowerBar(s, x, y, bw, C)
+-- The Status rows' bars: BAR_W at most (BAR_MIN at least, else none), BAR_H tall; a loss is a
+-- thin LOSS_H strip at LOSS_ALPHA in the middle, so a small loss reads small.
+local BAR_W, BAR_MIN, BAR_H, LOSS_H, LOSS_ALPHA = 120, 40, 8, 4, 0.5
+Looks.BAR_W, Looks.LOSS_ALPHA = BAR_W, LOSS_ALPHA
+-- Daylight UI's progress pill (API.ProgressBar) or the plain status bar (API.Bar), its own fill
+-- what stays, in the stat's color; the change a piece of its own over it.
+local function InlineBar(s, x, y, bw, C)
 	local parts = Looks.BarParts(s.now, s.new)
 	local bar = Take("bar", function()
 		local b
 		if type(API.ProgressBar) == "function" then
-			local ok, made = pcall(API.ProgressBar, D.holder.front, 10)
+			local ok, made = pcall(API.ProgressBar, D.holder.front, BAR_H)
 			if ok then b = made end
 		end
 		if not b and type(API.Bar) == "function" then
@@ -1164,69 +1267,164 @@ local function PowerBar(s, x, y, bw, C)
 			if ok then b = made end
 		end
 		b = b or CreateFrame("StatusBar", nil, D.holder.front)
-		-- (The change: a piece of its own over the bar, in GOOD or BAD.)
 		b.seg = b:CreateTexture(nil, "OVERLAY", nil, 7)
 		return b
 	end)
 	bar:ClearAllPoints()
 	bar:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
-	bar:SetSize(bw, 10)
+	bar:SetSize(bw, BAR_H)
 	if bar.SetMinMaxValues then bar:SetMinMaxValues(0, 1) end
 	if bar.SetValue then bar:SetValue(parts.keep) end
 	local c = s.color or C.VALUE
-	-- (The pill's own fill, which API.BarAccent paints, takes the stat's color; a plain bar its
-	-- status bar color.)
 	if type(bar.fill) == "table" and bar.fill.SetVertexColor then
 		bar.fill:SetVertexColor(c[1], c[2], c[3], 1)
 	elseif bar.SetStatusBarColor then
 		bar:SetStatusBarColor(c[1], c[2], c[3], 1)
 	end
 	local seg = bar.seg
-	local segW = 0
+	local rec = { keep = parts.keep, from = parts.from, to = parts.to, tone = parts.tone, width = bw, x = x, y = y, h = BAR_H }
 	if parts.tone then
 		local tone = C[parts.tone] or (parts.tone == "GOOD" and { 0, 1, 0 } or { 1, 0, 0 })
-		segW = math.max(2, math.floor((parts.to - parts.from) * bw + 0.5))
+		local loss = parts.tone == "BAD"
+		rec.segX = math.floor(parts.from * bw + 0.5)
+		rec.segW = math.max(2, math.floor((parts.to - parts.from) * bw + 0.5))
+		rec.segH = loss and LOSS_H or BAR_H
+		rec.segA = loss and LOSS_ALPHA or 1
 		seg:ClearAllPoints()
-		seg:SetPoint("TOPLEFT", bar, "TOPLEFT", math.floor(parts.from * bw + 0.5), 0)
-		seg:SetSize(segW, 10)
-		seg:SetColorTexture(tone[1], tone[2], tone[3], 1)
+		seg:SetPoint("TOPLEFT", bar, "TOPLEFT", rec.segX, -math.floor((BAR_H - rec.segH) / 2))
+		seg:SetSize(rec.segW, rec.segH)
+		seg:SetColorTexture(tone[1], tone[2], tone[3], rec.segA)
 		seg:Show()
 	else
 		seg:Hide()
 	end
-	Looks.shown.segments = (Looks.shown.segments or 0) + (parts.tone and 1 or 0)
 	Looks.shown.bars = Looks.shown.bars or {}
-	Looks.shown.bars[s.stat] = { keep = parts.keep, from = parts.from, to = parts.to, tone = parts.tone, width = bw,
-		segX = parts.tone and math.floor(parts.from * bw + 0.5) or nil, segW = parts.tone and segW or nil }
+	Looks.shown.bars[s.stat] = rec
 	return bar
 end
 
--- The Stat Graph at (cx, cy), radius R, over the panel gx..gx + gw (its names kept inside):
+-- The Status rows' columns: the abbreviation (abW), now (nW, right-aligned), a small arrow, new
+-- (nW), up or down, then the bar. STATUS_FIXED: every pad and arrow between them.
+local STATUS_FIXED = 10 + 8 + 5 + 22 + 5 + 9 + 10 + 10
+local function StatusWidths(rows)
+	local abW, nW = 0, 0
+	for _, s in ipairs(rows) do
+		abW = math.max(abW, Measure("body", Abbr(s.stat)))
+		nW = math.max(nW, Measure("body", Amount(s, s.now)), Measure("body", Amount(s, s.new)))
+	end
+	return abW, nW
+end
+
+-- Status: a row for every stat that changes (the Stat Graph's, in its order): the abbreviation in
+-- its color, "0 -> 4", an arrow up in GOOD or down in BAD, and the bar. Returns the rows' bottom.
+local function Status(rows, x, y, w, C)
+	local abW, nW = StatusWidths(rows)
+	abW = math.max(1, math.min(abW, w - STATUS_FIXED - 2 * nW - BAR_MIN))
+	local ly = y + TITLE_H
+	Looks.shown.status = {}
+	for _, s in ipairs(rows) do
+		local tone = s.up and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
+		local a = Txt("body", Abbr(s.stat), s.color or C.VALUE, x + 10, ly, abW)
+		local rh = math.max(TH(a), 18)
+		local nx = x + 10 + abW + 8
+		local oldT, newT = Amount(s, s.now), Amount(s, s.new)
+		Txt("body", oldT, C.VALUE, nx + nW - Measure("body", oldT), ly)
+		local ax = nx + nW + 5
+		Pointer(ax, ly + 7, C)
+		Txt("body", newT, tone, ax + 22 + nW - Measure("body", newT), ly)
+		local ux = ax + 22 + nW + 5
+		Arrow(s.up and "up" or "down", ux, ly + 3, 9, 8, tone)
+		local bx = ux + 9 + 10
+		local bw = math.min(BAR_W, x + w - 10 - bx)
+		if bw >= BAR_MIN then InlineBar(s, bx, ly + math.floor((14 - BAR_H) / 2), bw, C) end
+		ly = ly + rh
+		local list = Looks.shown.status
+		list[#list + 1] = s.stat
+	end
+	if #rows == 0 then
+		ly = ly + TH(Txt("body", L["No stat your spec uses changes."], C.OFF, x + 10, ly, w - 20)) + 2
+	end
+	return ly + 8
+end
+
+-- The Stat Graph's corner labels: the name (small, in its stat's color) and under it the change
+-- (tiny, in GOOD or BAD), centered on each other.
+local GRAPH_R_MAX, GRAPH_R_MIN, LABEL_PAD = 100, 34, 8
+local function Labels(axes)
+	local out = {}
+	for i, ax in ipairs(axes) do
+		local name = Abbr(ax.stat)
+		local nw, nh = Measure("small", name)
+		local dw, dh = 0, 0
+		if ax.changed and ax.label then dw, dh = Measure("tiny", ax.label) end
+		out[i] = { name = name, nw = nw, nh = nh, dw = dw, dh = dh, w = math.max(nw, dw), h = nh + (dw > 0 and dh + 1 or 0) }
+	end
+	return out
+end
+local function Angle(i, n) return -math.pi / 2 + (i - 1) * 2 * math.pi / n end
+-- How far past the rim a label's center sits: LABEL_PAD from the rim point to the box's nearest
+-- edge. The rim point is the shape's furthest point in its direction, so the box touches nothing.
+local function LabelOff(lb, a) return LABEL_PAD + lb.w / 2 * math.abs(math.cos(a)) + lb.h / 2 * math.abs(math.sin(a)) end
+local function LabelBox(lb, i, n, cx, cy, R)
+	local a = Angle(i, n)
+	local d = R + LabelOff(lb, a)
+	local mx, my = cx + math.cos(a) * d, cy + math.sin(a) * d
+	return { x = math.floor(mx - lb.w / 2 + 0.5), y = math.floor(my - lb.h / 2 + 0.5), w = lb.w, h = lb.h }
+end
+-- The biggest radius whose labels fit in a panel gw wide (6 px in from each side), at most
+-- GRAPH_R_MAX; and how far the graph and its labels reach above and below its middle.
+local function GraphSize(lbs, gw)
+	local n = #lbs
+	local half = gw / 2 - 6
+	local R = GRAPH_R_MAX
+	for i, lb in ipairs(lbs) do
+		local a = Angle(i, n)
+		local c = math.abs(math.cos(a))
+		if c > 1e-6 then R = math.min(R, (half - lb.w / 2) / c - LabelOff(lb, a)) end
+	end
+	R = math.max(GRAPH_R_MIN, math.floor(R))
+	local up, down = R, 0
+	for i, lb in ipairs(lbs) do
+		local a = Angle(i, n)
+		local s = math.sin(a)
+		local d = (R + LabelOff(lb, a)) * s
+		up = math.max(up, -d + lb.h / 2)
+		down = math.max(down, R * s, d + lb.h / 2)
+	end
+	return R, math.ceil(up), math.ceil(down)
+end
+
+-- The Stat Graph at (cx, cy), radius R:
 --   rings and spokes faint;
 --   the NEW shape as a lit gem: one wedge per corner (middle -> corner i -> corner i + 1), its
 --   left edge in stat i's color and its right edge in stat i + 1's (a horizontal gradient, about
---   0.55 alpha), under a second wedge dark at the middle and clear at the rim (a vertical one);
---   what is given up shaded in BAD (between the new and the now points, on the two wedges either
---   side of a corner that goes down);
---   what you have NOW as a clear outline (2 px, the VALUE ink, dashed) over it;
+--   0.45 alpha, light enough that the now outline reads), under a second wedge dark at the middle
+--   and clear at the rim (a vertical one);
+--   what you have NOW as a clear outline (2 px, the VALUE ink, dashed) over it: a loss is the dent
+--   of the new shape inside it;
 --   at each corner that changes a dot on the new point (the stat's color for a gain, BAD for a
---   loss), and by the corner's name (in its stat's color) the change, "+3" or "-1", in that color.
+--   loss); outside the rim each corner's name, and under it its change ("+4", "-1") in GOOD or BAD.
 -- Without SetVertexOffset or SetGradient: the outlines alone, the new one in the stats' colors.
-local FILL_ALPHA, DEPTH_ALPHA, LOSS_ALPHA, FLOOR = 0.55, 0.5, 0.35, 0.04
-local function Graph(axes, cx, cy, R, C, gx, gw)
+local FILL_ALPHA, DEPTH_ALPHA, FLOOR = 0.45, 0.5, 0.04
+Looks.FILL_ALPHA = FILL_ALPHA
+local function Graph(axes, lbs, cx, cy, R, C)
 	local n = #axes
 	local function at(i) return axes[(i - 1) % n + 1] end
 	local function pt(i, v)
-		local a = -math.pi / 2 + (i - 1) * 2 * math.pi / n
-		return { cx + math.cos(a) * R * v, cy + math.sin(a) * R * v }, a
+		local a = Angle(i, n)
+		return { cx + math.cos(a) * R * v, cy + math.sin(a) * R * v }
 	end
 	local function mid(p, q) return { (p[1] + q[1]) / 2, (p[2] + q[2]) / 2 } end
-	local g = { axes = n, stats = {}, wedges = {}, shades = 0, losses = {}, marks = {} }
+	local g = { axes = n, stats = {}, wedges = {}, marks = {}, labels = {}, cx = cx, cy = cy, R = R, rim = {} }
 	Looks.shown.graph = g
-	for i, ax in ipairs(axes) do g.stats[i] = ax.stat end
+	for i, ax in ipairs(axes) do
+		g.stats[i] = ax.stat
+		g.rim[i] = pt(i, 1)
+	end
 	local lines0 = Count("line")
 	local faint = C.OFF or { 1, 1, 1 }
 	local bad = C.BAD or { 1, 0, 0 }
+	local good = C.GOOD or { 0, 1, 0 }
 	local ink = C.VALUE or C.TEXT or { 1, 1, 1 }
 	D.lineSub = 0
 	for k = 1, 4 do
@@ -1268,25 +1466,6 @@ local function Graph(axes, cx, cy, R, C, gx, gw)
 				pcall(d.SetGradient, d, "VERTICAL", Color({ 0, 0, 0 }, 0), Color({ 0, 0, 0 }, DEPTH_ALPHA))
 			end
 		end
-		-- What is given up: between the new point and the now one, half a wedge either side.
-		for k = 1, n do
-			if axes[k].vNew < axes[k].vNow then
-				local count = 0
-				for _, j in ipairs({ k - 1, k + 1 }) do
-					local jj = (j - 1) % n + 1
-					local mNow, mNew = mid(nowP[k], nowP[jj]), mid(newP[k], newP[jj])
-					for _, tri in ipairs({ { newP[k], nowP[k], mNow }, { newP[k], mNow, mNew } }) do
-						local t = Shape("lossshade", "BORDER", 2, tri[1], tri[2], tri[3])
-						if t then
-							t:SetColorTexture(bad[1], bad[2], bad[3], LOSS_ALPHA)
-							count = count + 1
-						end
-					end
-				end
-				g.losses[axes[k].stat] = count
-				g.shades = g.shades + count
-			end
-		end
 	end
 	-- The new shape's rim, each half of an edge in the color of the corner it leaves.
 	D.lineSub = 2
@@ -1305,10 +1484,10 @@ local function Graph(axes, cx, cy, R, C, gx, gw)
 	end
 	D.lineSub = 0
 	g.outline = "dashed"
-	-- The dots on the new points, and the corners' names with their change.
+	-- The dots on the new points, and each corner's name with its change under it.
 	for i, ax in ipairs(axes) do
-		local tone = ax.loss and bad or (ax.color or ink)
 		if ax.changed then
+			local tone = ax.loss and bad or (ax.color or ink)
 			local p = newP[i]
 			local dot = Take("dot", function() return D.holder.front:CreateTexture(nil, "OVERLAY") end)
 			dot:ClearAllPoints()
@@ -1316,22 +1495,17 @@ local function Graph(axes, cx, cy, R, C, gx, gw)
 			dot:SetSize(6, 6)
 			dot:SetColorTexture(tone[1], tone[2], tone[3], 1)
 		end
-		local p, ang = pt(i, 1)
-		local name = Abbr(ax.stat)
-		local nw = Measure("small", name)
-		local lw = ax.changed and ax.label and Measure("small", ax.label) or 0
-		local bw = nw + (lw > 0 and lw + 4 or 0)
-		local cosA, sinA = math.cos(ang), math.sin(ang)
-		local x
-		if cosA > 0.3 then x = p[1] + 6
-		elseif cosA < -0.3 then x = p[1] - 6 - bw
-		else x = p[1] - bw / 2 end
-		x = math.floor(math.max(gx + 4, math.min(gx + gw - 4 - bw, x)))
-		local y = math.floor(p[2] - 6 + sinA * 12)
-		Txt("small", name, ax.color or C.VALUE, x, y)
-		if lw > 0 then
-			Txt("small", ax.label, tone, x + nw + 4, y)
-			g.marks[#g.marks + 1] = { stat = ax.stat, color = tone, text = ax.label, x = x + nw + 4 + lw }
+		local lb = lbs[i]
+		local box = LabelBox(lb, i, n, cx, cy, R)
+		g.labels[i] = box
+		local nx = box.x + math.floor((box.w - lb.nw) / 2)
+		Txt("small", lb.name, ax.color or C.VALUE, nx, box.y)
+		if lb.dw > 0 then
+			local tone = ax.gain and good or bad
+			local dx, dy = box.x + math.floor((box.w - lb.dw) / 2), box.y + lb.nh + 1
+			Txt("tiny", ax.label, tone, dx, dy)
+			g.marks[#g.marks + 1] = { stat = ax.stat, color = tone, text = ax.label, nameX = nx, nameY = box.y, x = dx, y = dy,
+				w = lb.dw, nameW = lb.nw }
 		end
 	end
 	g.fills = #g.wedges
@@ -1339,90 +1513,20 @@ local function Graph(axes, cx, cy, R, C, gx, gw)
 	return fill
 end
 
-local function Rpg(m, ex, w, C, ctx)
-	local y = 0
-	local two = w >= 400
-	local colW = two and math.floor((w - GAP) / 2) or w
-	Looks.shown.layout = two and "two" or "one"
-	-- Equip: now and new.
-	local ey = y
-	local iy = ey + 8 + 18
-	local old = ex.gone or {}
-	local lab = Txt("small", L["Now"], C.LABEL, 10, iy)
-	iy = iy + TH(lab) + 1
-	if #old == 0 then
-		iy = iy + TH(Txt("body", L["Empty %s Slot"]:format(m.slot), C.OFF, 10, iy, colW - 20)) + 4
-	else
-		for _, p in ipairs(old) do
-			local r, g, b = Advisor.QualityColor(p.rec.quality)
-			iy = iy + TH(Txt("body", p.rec.name or "", { r, g, b }, 10, iy, colW - 20)) + 2
-		end
-	end
-	iy = iy + 4
-	lab = Txt("small", L["New"], C.LABEL, 10, iy)
-	iy = iy + TH(lab) + 1
-	local adds = {}
-	for _, p in ipairs(ex.added or {}) do if p.new then adds[#adds + 1] = p end end
-	if #adds == 0 then adds = ex.added or {} end
-	for _, p in ipairs(adds) do
-		local r, g, b = Advisor.QualityColor(p.rec.quality)
-		Arrow("right", 10, iy + 2, 8, 10, C.GOOD or { 0, 1, 0 })
-		iy = iy + TH(Txt("body", p.rec.name or "", { r, g, b }, 22, iy, colW - 32)) + 2
-	end
-	iy = iy + 8
-	Panel(L["Equip"], 0, ey, colW, iy - ey)
-	-- Status: STR 2 -> 6 and an arrow.
-	local sy = iy + GAP
-	local ly = sy + 8 + 18
-	local abW, nW = 0, 0
-	for _, s in ipairs(m.chips) do
-		abW = math.max(abW, Measure("head", Abbr(s.stat)))
-		nW = math.max(nW, Measure("head", Amount(s, s.now)), Measure("head", Amount(s, s.new)))
-	end
-	abW = math.min(abW, colW - 20 - 2 * nW - 50)
-	Looks.shown.status = {}
-	for _, s in ipairs(m.chips) do
-		local tone = s.up and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
-		local a = Txt("head", Abbr(s.stat), s.color or C.VALUE, 10, ly, abW)
-		local nx = 10 + abW + 8
-		local oldT = Amount(s, s.now)
-		Txt("head", oldT, C.VALUE, nx + nW - Measure("head", oldT), ly)
-		local ax = nx + nW + 6
-		if not Line(ax, ly + 8, ax + 12, ly + 8, C.LABEL or { 1, 1, 1 }, 2) then Tex(ax, ly + 7, 12, 2, C.LABEL) end
-		Arrow("right", ax + 12, ly + 4, 6, 8, C.LABEL or { 1, 1, 1 })
-		local newT = Amount(s, s.new)
-		Txt("head", newT, tone, ax + 22 + nW - Measure("head", newT), ly)
-		Arrow(s.up and "up" or "down", ax + 22 + nW + 6, ly + 3, 10, 9, tone)
-		ly = ly + math.max(TH(a), 17) + 3
-		Looks.shown.status[#Looks.shown.status + 1] = s.stat
-	end
-	if #m.chips == 0 then
-		ly = ly + TH(Txt("body", L["No stat your spec uses changes."], C.OFF, 10, ly, colW - 20)) + 3
-	end
-	ly = ly + 8
-	Panel(L["Status"], 0, sy, colW, ly - sy)
-	local leftBottom = ly
-	-- Stat Graph: beside Equip and Status, or under them.
-	local gx, gy = two and (colW + GAP) or 0, two and 0 or (leftBottom + GAP)
-	local gw = colW
-	local size = math.min(gw - 40, 200)
-	local R = math.floor(size / 2) - 16
-	local axes = Looks.Graph(ex, ctx)
-	local gcy = gy + 8 + 18 + 18 + R
-	local filled = #axes >= 3 and Graph(axes, gx + math.floor(gw / 2), gcy, R, C, gx, gw)
-	-- (The key: Now an outline, New a swatch of the gem's colors.)
-	local ky = gcy + R + 22
+-- The key under the graph, centered on cx at y: Now a dashed outline, New a swatch of the gem's
+-- colors (a plain one without gradients).
+local function Legend(axes, cx, y, filled, C)
 	local nowW = Measure("small", L["Now"])
-	local kx = gx + math.floor(gw / 2) - math.floor((24 + nowW + 16 + 18 + Measure("small", L["New"])) / 2)
-	Dashed(kx, ky + 6, kx + 18, ky + 6, C.VALUE or { 1, 1, 1 }, 2, 0.8, 5, 3)
-	Txt("small", L["Now"], C.LABEL, kx + 24, ky)
+	local kx = cx - math.floor((24 + nowW + 16 + 18 + Measure("small", L["New"])) / 2)
+	Dashed(kx, y + 6, kx + 18, y + 6, C.VALUE or { 1, 1, 1 }, 2, 0.8, 5, 3)
+	Txt("small", L["Now"], C.LABEL, kx + 24, y)
 	local nx2 = kx + 24 + nowW + 16
 	local c1 = axes[1] and axes[1].color or C.VALUE or { 1, 1, 1 }
 	local c2 = axes[2] and axes[2].color or c1
 	-- (A swatch of its own: a gradient left on a pooled texture would tint whatever took it next.)
 	local sw = Take("swatch", function() return D.holder.front:CreateTexture(nil, "ARTWORK") end)
 	sw:ClearAllPoints()
-	sw:SetPoint("TOPLEFT", D.holder, "TOPLEFT", nx2, -(ky + 1))
+	sw:SetPoint("TOPLEFT", D.holder, "TOPLEFT", nx2, -(y + 1))
 	sw:SetSize(14, 10)
 	if filled and CanShade(sw) then
 		sw:SetColorTexture(1, 1, 1, 1)
@@ -1430,45 +1534,59 @@ local function Rpg(m, ex, w, C, ctx)
 	else
 		sw:SetColorTexture(c1[1], c1[2], c1[3], 0.8)
 	end
-	Looks.shown.legend = { now = "outline", new = filled and "gradient" or "swatch" }
-	Txt("small", L["New"], C.LABEL, nx2 + 18, ky)
-	local gh = ky + 18 - gy
-	Panel(L["Stat Graph"], gx, gy, gw, gh)
-	y = math.max(leftBottom, gy + gh) + GAP
-	-- Power: the bars, the whole width.
-	local py = y
-	local by = py + 8 + 18
-	local pab = 0
-	for _, s in ipairs(m.power) do pab = math.max(pab, Measure("body", Abbr(s.stat))) end
-	pab = math.min(pab, math.floor(w / 3))
-	Looks.shown.power = {}
-	for _, s in ipairs(m.power) do
-		local a = Txt("body", Abbr(s.stat), s.color or C.VALUE, 10, by, pab)
-		-- (The new value, and the change after it in GOOD or BAD: "0 -1".)
-		local valT, dT = Amount(s, s.new), Amount(s, s.delta, true)
-		local tone = s.delta > 0 and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
-		local vw0, dw = Measure("head", valT), Measure("small", dT)
-		local vw = vw0 + 4 + dw
-		local bw = w - 20 - pab - 10 - vw - 10
-		PowerBar(s, 10 + pab + 10, by + math.floor((TH(a) - 10) / 2), bw, C)
-		Txt("head", valT, C.VALUE, w - 10 - vw, by)
-		Txt("small", dT, tone, w - 10 - dw, by + 2)
-		Looks.shown.bars[s.stat].label = { value = valT, change = dT, tone = s.delta > 0 and "GOOD" or "BAD" }
-		by = by + math.max(TH(a), 17) + 6
-		Looks.shown.power[#Looks.shown.power + 1] = s.stat
+	Looks.shown.legend = { now = "outline", new = filled and "gradient" or "swatch", y = y }
+	Txt("small", L["New"], C.LABEL, nx2 + 18, y)
+end
+local LEGEND_H = 18
+
+-- Equip (one line) across the top; under it Status on the left and the Stat Graph on the right
+-- (the graph's panel at least as tall as Status); under 400 px all three stacked. (Equip spans both columns: in the
+-- 720 px window's half its two names would both be cut.) Status takes the width its rows need
+-- (with a bar of 72 px) up to half, at least 42%; the graph the rest.
+local function Rpg(m, ex, w, C, ctx)
+	local axes = Looks.Graph(ex, ctx)
+	local rows = {}
+	for _, a in ipairs(axes) do if a.changed then rows[#rows + 1] = a end end
+	local graph = #axes >= 3
+	local two = graph and w >= 400
+	local leftW = w
+	if two then
+		local abW, nW = StatusWidths(rows)
+		local need = STATUS_FIXED + abW + 2 * nW + 72
+		leftW = math.max(math.floor((w - GAP) * 0.42), math.min(math.floor((w - GAP) / 2), need))
 	end
-	if #m.power > 0 then
-		by = by + 4
-		Panel(L["Power"], 0, py, w, by - py)
-		y = by + GAP
+	Looks.shown.layout = two and "two" or "one"
+	-- Equip, then Status.
+	local eb = Equip(m, ex, 0, 0, w, C)
+	local sy = eb + GAP
+	local leftBottom = Status(rows, 0, sy, leftW, C)
+	-- The Stat Graph: its size from its width, then its place.
+	local gx, gy = two and (leftW + GAP) or 0, two and sy or (leftBottom + GAP)
+	local gw = two and (w - leftW - GAP) or w
+	local bottom = leftBottom
+	if graph then
+		local lbs = Labels(axes)
+		local R, up, down = GraphSize(lbs, gw)
+		local content = up + down + 10 + LEGEND_H
+		local gh = TITLE_H + 4 + content + 8
+		if two and gh < leftBottom - gy then gh = leftBottom - gy end
+		-- (A taller column than the graph needs: the graph in the middle of what's left.)
+		local spare = gh - (TITLE_H + 4 + content + 8)
+		local cy = gy + TITLE_H + 4 + math.floor(spare / 2) + up
+		local filled = Graph(axes, lbs, gx + math.floor(gw / 2), cy, R, C)
+		Legend(axes, gx + math.floor(gw / 2), cy + down + 10, filled, C)
+		Panel(L["Stat Graph"], gx, gy, gw, gh)
+		bottom = math.max(leftBottom, gy + gh)
 	end
+	Panel(L["Equip"], 0, 0, w, eb)
+	Panel(L["Status"], 0, sy, leftW, leftBottom - sy)
 	Looks.shown.winner = (m.win or m.empty) and "new" or nil
 	Looks.shown.stats, Looks.shown.colors = {}, {}
-	for i, s in ipairs(m.chips) do
+	for i, s in ipairs(rows) do
 		Looks.shown.stats[i] = s.stat
 		Looks.shown.colors[s.stat] = s.color
 	end
-	return y
+	return bottom + GAP
 end
 
 -- =============================================================================================
