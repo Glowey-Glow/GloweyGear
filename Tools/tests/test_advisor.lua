@@ -284,7 +284,10 @@ T.case("the sentences: summary, what is lost, why, how, score, percent, price, l
 	T.eq(order[1], "summary", "the summary first")
 	T.eq(ids.summary, "It is 57% better than what you have for Chest, mostly from Strength and Agility.", "names the two stats that add the most")
 	T.eq(ids.lost, "You give up 2 Stamina, but the gains outweigh it.", "says what is lost")
-	T.eq(ids.why, "The biggest reason: +6 Strength. That's what helps Arms the most.", "the biggest line, in plain words")
+	T.eq(ids.why, "The biggest reason: +6 Strength, worth 6 points on this item.", "the biggest line: what that stat adds on this item")
+	-- (It used to say "That's what helps Arms the most", naming the stat that adds the most on one item, which
+	-- read as the spec's best stat: Stamina on one item, Strength on the next.)
+	T.check(not ids.why:find("Arms", 1, true), "it makes no claim about the spec")
 	T.eq(ids.how, "Every stat gets points for how much it helps you, and we add them up.", "how a score is made, plainly")
 	T.check(ids.score:find("What you wear now gets", 1, true) and ids.score:find("points better", 1, true), "the score against what it replaces")
 	T.eq(ids.percent, "Those extra points make it 57% better than what you wear now.", "how the percent is made")

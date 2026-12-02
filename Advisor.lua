@@ -301,7 +301,7 @@ function Advisor.Words(ex, w)
 	w = w or {}
 	local out = {}
 	local function say(id, text) out[#out + 1] = { id = id, text = text } end
-	local spec, slot = w.spec or "", w.slot or ""
+	local slot = w.slot or ""
 	local top = both(ex.top, statOf)
 	if ex.empty then
 		say("summary", top and L["It fills your empty %s slot, mostly with %s."]:format(slot, top)
@@ -320,7 +320,7 @@ function Advisor.Words(ex, w)
 	local lost = both(ex.lost, function(l) return Advisor.Amount(l.stat, math.abs(l.delta)) .. " " .. Advisor.StatName(l.stat) end)
 	if lost and ex.gain > 0 then say("lost", L["You give up %s, but the gains outweigh it."]:format(lost)) end
 	if ex.top[1] then
-		say("why", L["The biggest reason: %s. That's what helps %s the most."]:format(named(ex.top[1]), spec))
+		say("why", L["The biggest reason: %s, worth %s points on this item."]:format(named(ex.top[1]), Advisor.Points(ex.top[1].value)))
 	end
 	say("how", L["Every stat gets points for how much it helps you, and we add them up."])
 	if ex.empty then
