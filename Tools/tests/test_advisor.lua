@@ -1457,6 +1457,16 @@ T.case("what it does for you: drawn between the stat table and how it's worked o
 	T.check(at["What It Changes"] < at["Character Sheet"] and at["Character Sheet"] < at["How It's Worked Out"],
 		"between the stat table and how it's worked out")
 	T.check(at["Health"] and at["Attack Power"], "its rows")
+	-- (Its table sits under its heading as the stat table sits under What It Changes: no sentence
+	-- between any more, so nothing pulled up into the heading's room.)
+	local y = {}
+	for _, pool in pairs(Advisor.Texts) do
+		for _, t in ipairs(pool) do
+			local p = t.points[1]
+			if t.shown and p and type(p[5]) == "number" and t.words and not y[t.words] then y[t.words] = -p[5] end
+		end
+	end
+	T.eq(y["Now"] - y["Character Sheet"], y["Stat"] - y["What It Changes"], "the same room under both headings")
 	T.check(at["Total"] == nil, "no Total row: it is the same as Gain")
 	-- (Stats not known yet: no heading, no zeros; it waits for UNIT_STATS and paints then.)
 	sheet({ health = false })

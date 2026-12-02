@@ -1323,9 +1323,10 @@ local function EffectsTable(ex, y, w, C)
 		cells[#cells + 1] = { r.label, Advisor.SheetText(r, r.now), Advisor.SheetText(r, r.with, false, r.about),
 			Advisor.SheetText(r, r.change, true, r.about), tones = { [3] = r.change > 0 and good or bad } }
 	end
-	-- (The heading and the Now / With It columns say what it is: no sentence under it.)
+	-- (The heading and the Now / With It columns say what it is: no sentence under it. The table sits
+	-- under the heading as What It Changes' does: the 2 px pulled back up once followed that sentence.)
 	y = Heading(L["Character Sheet"], y, w, C)
-	return Grid("", { L["Now"], L["With It"], L["Change"] }, cells, {}, y - 2, w, C, "effectsShape")
+	return Grid("", { L["Now"], L["With It"], L["Change"] }, cells, {}, y, w, C, "effectsShape")
 end
 
 local function PaintDetail(ex, why, w, C)
