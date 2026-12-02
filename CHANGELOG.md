@@ -1,6 +1,9 @@
 # Glowey's Gear
 
 ## Pilot (not released)
+
+- Max Price per Item and Max Spend for All Slots take gold, silver and copper: type 1g 50s 25c, 50s or 25c (a plain number is still gold). The boxes show the amount in coins, the - and + steps go down to 10 silver, and the options page has the same boxes in place of the sliders, which could only show whole gold.
+- The Gear Advisor's biggest-reason line says what that stat adds on this item, not that it helps your spec the most.
 - Gains say what they are: "12% better" on Upgrades for Sale's rows, the Gear Advisor and the chat alert (was "+12%"), and "12% better than your Chest" on the tooltip row (was "+12% over your Chest").
 - One name: the tooltip row is labeled "Glowey's Gear" (was "Gear Advice"), and every sentence that names the addon says Glowey's Gear ("Glowey's Gear does not count this item's special effect.", "Glowey's Gear doesn't check gear during a fight.", the overlap question). The Gear Advisor keeps its name; the options page keeps "Gear Advice" for what it sets.
 - Gear Advisor: the stat table's headings are You Have, New, Change, Value Each and Adds (were Yours, Weight, Worth), "Hit Cap" is now "Too Much Hit", and the price sentence never says "0 points": per gold when that reads 0.1 or more, else per 100 gold, else only the price.

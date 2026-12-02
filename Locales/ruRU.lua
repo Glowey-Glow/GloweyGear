@@ -284,8 +284,9 @@ L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and Fore
 
 -- Added 2026-11-26 (translation sweep): machine draft.
 L["Glowey's plugins, in one place."] = "Плагины Glowey в одном месте."
-L["In gold. Items that cost more are never suggested. 0 means no limit. Type an amount in the box, or drag."] = "В золоте. Предметы дороже никогда не предлагаются. 0 — без ограничения. Введите сумму в поле или перетащите ползунок."
-L["In gold: what the picks for all your slots may cost together. The most gain for the gold is picked, slot by slot. 0 means no limit."] = "В золоте: сколько вместе могут стоить предложения для всех ваших ячеек. Выбирается наибольший прирост за золото, ячейка за ячейкой. 0 — без ограничения."
+L["Type an amount like 1g 50s, 50s or 25c."] = "Введите сумму, например 1з 50с, 50с или 25м."
+L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."] = "Более дорогие предметы не предлагаются. Введите 1з 50с, 50с или 25м. Пусто — без предела."
+L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."] = "Сколько вместе могут стоить выборы для всех ячеек: по ячейке, с наибольшей пользой за золото. Пусто — без предела."
 L["Its settings, a page each."] = "Его настройки, по странице на каждую."
 L["Max Spend for All Slots"] = "Предел трат на все ячейки"
 L["No upgrades for sale fit your max spend for all slots. Raise it to %s to see one."] = "Ни одно продаваемое улучшение не укладывается в предел трат на все ячейки. Поднимите его до %s, чтобы увидеть хотя бы одно."

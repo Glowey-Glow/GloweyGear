@@ -281,8 +281,9 @@ L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and Fore
 
 -- Added 2026-11-26 (translation sweep): machine draft.
 L["Glowey's plugins, in one place."] = "Glowey的扩展，集中一处。"
-L["In gold. Items that cost more are never suggested. 0 means no limit. Type an amount in the box, or drag."] = "以金币计。价格更高的物品不会被推荐。0 表示不限。在框中输入数额，或拖动。"
-L["In gold: what the picks for all your slots may cost together. The most gain for the gold is picked, slot by slot. 0 means no limit."] = "以金币计：所有部位所选装备的总花费上限。逐个部位挑选每金币提升最多的。0 表示不限。"
+L["Type an amount like 1g 50s, 50s or 25c."] = "输入金额，例如 1金 50银、50银 或 25铜。"
+L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."] = "不会推荐更贵的物品。输入 1金 50银、50银 或 25铜。留空表示不限。"
+L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."] = "所有部位的选择合计可以花费的金额，逐个部位挑选每金币提升最大的。留空表示不限。"
 L["Its settings, a page each."] = "它的设置，每项一页。"
 L["Max Spend for All Slots"] = "所有部位的总花费上限"
 L["No upgrades for sale fit your max spend for all slots. Raise it to %s to see one."] = "没有符合你所有部位总花费上限的在售提升装备。把它提高到 %s 就能看到一件。"

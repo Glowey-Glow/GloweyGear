@@ -71,7 +71,7 @@ local Window = {}
 ns.Window = Window
 
 local WIDTH, EDGE = 340, 12
-local BOX_W = 64              -- a footer gold box: six digits (wider when its "No Limit" needs it: BoxWidth)
+local BOX_W = 88              -- a footer money box: "150g 25s 10c" (wider when its "No Limit" needs it: BoxWidth)
 local INNER = WIDTH - 2 * EDGE
 local MAX_LIST = 364          -- the list's height before it scrolls
 local SLICE_MS = 3            -- our own time in one frame: feeding, asking, scoring (a tick's overhead and the
@@ -321,10 +321,9 @@ function Window.DockSide(host, screenW, width)
 	return nil
 end
 
--- Max Price moves along a ladder (gold), every step one the options page's slider can also
--- show (multiples of 5); past the top is "no limit" (0). A typed amount off the ladder steps to
--- the next one up or down.
-local LADDER = { 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 750, 1000 }
+-- Max Price moves along a ladder (gold; under 1 is silver: 0.1 = 10s); past the top is "no
+-- limit" (0). A typed amount off the ladder steps to the next one up or down.
+local LADDER = { 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 750, 1000 }
 function Window.StepPrice(gold, dir)
 	gold = tonumber(gold) or 0
 	if dir > 0 then
@@ -341,8 +340,8 @@ function Window.StepPrice(gold, dir)
 	return LADDER[1]
 end
 
--- Max Spend for All Slots: the same, on a ladder of its own (multiples of the slider's 50).
-local SPEND = { 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000 }
+-- Max Spend for All Slots: the same, on a ladder of its own.
+local SPEND = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000 }
 function Window.StepSpend(gold, dir)
 	gold = tonumber(gold) or 0
 	if dir > 0 then
@@ -358,6 +357,53 @@ function Window.StepSpend(gold, dir)
 	end
 	return SPEND[1]
 end
+
+-- Money typed in a box: "1g 50s 25c", "50s", "25c" (the game's own coin letters too, such as
+-- German "k" for copper), or a plain number, read as gold as before ("1.5" is 1g 50s). Copper,
+-- or nil when the text can't be read; empty is 0 (no limit).
+local function Coin(name, fallback)
+	local s = rawget(_G, name)
+	return type(s) == "string" and s ~= "" and s:lower() or fallback
+end
+function Window.ParseMoney(text)
+	text = (tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""))
+	if text == "" then return 0 end
+	text = text:gsub(",", ".")
+	local plain = tonumber(text)
+	if plain then
+		if plain < 0 then return nil end
+		return math.floor(plain * 10000 + 0.5)
+	end
+	local worth = { g = 10000, s = 100, c = 1 }
+	worth[Coin("GOLD_AMOUNT_SYMBOL", "g")] = 10000
+	worth[Coin("SILVER_AMOUNT_SYMBOL", "s")] = 100
+	worth[Coin("COPPER_AMOUNT_SYMBOL", "c")] = 1
+	local copper, found, bad = 0, false, false
+	local rest = text:gsub("([%d%.]+)%s*([^%d%s%.]+)", function(amount, unit)
+		local n, each = tonumber(amount), worth[unit]
+		if not n or not each then bad = true return nil end
+		copper, found = copper + n * each, true
+		return ""
+	end)
+	if bad or not found or rest:find("%S") then return nil end
+	return math.floor(copper + 0.5)
+end
+
+-- The same amount as the box shows it while it isn't being typed in: "1g 50s 25c", only the coins
+-- there are, in the game's own coin letters.
+function Window.MoneyInput(copper)
+	copper = math.max(0, math.floor((tonumber(copper) or 0) + 0.5))
+	if copper == 0 then return "" end
+	local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+	local out = {}
+	if g > 0 then out[#out + 1] = g .. Coin("GOLD_AMOUNT_SYMBOL", "g") end
+	if s > 0 then out[#out + 1] = s .. Coin("SILVER_AMOUNT_SYMBOL", "s") end
+	if c > 0 then out[#out + 1] = c .. Coin("COPPER_AMOUNT_SYMBOL", "c") end
+	return table.concat(out, " ")
+end
+
+-- A setting kept in gold (maxPrice, maxSpend) as copper, rounded to the copper.
+function Window.Copper(gold) return math.floor((tonumber(gold) or 0) * 10000 + 0.5) end
 
 -- The words searched for: the item's whole name, its suffix included ("Jade Ring of the Bear"),
 -- so the Buy page shows that roll and not every roll of the item. From the row's name (the
@@ -1660,8 +1706,7 @@ local function LayoutFoot(f, C, facts)
 		boxW = math.max(boxW, Window.BoxWidth(w))
 	end
 	local function Amount(box, label, minus, plus, key)
-		local gold = tonumber(ns.Get(key)) or 0
-		if not box:HasFocus() then box:SetText(gold > 0 and tostring(math.floor(gold)) or "") end
+		if not box:HasFocus() then box:SetText(Window.MoneyInput(Window.Copper(ns.Get(key)))) end
 		box:SetWidth(boxW)
 		plus:ClearAllPoints()
 		box:ClearAllPoints()
@@ -1866,25 +1911,77 @@ local function StepSpend(dir)
 	SetSetting("maxSpend", Window.StepSpend(ns.Get("maxSpend"), dir))
 end
 
--- A footer box that takes an amount of gold for a setting: Enter sets what was typed (empty: 0,
--- no limit), Escape or leaving it puts the setting's value back.
-local function GoldBox(f, key, hint)
-	local box = API.Input(f, { numeric = true, hint = hint })
+-- A box that takes an amount of money for a setting kept in gold: "1g 50s 25c", "50s", "25c" or
+-- a plain number of gold (Window.ParseMoney). Enter sets it (empty: no limit); text it can't read
+-- says how to write it and keeps the setting; Escape or leaving it puts the setting's value back.
+-- after(): what to redraw. The footer's, and the options page's (Window.MoneyRow).
+local function MoneyBox(parent, key, hint, after)
+	local box = API.Input(parent, { hint = hint })
 	box:SetHeight(22)
-	if box.SetMaxLetters then box:SetMaxLetters(6) end
+	if box.SetMaxLetters then box:SetMaxLetters(16) end
 	if box.SetJustifyH then box:SetJustifyH("CENTER") end
 	box:SetScript("OnEnterPressed", function(self)
-		local gold = tonumber(self:GetText()) or 0
+		local copper = Window.ParseMoney(self:GetText())
 		self:ClearFocus()
-		if gold ~= (tonumber(ns.Get(key)) or 0) then SetSetting(key, math.max(0, math.floor(gold))) end
-		Paint()
+		if not copper then
+			ns.Print(L["Type an amount like 1g 50s, 50s or 25c."])
+		elseif copper ~= Window.Copper(ns.Get(key)) then
+			SetSetting(key, copper / 10000)
+		end
+		after()
 	end)
 	box:SetScript("OnEscapePressed", function(self)
 		self:ClearFocus()
-		Paint()
+		after()
 	end)
-	box:HookScript("OnEditFocusLost", function() Paint() end)
+	box:HookScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
+	box:HookScript("OnEditFocusLost", function() after() end)
 	return box
+end
+local function GoldBox(f, key, hint) return MoneyBox(f, key, hint, function() Paint() end) end
+
+-- The options page's row for maxPrice or maxSpend: an item of type "custom", built once into its
+-- row (Daylight UI's Options/Widgets.lua W.custom, or Glowey's settings window: Host I.CustomRow),
+-- with update(row) = row.Refresh at every paint. Its label, then - [box] + on the right, as in the
+-- window's footer. (The slider it replaces could only show whole gold.)
+function Window.MoneyRow(holder, key, label, desc, step)
+	local text = API.Text(holder, "body", "LEFT")
+	text:SetText(label)
+	local plus = API.Button(holder, "+", 22)
+	plus:SetWidth(26)
+	plus:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, -2)
+	local box
+	local function Show()
+		if not box:HasFocus() then box:SetText(Window.MoneyInput(Window.Copper(ns.Get(key)))) end
+	end
+	box = MoneyBox(holder, key, L["No Limit"], Show)
+	box:SetWidth(BOX_W + 16)
+	box:SetPoint("RIGHT", plus, "LEFT", -2, 0)
+	local minus = API.Button(holder, "-", 22)
+	minus:SetWidth(26)
+	minus:SetPoint("RIGHT", box, "LEFT", -2, 0)
+	text:SetPoint("LEFT", holder, "LEFT", 0, 0)
+	text:SetPoint("RIGHT", minus, "LEFT", -8, 0)
+	text:SetPoint("TOP", holder, "TOP", 0, -6)
+	local function StepBy(dir)
+		SetSetting(key, step(ns.Get(key), dir))
+		Show()
+	end
+	minus:SetScript("OnClick", function() StepBy(-1) end)
+	plus:SetScript("OnClick", function() StepBy(1) end)
+	for _, region in ipairs({ box, minus, plus }) do
+		region:HookScript("OnEnter", function(self)
+			if HostCall("Tip", self, label, desc, nil, "ANCHOR_TOP") then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(label, 1, 1, 1)
+			GameTooltip:AddLine(desc, nil, nil, nil, true)
+			GameTooltip:Show()
+		end)
+		region:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+	holder.Refresh = Show
+	holder.box, holder.minus, holder.plus = box, minus, plus
+	Show()
 end
 
 local function SetMode(mode)

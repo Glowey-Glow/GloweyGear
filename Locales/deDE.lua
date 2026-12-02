@@ -281,8 +281,9 @@ L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and Fore
 
 -- Added 2026-11-26 (translation sweep): machine draft.
 L["Glowey's plugins, in one place."] = "Die Plugins von Glowey an einem Ort."
-L["In gold. Items that cost more are never suggested. 0 means no limit. Type an amount in the box, or drag."] = "In Gold. Teurere Gegenstände werden nie vorgeschlagen. 0 heißt kein Limit. Gebt einen Betrag in das Feld ein oder zieht den Regler."
-L["In gold: what the picks for all your slots may cost together. The most gain for the gold is picked, slot by slot. 0 means no limit."] = "In Gold: was die Vorschläge für alle Eure Plätze zusammen kosten dürfen. Gewählt wird Platz für Platz die größte Verbesserung pro Gold. 0 heißt kein Limit."
+L["Type an amount like 1g 50s, 50s or 25c."] = "Gebt einen Betrag ein, etwa 1g 50s, 50s oder 25k."
+L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."] = "Teurere Gegenstände werden nie vorgeschlagen. Gebt 1g 50s, 50s oder 25k ein. Leer heißt kein Limit."
+L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."] = "Was die Vorschläge für alle Eure Plätze zusammen kosten dürfen, Platz für Platz mit der größten Verbesserung pro Gold. Leer heißt kein Limit."
 L["Its settings, a page each."] = "Seine Einstellungen, je eine Seite."
 L["Max Spend for All Slots"] = "Höchstausgabe für alle Plätze"
 L["No upgrades for sale fit your max spend for all slots. Raise it to %s to see one."] = "Keine angebotene Verbesserung passt in Eure Höchstausgabe für alle Plätze. Erhöht sie auf %s, um eine zu sehen."

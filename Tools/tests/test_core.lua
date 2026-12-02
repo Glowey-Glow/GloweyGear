@@ -92,7 +92,7 @@ T.case("every options row is one Daylight UI accepts", function()
 	local defaults, pages = def.defaults, def.options.pages
 	T.eq(#pages, 2, "two pages"); T.eq(pages[1].id, "gear", "its id"); T.eq(pages[2].id, "weights", "and Stat Weights")
 	T.check(type(pages[1].desc) == "string" and not pages[1].desc:find("\n"), "a one-line description")
-	local known = { toggle = true, slider = true, dropdown = true, color = true, button = true, text = true }
+	local known = { toggle = true, slider = true, dropdown = true, color = true, button = true, text = true, custom = true }
 	local rows = 0
 	for _, group in ipairs(pages[1].groups) do
 		T.check(type(group.label) == "string" and group.label ~= "", "a group has a label")
@@ -597,9 +597,10 @@ local function checkRows(rows)
 			T.eq(type(item.label), "function", "the status line is worked out when drawn")
 		elseif item.type == "custom" then
 			customs = customs + 1
-			T.eq(item.label, "", "the grid: an empty label, as Daylight UI's own custom rows have")
+			-- (The weights grid has an empty label, as Daylight UI's own custom rows have; a money box
+			-- keeps its label, for the options search.)
 			T.check(type(item.build) == "function" and type(item.update) == "function" and type(item.height) == "function",
-				"the grid: build, update and height")
+				at .. ": build, update and height")
 		else
 			T.check(type(item.label) == "string" and item.label ~= "", at .. ": a label")
 		end

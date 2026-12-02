@@ -171,8 +171,9 @@ ns.SetSetting = Set.Set
 
 -- The ranking options as Rank.Arrange takes them.
 function ns.RankOptions(level)
-	return { mode = ns.Get("mode"), maxPrice = (tonumber(ns.Get("maxPrice")) or 0) * 10000,
-		maxSpend = (tonumber(ns.Get("maxSpend")) or 0) * 10000,
+	-- (Kept in gold, silver and copper as fractions: 0.5 is 50s; read to the copper.)
+	return { mode = ns.Get("mode"), maxPrice = math.floor((tonumber(ns.Get("maxPrice")) or 0) * 10000 + 0.5),
+		maxSpend = math.floor((tonumber(ns.Get("maxSpend")) or 0) * 10000 + 0.5),
 		minPct = tonumber(ns.Get("minGain")) or 0, level = level, alternatives = 10 }
 end
 
@@ -691,6 +692,15 @@ local CORNERS = { top_left = L["Top Left"], top_right = L["Top Right"], bottom_l
 
 local function Off(get) return get("enabled") == false end
 
+-- An amount of money on the options page (maxPrice, maxSpend): a "custom" row Window.MoneyRow draws
+-- (build once, update at every paint, 28 high; fits: it stays in a narrow card).
+local function MoneyItem(key, label, desc, step)
+	return { type = "custom", label = label, desc = desc, disabled = Off, fits = true,
+		build = function(row) ns.Window.MoneyRow(row, key, label, desc, ns.Window[step]) end,
+		update = function(row) if row.Refresh then row.Refresh() end end,
+		height = function() return 28 end }
+end
+
 -- The two surfaces that are Daylight UI's: with its tooltips or its bags switched off there is
 -- nothing for the switch to act on, so it is dimmed (API.IsModuleEnabled, DUI DaylightUI\API.lua
 -- :897-900; the modules register as "Tooltip" and "Bags": DaylightUI_Tooltip\Module.lua:9,
@@ -734,13 +744,11 @@ local pages = {
 			  desc = L["Leaves out armor lighter than the heaviest type your class wears at your level."], disabled = Off },
 		} },
 		{ label = L["Upgrades for Sale"], items = {
-			-- (free: the value typed in the slider's box is kept as typed, not snapped to its step.)
-			{ type = "slider", key = "maxPrice", label = L["Max Price per Item"], min = 0, max = 5000, step = 5, free = true,
-			  desc = L["In gold. Items that cost more are never suggested. 0 means no limit. Type an amount in the box, or drag."],
-			  disabled = Off },
-			{ type = "slider", key = "maxSpend", label = L["Max Spend for All Slots"], min = 0, max = 50000, step = 50, free = true,
-			  desc = L["In gold: what the picks for all your slots may cost together. The most gain for the gold is picked, slot by slot. 0 means no limit."],
-			  disabled = Off },
+			-- (Money boxes, as in the window's footer: a slider could only show whole gold. Window.MoneyRow.)
+			MoneyItem("maxPrice", L["Max Price per Item"],
+				L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."], "StepPrice"),
+			MoneyItem("maxSpend", L["Max Spend for All Slots"],
+				L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."], "StepSpend"),
 			{ type = "dropdown", key = "mode", label = L["Best Pick"], values = MODES, order = { "perGold", "biggest" },
 			  desc = L["Most per Gold: the most improvement for each gold spent. Biggest Gain: the biggest improvement within your max price."],
 			  disabled = Off },

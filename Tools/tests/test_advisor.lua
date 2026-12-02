@@ -388,8 +388,8 @@ T.case("the picks' order: slot by slot, owned before for sale, then the bigger g
 end)
 
 T.case("a footer gold box is as wide as its whole hint", function()
-	T.eq(Window.BoxWidth(20), 64, "six digits at the least"); T.eq(Window.BoxWidth(80.2), 105, "the hint and the insets")
-	T.eq(Window.BoxWidth(nil), 64, "nothing measured")
+	T.eq(Window.BoxWidth(20), 88, "room for 150g 25s 10c at the least"); T.eq(Window.BoxWidth(80.2), 105, "the hint and the insets")
+	T.eq(Window.BoxWidth(nil), 88, "nothing measured")
 end)
 
 -- =============================================================================================

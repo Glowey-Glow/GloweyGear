@@ -281,8 +281,9 @@ L["Works with your Auction House addon: AuctionMaster, AHDB, Auctioneer and Fore
 
 -- Added 2026-11-26 (translation sweep): machine draft.
 L["Glowey's plugins, in one place."] = "Glowey 플러그인을 한곳에."
-L["In gold. Items that cost more are never suggested. 0 means no limit. Type an amount in the box, or drag."] = "골드 단위. 이보다 비싼 아이템은 추천하지 않습니다. 0은 제한 없음. 상자에 금액을 입력하거나 끌어서 정하세요."
-L["In gold: what the picks for all your slots may cost together. The most gain for the gold is picked, slot by slot. 0 means no limit."] = "골드 단위: 모든 부위의 추천 장비 합계로 쓸 수 있는 금액. 부위별로 골드 대비 향상이 가장 큰 것을 고릅니다. 0은 제한 없음."
+L["Type an amount like 1g 50s, 50s or 25c."] = "1골 50실, 50실 또는 25쿠처럼 금액을 입력하세요."
+L["Items that cost more are never suggested. Type 1g 50s, 50s or 25c. Empty means no limit."] = "더 비싼 아이템은 추천하지 않습니다. 1골 50실, 50실 또는 25쿠처럼 입력하세요. 비우면 제한이 없습니다."
+L["What the picks for all your slots may cost together, picked slot by slot for the most gain per gold. Empty means no limit."] = "모든 부위의 선택이 함께 쓸 수 있는 금액입니다. 부위마다 골드당 가장 큰 향상을 고릅니다. 비우면 제한이 없습니다."
 L["Its settings, a page each."] = "설정마다 페이지가 하나씩."
 L["Max Spend for All Slots"] = "모든 부위 최대 지출"
 L["No upgrades for sale fit your max spend for all slots. Raise it to %s to see one."] = "모든 부위 최대 지출에 맞는 판매 중인 상위 장비가 없습니다. %s까지 올리면 하나가 보입니다."
