@@ -15,12 +15,14 @@
 -- the Gear Advisor on its first pick (its looks, the Look picker, Stats for Nerds), then Upgrades
 -- for Sale (the rows' Why? and Search, the money boxes), and puts back what it opened.
 
+-- luacheck: read globals CreateFrame
 local _, ns = ...
 local Guide = ns.Guide
 if not Guide then return end
 local L = ns.L
 local Pop = Guide.Pop
--- (The news lines are written as the file loads: a look not ready yet leaves the word plain.)
+-- (A keyword in the accent; a look not ready yet leaves the word plain. The news lines are made
+-- as the file loads and again at login, when the look's accent is known: NewsLines.)
 local function P(text)
 	local ok, s = pcall(Pop, text)
 	return ok and s or tostring(text)
@@ -265,14 +267,12 @@ local TOUR_160 = {
 	  key = function() return L["The talents decide: a %s weapon or two %s weapons."]:format(TwoHand(), OneHand()) end },
 }
 
--- What changed, newest first: shown once after an update ("What's New" in the options shows
--- them again). The first version's notes only ever show from that button: a new player gets
--- the welcome, which marks them as read.
-local NEWS = {
-	{ version = "1.6.0", tour = { steps = TOUR_160, finished = function()
-		ShutAdvisor()
-		CloseWindow()
-	  end }, lines = {
+-- 1.6.0's lines, keywords in the accent: made as the file loads and again at login, when the
+-- look's accent is known (the same table, refilled; Fishing's and Addon Skins' guides do the same).
+local news160 = {}
+local function NewsLines()
+	for k in pairs(news160) do news160[k] = nil end
+	local lines = {
 		string.format(L["Gear Advisor: three looks, %s, %s and %s; pick one with %s or the Look button."],
 			P(L["Trading Cards"]), P(L["Stat Chips"]), P(L["Classic RPG"]), P(L["Advisor Look"])),
 		string.format(L["%s on each pick: every number, and a button back to the look."], P(L["Stats for Nerds"])),
@@ -287,7 +287,27 @@ local NEWS = {
 		string.format(L["Two-handed weapons are named %s and measured against what they replace."], P(TwoHand())),
 		string.format(L["Worn gear reads %s; a gain reads 12%% better."], P(rawget(_G, "EQUIPPED") or "Equipped")),
 		L["Fixed: a stack overflow on the options page with Daylight UI."],
-	} },
+	}
+	for k, line in ipairs(lines) do news160[k] = line end
+	return news160
+end
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_LOGIN")
+	f:SetScript("OnEvent", function(self)
+		self:UnregisterAllEvents()
+		NewsLines()
+	end)
+end
+
+-- What changed, newest first: shown once after an update ("What's New" in the options shows
+-- them again). The first version's notes only ever show from that button: a new player gets
+-- the welcome, which marks them as read.
+local NEWS = {
+	{ version = "1.6.0", tour = { steps = TOUR_160, finished = function()
+		ShutAdvisor()
+		CloseWindow()
+	  end }, lines = NewsLines() },
 	{ version = "1.4.0", lines = {
 		L["Gear Advisor: a character window tab showing why each upgrade is one, stat by stat, with the spec's weights and points per gold."],
 	} },

@@ -236,6 +236,17 @@ T.case("the lines: one per new thing, keywords in the accent, nothing left as a 
 	end
 end)
 
+T.case("the lines take the look's accent at login, not only as the file loads", function()
+	-- (Before the look is known, or without Daylight UI, the accent at load may be another: the
+	-- lines are made again at PLAYER_LOGIN, in the same table.)
+	local was = A.Accent
+	A.Accent = function() return 0, 1, 0 end
+	w.fire("PLAYER_LOGIN")
+	T.check(entry.lines[1]:find("|cff00ff00Trading Cards|r", 1, true), "at login: the accent of the moment: " .. entry.lines[1])
+	T.check(not entry.lines[1]:find("ffd100", 1, true), "the load-time accent gone")
+	A.Accent = was
+end)
+
 T.case("when(): a pick shows the Advisor's own cards; none, the options' Advisor Look row", function()
 	world("WARRIOR", NEW)
 	T.check(Advisor.Collect()[1] ~= nil, "a pick: the shoulders in the bags")

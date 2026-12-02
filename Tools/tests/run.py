@@ -11,6 +11,8 @@ their own: test_game.lua the real Game.lua over stand-in game calls, test_data.l
 Data/Weights.lua, and test_core.lua the locale table, the weights and Core.lua on a stand-in for
 Daylight UI. A test passes when it
 returns its "ok, N checks" line; a Lua error or a failed check fails it and names the case.
+Then Tools/tests/dui/test_*.lua on Daylight UI's REAL files, as installed (dui/run.py: the What's
+New tour on its real options and character windows; SKIP without Daylight UI).
 Needs `pip install lupa`. Not part of the zip players download (.pkgmeta ignores Tools).
 """
 import glob
@@ -70,8 +72,31 @@ def main():
         except Exception as problem:  # a Lua error is a failed test, not a crash of the runner
             failed += 1
             print("FAIL %-22s %s" % (name, problem))
-    print("%d test files, %d failed" % (len(paths), failed))
-    sys.exit(1 if failed or not paths else 0)
+    # The tests on Daylight UI's real files (Tools/tests/dui/run.py: SKIP without it installed).
+    total = len(paths)
+    if not asked or any(os.path.exists(os.path.join(HERE, "dui", a)) for a in asked):
+        sys.path.insert(0, os.path.join(HERE, "dui"))
+        import run as dui  # noqa: E402 (the dui folder's runner)
+        if not os.path.exists(os.path.join(dui.ADDONS, "DaylightUI", "DaylightUI.toc")):
+            print("SKIP dui/*: no Daylight UI at %s (set DAYLIGHTUI_ADDONS)" % dui.ADDONS)
+        else:
+            for path in sorted(glob.glob(os.path.join(HERE, "dui", "test_*.lua"))):
+                name = os.path.basename(path)
+                if asked and name not in asked:
+                    continue
+                total += 1
+                try:
+                    lines = str(dui.run(path)).splitlines()
+                    summary = next((x for x in lines if x.startswith(("PASS: ", "FAIL: "))), "")
+                    other = next((x for x in lines if x.startswith("other errors: ")), "other errors: ?")
+                    if not (summary.startswith("PASS") and other == "other errors: 0"):
+                        raise RuntimeError(chr(10) + chr(10).join(lines))
+                    print("PASS dui/%-18s %s" % (name, summary[6:]))
+                except Exception as problem:  # a Lua error is a failed test
+                    failed += 1
+                    print("FAIL dui/%-18s %s" % (name, problem))
+    print("%d test files, %d failed" % (total, failed))
+    sys.exit(1 if failed or not total else 0)
 
 
 if __name__ == "__main__":
