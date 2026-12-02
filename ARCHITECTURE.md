@@ -44,6 +44,7 @@ Load order is the `.toc`'s.
 | `Check.lua` | What a search says since the scan: corrected prices, "none left", the player's purchases, Check Prices | 450 | `test_check.lua` |
 | `Window.lua` | Upgrades for Sale window, docking, controller, hand-off | 1121 | `test_window.lua` |
 | `Advisor.lua` | The Gear Advisor: why each upgrade is one, stat by stat (section 7.4) | 1560 | `test_advisor.lua` |
+| `Looks.lua` | The Gear Advisor's looks (Advisor Look: Trading Cards, Stat Chips, Classic RPG; Full Details is Advisor.lua's own detail), drawn with Daylight UI's API (Skin, Text, Button, MainButton, Chip, ProgressBar, PaintAccent, Rule, Colors, Accent) or Host.lua's stand-ins; Show the Math opens Advisor.lua's detail for the same pick | 1288 | `test_looks.lua` |
 | `Quest.lua` | Stage 2: the best reward of a quest with a choice, one chat line | 148 | `test_stage2.lua` |
 | `Alert.lua` | Stage 2: one chat line for a new best buy per slot | 95 | `test_stage2.lua` |
 | `Overlap.lua` | Stage 2: other gear addons, one question per surface, Polestar hand-over | 368 | `test_stage2.lua` |

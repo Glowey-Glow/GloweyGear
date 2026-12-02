@@ -523,7 +523,7 @@ T.case("the pickers keep a chosen order, and dim what Daylight UI has switched o
 			end
 		end
 	end
-	T.eq(seen, 3, "three pickers")
+	T.eq(seen, 4, "four pickers (Spec, Best Pick, Advisor Look, Bag Corner)")
 	local rows = {}
 	for _, group in ipairs(registered.module.def.options.pages[1].groups) do
 		for _, item in ipairs(group.items) do

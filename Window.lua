@@ -1942,7 +1942,8 @@ local function GoldBox(f, key, hint) return MoneyBox(f, key, hint, function() Pa
 
 -- The options page's row for maxPrice or maxSpend: an item of type "custom", built once into its
 -- row (Daylight UI's Options/Widgets.lua W.custom, or Glowey's settings window: Host I.CustomRow),
--- with update(row) = row.Refresh at every paint. Its label, then - [box] + on the right, as in the
+-- with update(row) = row.MoneyShow at every paint (never row.Refresh: Daylight UI's options rows
+-- have a Refresh of their own, Options/Widgets.lua, which calls update; ours there looped forever). Its label, then - [box] + on the right, as in the
 -- window's footer. (The slider it replaces could only show whole gold.)
 function Window.MoneyRow(holder, key, label, desc, step)
 	local text = API.Text(holder, "body", "LEFT")
@@ -1979,7 +1980,7 @@ function Window.MoneyRow(holder, key, label, desc, step)
 		end)
 		region:HookScript("OnLeave", function() GameTooltip:Hide() end)
 	end
-	holder.Refresh = Show
+	holder.MoneyShow = Show
 	holder.box, holder.minus, holder.plus = box, minus, plus
 	Show()
 end

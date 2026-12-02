@@ -153,6 +153,7 @@ local DEFAULTS = {
 	yieldBags = false,      -- (stage 2) another addon marks bag upgrades and ours stands down
 	yieldTips = false,      -- (stage 2) the same for the tooltip row
 	advisorTab = true,      -- a Gear Advisor tab on the character window (Advisor.lua); off: its own window
+	advisorLook = "cards",  -- how the Gear Advisor shows a pick (Looks.lua): "cards", "chips", "rpg" or "full"
 	spots = {},             -- saved window spots (Host.Spot: "window" = the Upgrades window, free)
 }
 ns.DEFAULTS = DEFAULTS
@@ -689,6 +690,8 @@ end)
 -- Options and registration
 -- ---------------------------------------------------------------------------------------------
 local MODES = { perGold = L["Most per Gold"], biggest = L["Biggest Gain"] }
+-- (The Gear Advisor's looks: Advisor.LookNames says the same words.)
+local ADVISOR_LOOKS = { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"], full = L["Full Details"] }
 local CORNERS = { top_left = L["Top Left"], top_right = L["Top Right"], bottom_left = L["Bottom Left"],
 	bottom_right = L["Bottom Right"] }
 
@@ -699,7 +702,7 @@ local function Off(get) return get("enabled") == false end
 local function MoneyItem(key, label, desc, step)
 	return { type = "custom", label = label, desc = desc, disabled = Off, fits = true,
 		build = function(row) ns.Window.MoneyRow(row, key, label, desc, ns.Window[step]) end,
-		update = function(row) if row.Refresh then row.Refresh() end end,
+		update = function(row) if row.MoneyShow then row.MoneyShow() end end,
 		height = function() return 28 end }
 end
 
@@ -772,6 +775,10 @@ local pages = {
 			  disabled = function(get) return get("enabled") == false or NoTooltips() end },
 			{ type = "toggle", key = "advisorTab", label = L["Gear Advisor Tab"],
 			  desc = L["A Gear Advisor tab on your character window explains why each upgrade is one: click an item to see what it gains you. Off: the Gear Advisor button in Upgrades for Sale opens it in a window of its own."],
+			  disabled = Off },
+			{ type = "dropdown", key = "advisorLook", label = L["Advisor Look"], values = ADVISOR_LOOKS,
+			  order = { "cards", "chips", "rpg", "full" },
+			  desc = L["How the Gear Advisor shows a pick. Each look has Show the Math for the full details; Full Details shows them at once."],
 			  disabled = Off },
 			{ type = "toggle", key = "bagMarks", label = L["Bag Slots"],
 			  desc = L["A small mark on bag and bank slots that hold an upgrade."],

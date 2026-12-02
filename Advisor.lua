@@ -73,6 +73,13 @@
 --   Neither (the tab switched off in the options, no character window to sit in, or a fight): the
 --   same window of our own, on its own.
 --
+-- HOW A PICK SHOWS (Advisor Look, the Gear Advice page, or the Look picker in the header): Trading
+-- Cards, Stat Chips or Classic RPG (Looks.lua), each with Show the Math, which shows this file's own
+-- detail for the same pick with Back to the look at its top (S.math, reset on another pick); or
+-- Full Details (this file's detail alone). On a controller in our own window: X Show the Math / Back,
+-- Y Search Auction House (an item for sale), LB / RB the slot's choices (Advisor.Choices); A presses
+-- what the cursor is on, as before.
+--
 -- NOTHING POLLS. It paints when it opens, when Gear's picks change (Window.lua fires "UpgradesChanged"
 -- as it remodels), when what is worn or carried, the spec or the weights change ("OwnedChanged",
 -- "WhoChanged"), a quest's reward page opens or closes ("QuestChanged"), a setting of ours changes,
@@ -530,11 +537,13 @@ function Advisor.Effects(ex)
 		return total / cur * d[key]
 	end
 	local rows = {}
-	local function row(label, now, change, pct, about)
+	-- (key: which sheet number it is, for the looks' colors: "health", "mana", "ap", "rap", "crit",
+	-- "spellCrit", "armor", "dodge", "regen".)
+	local function row(label, now, change, pct, about, key)
 		if not (now and change) then return end
 		-- (A change too small to read is no change.)
 		if (pct and math.abs(change) < 0.005) or (not pct and math.abs(change) < 0.5) then return end
-		rows[#rows + 1] = { label = label, now = now, with = now + change, change = change, pct = pct, about = about }
+		rows[#rows + 1] = { label = label, now = now, with = now + change, change = change, pct = pct, about = about, key = key }
 	end
 	local mana = call("Sheet", "mana")
 	local caster = mana ~= nil and mana > 0
@@ -547,7 +556,7 @@ function Advisor.Effects(ex)
 			change = cur and each and change + first20(math.max(0, cur + d.STA), each, cut) - first20(cur, each, cut) or nil
 		end
 		local mod = change and call("Sheet", "healthMod")
-		row(L["Health"], health, mod and change * mod)
+		row(L["Health"], health, mod and change * mod, nil, nil, "health")
 	end
 	-- Mana.
 	if caster and (has("INT") or has("MANA")) then
@@ -557,41 +566,41 @@ function Advisor.Effects(ex)
 			local each, cut = const("MANA_PER_INTELLECT", 15), const("INTELLECT_BREAK", 20)
 			change = cur and change + first20(math.max(0, cur + d.INT), each, cut) - first20(cur, each, cut) or nil
 		end
-		row(L["Mana"], mana, change)
+		row(L["Mana"], mana, change, nil, nil, "mana")
 	end
 	-- Attack power, melee and ranged.
 	if has("STR") or has("AGI") or has("AP") then
 		local s, a = by("ap", "STR"), by("ap", "AGI")
-		row(L["Attack Power"], call("Sheet", "ap"), s and a and s + a + (d.AP or 0))
+		row(L["Attack Power"], call("Sheet", "ap"), s and a and s + a + (d.AP or 0), nil, nil, "ap")
 	end
 	if has("AGI") or has("RAP") then
 		local a = by("rap", "AGI")
-		row(L["Ranged Attack Power"], call("Sheet", "rap"), a and a + (d.RAP or 0))
+		row(L["Ranged Attack Power"], call("Sheet", "rap"), a and a + (d.RAP or 0), nil, nil, "rap")
 	end
 	-- Crit chance, melee and (a class with mana) spells.
 	if has("AGI") or has("CRIT") then
 		local a = by("crit", "AGI")
-		row(L["Melee Crit Chance"], call("Sheet", "crit"), a and a * 100 + (d.CRIT or 0), true)
+		row(L["Melee Crit Chance"], call("Sheet", "crit"), a and a * 100 + (d.CRIT or 0), true, nil, "crit")
 	end
 	if caster and (has("INT") or has("SPELL_CRIT")) then
 		local i = by("spellCrit", "INT")
-		row(L["Spell Crit Chance"], call("Sheet", "spellCrit"), i and i * 100 + (d.SPELL_CRIT or 0), true)
+		row(L["Spell Crit Chance"], call("Sheet", "spellCrit"), i and i * 100 + (d.SPELL_CRIT or 0), true, nil, "spellCrit")
 	end
 	-- Armor.
 	if has("ARMOR") or has("AGI") then
-		row(L["Armor"], call("Sheet", "armor"), (d.ARMOR or 0) + (d.AGI or 0) * ARMOR_PER_AGILITY)
+		row(L["Armor"], call("Sheet", "armor"), (d.ARMOR or 0) + (d.AGI or 0) * ARMOR_PER_AGILITY, nil, nil, "armor")
 	end
 	-- Dodge, and mana every 5 seconds: "about" when a stat's share is scaled.
 	if has("AGI") or has("DODGE") then
 		local from = has("AGI") and call("Sheet", "dodgeFromAgility") or nil
 		local a = scaled(from and from * 100, "AGI")
-		row(L["Dodge Chance"], call("Sheet", "dodge"), a and a + (d.DODGE or 0), true, has("AGI"))
+		row(L["Dodge Chance"], call("Sheet", "dodge"), a and a + (d.DODGE or 0), true, has("AGI"), "dodge")
 	end
 	if caster and (has("SPI") or has("MP5")) then
 		local from = has("SPI") and call("Sheet", "regenFromSpirit") or nil
 		local regen = call("Sheet", "regen")
 		local sp = scaled(from and from * 5, "SPI")
-		row(L["Mana Every 5 Seconds"], regen and regen * 5, sp and sp + (d.MP5 or 0), false, has("SPI"))
+		row(L["Mana Every 5 Seconds"], regen and regen * 5, sp and sp + (d.MP5 or 0), false, has("SPI"), "regen")
 	end
 	return rows
 end
@@ -940,6 +949,9 @@ end
 local function TipUpdate()
 	if GameTooltip:IsShown() and ns.CompareTip then ns.CompareTip.Place(GameTooltip) end
 end
+-- (For the looks, Looks.lua: the same tooltips, icons, quality colors and inks.)
+Advisor.ItemTip, Advisor.TipLeave, Advisor.TipUpdate = ItemTip, TipLeave, TipUpdate
+Advisor.Icon, Advisor.QualityColor, Advisor.Colors = Icon, QualityColor, Colors
 
 -- ---------------------------------------------------------------------------------------------
 -- The list's rows
@@ -1012,6 +1024,7 @@ local function SourceText(kind)
 	if kind == "sale" or kind == "set" then return L["For Sale"] end
 	return ""
 end
+Advisor.SourceText = SourceText
 
 -- One row at `y` in a list `w` wide; returns its height. Nothing is cut: the right column takes the
 -- width its two texts need, the name and the slot line wrap in what is left.
@@ -1318,6 +1331,7 @@ local function PaintDetail(ex, why, w, C)
 	local child = V.frame.detailChild
 	if not ex then
 		V.frame.tableRule:Hide()
+		if V.frame.back then V.frame.back:Hide() end
 		local text = why == "busy" and L["Glowey's Gear doesn't check gear during a fight. The list fills in when it ends."]
 			or why == "missing" and L["That item isn't on the list of upgrades for sale anymore. Pick another one."]
 			or L["This item is still loading. It shows in a moment."]
@@ -1326,6 +1340,23 @@ local function PaintDetail(ex, why, w, C)
 		return y
 	end
 	local e = ex.entry
+	-- Show the Math from one of the looks (Looks.lua): the way back to it, first.
+	local back = V.frame.back
+	if S.math and Advisor.Look() ~= "full" then
+		if not back then
+			back = API.Button(child, "", 22)
+			back:SetScript("OnClick", function() Advisor.ShowMath(false) end)
+			V.frame.back = back
+		end
+		back.text:SetText(L["Back to %s"]:format(Advisor.LookName(Advisor.Look())))
+		if back.FitWidth then back.FitWidth(90) end
+		back:ClearAllPoints()
+		back:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+		back:Show()
+		y = y + math.ceil(back:GetHeight() or 22) + 10
+	elseif back then
+		back:Hide()
+	end
 	-- The item (or the pair), large, with what it is.
 	local b = ItemButton(36)
 	b.link, b.replaces = e.link, e.replaces
@@ -1454,6 +1485,18 @@ local function BuildView()
 	f.sub:SetWordWrap(true)
 	f.list, f.listChild = Scroller(f)
 	f.detail, f.detailChild = Scroller(f)
+	-- (The look picker: Advisor.PickLook.)
+	f.lookButton = API.Button(f, "", 22)
+	f.lookButton:SetScript("OnClick", function(self) Advisor.PickLook(self) end)
+	f.lookButton:SetScript("OnEnter", function(self)
+		local text = L["How the Gear Advisor shows a pick. Each look has Show the Math for the full details; Full Details shows them at once."]
+		if HostCall("Tip", self, L["Advisor Look"], text, nil, "ANCHOR_TOP") then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Advisor Look"], 1, 1, 1)
+		GameTooltip:AddLine(text, nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	f.lookButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	f.empty = API.Text(f.listChild, "body", "LEFT")
 	f.empty:SetWordWrap(true)
 	f.rule = f:CreateTexture(nil, "ARTWORK")
@@ -1519,13 +1562,22 @@ local function PaintNow()
 		f.title:Hide()
 	end
 	local who = ns.Who()
+	-- The look picker on the right of the line under the title ("Look: Trading Cards"): the same
+	-- choice as Advisor Look in the options.
+	local lb = f.lookButton
+	lb.text:SetText(L["Look: %s"]:format(Advisor.LookName(Advisor.Look())))
+	if lb.FitWidth then lb.FitWidth(90) end
+	lb:ClearAllPoints()
+	lb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -EDGE, -top)
+	lb:Show()
+	local lbW = math.ceil(lb:GetWidth() or 120)
 	f.sub:ClearAllPoints()
 	f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
-	f.sub:SetWidth(W - 2 * EDGE)
+	f.sub:SetWidth(math.max(60, W - 2 * EDGE - lbW - 10))
 	f.sub:SetText(who and L["Why each pick is an upgrade for %s, level %d. Click one to see what it gains you."]:format(
 		ns.SpecValues[who.spec] or who.spec, who.level) or "")
 	ink(f.sub, C.LABEL)
-	top = top + math.ceil(f.sub:GetStringHeight() or 12) + 10
+	top = top + math.ceil(math.max(f.sub:GetStringHeight() or 12, lb:GetHeight() or 22)) + 10
 	S.outdated = Advisor.Outdated()
 
 	-- The list.
@@ -1609,26 +1661,44 @@ local function PaintNow()
 	f.detail:SetSize(dw + 6, H - top - EDGE)
 	f.detailChild:SetWidth(dw)
 	local dh = 0
+	local Lk = ns.Looks
+	S.picked = picked
 	if picked or S.sel == Advisor.MISSING then
 		local ex, why
 		if picked then ex, why = Advisor.Detail(picked) else why = "missing" end
 		if S.shownId ~= S.sel then
-			S.shownId = S.sel
+			-- (Another pick: its look first, at the top. Show the Math is for the one it was asked on.)
+			S.shownId, S.math = S.sel, false
 			f.detail:SetVerticalScroll(0)
 		end
-		dh = PaintDetail(ex, why, dw, C)
+		-- The look the player picked (Advisor Look), or the full details: that setting, or Show the Math.
+		local look = Advisor.Look()
+		S.shown = (ex and look ~= "full" and not S.math and Lk and Lk.Paint) and look or "full"
+		if S.shown ~= "full" then
+			used, usedItems = {}, 0
+			EndDetail()
+			f.tableRule:Hide()
+			if f.back then f.back:Hide() end
+			dh = Lk.Paint(look, ex, f.detailChild, dw, C)
+		else
+			if Lk and Lk.Hide then Lk.Hide() end
+			dh = PaintDetail(ex, why, dw, C)
+		end
 		f.detail:Show()
 	else
 		for _, list2 in pairs(pools) do for _, fs in ipairs(list2) do fs:Hide() end end
 		for _, b in ipairs(items) do b:Hide() end
 		f.tableRule:Hide()
+		if f.back then f.back:Hide() end
+		if Lk and Lk.Hide then Lk.Hide() end
+		S.shown = nil
 		f.detail:Hide()
 	end
 	f.detailChild:SetHeight(math.max(1, dh))
 	Fit(f.detail, dh)
 
 	-- A controller: the game finds the rows again when they changed, the cursor on the row picked.
-	local shape = #list .. ":" .. tostring(S.sel)
+	local shape = #list .. ":" .. tostring(S.sel) .. ":" .. tostring(S.shown)
 	if shape ~= S.shape then
 		S.shape = shape
 		local P = Pad()
@@ -1677,6 +1747,126 @@ function WaitForStats()
 		end)
 	end
 	pcall(statsWait.RegisterEvent, statsWait, Game.InCombat() and "PLAYER_REGEN_ENABLED" or "UNIT_STATS")
+end
+
+Advisor.WaitForStats = function() WaitForStats() end
+
+-- ---------------------------------------------------------------------------------------------
+-- The looks (Looks.lua), Show the Math, and what the controller's keys do
+-- ---------------------------------------------------------------------------------------------
+-- Advisor Look (Gear Advice page): how a pick is shown. "cards" (Trading Cards), "chips" (Stat
+-- Chips), "rpg" (Classic RPG), each with Show the Math for the full details; "full" (Full Details:
+-- the stat table and every sentence at once, as before).
+Advisor.LOOKS = { "cards", "chips", "rpg", "full" }
+local LOOK_OK = { cards = true, chips = true, rpg = true, full = true }
+function Advisor.Look()
+	local look = ns.Get("advisorLook")
+	return LOOK_OK[look] and look or "cards"
+end
+function Advisor.LookNames()
+	return { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"], full = L["Full Details"] }
+end
+function Advisor.LookName(look) return Advisor.LookNames()[look] or tostring(look) end
+
+-- The look picker in the Advisor's header: a menu of the four looks (API.Menu, Daylight UI's or
+-- Host.lua's) with a mouse; with the controller, or without a menu, each press is the next look.
+-- The pick is the Advisor Look setting itself (it repaints on its change).
+function Advisor.NextLook()
+	local now, list = Advisor.Look(), Advisor.LOOKS
+	for i, k in ipairs(list) do
+		if k == now then return list[i % #list + 1] end
+	end
+	return list[1]
+end
+function Advisor.PickLook(owner)
+	local P = Pad()
+	local pad = P and P.On and P.On()
+	if not pad and type(API.Menu) == "function" and owner then
+		local ok = pcall(API.Menu, owner, Advisor.LOOKS, Advisor.LookNames(), Advisor.Look(), function(key)
+			ns.SetSetting("advisorLook", key)
+		end, math.max(140, math.ceil(owner:GetWidth() or 0)))
+		if ok then return end
+	end
+	ns.SetSetting("advisorLook", Advisor.NextLook())
+end
+
+-- Show the Math: the full details of the pick shown, in place of its look (on = false: back to it).
+function Advisor.ShowMath(on)
+	S.math = on and true or false
+	if V.frame then V.frame.detail:SetVerticalScroll(0) end
+	Advisor.Dirty(true)
+end
+function Advisor.ToggleMath() Advisor.ShowMath(not S.math) end
+-- (There is a look to go back to, and a pick to show the math of.)
+function Advisor.MathAvailable() return S.picked ~= nil and Advisor.Look() ~= "full" end
+
+-- Search Auction House, as Upgrades for Sale's Search does (Window.Search): for an item for sale
+-- (a pair's own pick has none, as there: its two hands each have theirs).
+local function SearchRow(e)
+	if type(e) ~= "table" or e.kind ~= "sale" then return nil end
+	return { name = e.name, link = e.link, key = e.key }
+end
+function Advisor.Searchable(e) return SearchRow(e or S.picked) ~= nil end
+function Advisor.CanSearch(e)
+	local row, W = SearchRow(e or S.picked), ns.Window
+	if not row or type(W) ~= "table" or type(W.CanSearch) ~= "function" then return false end
+	local ok, can = pcall(W.CanSearch, { row = row })
+	return ok and can == true
+end
+function Advisor.Search(e)
+	local row, W = SearchRow(e or S.picked), ns.Window
+	if not row or not Advisor.CanSearch(e) then return false end
+	return W.Search(row) == true
+end
+
+-- The choices for the slot of the pick shown, in the list's order: what is in the list for that
+-- slot (the bags, a quest reward, the one for sale) and every other choice Upgrades for Sale has
+-- for it (its alternatives, still for sale). Each { key, kind, group, set }, for Advisor.Open.
+function Advisor.Choices()
+	local e = S.picked
+	if not e then return {} end
+	local out, seen = {}, {}
+	local function add(c)
+		local id = tostring(c.kind) .. ":" .. tostring(c.key)
+		if seen[id] then return end
+		seen[id] = true
+		out[#out + 1] = c
+	end
+	for _, x in ipairs(S.list or {}) do
+		if x.group == e.group then add({ key = x.key, kind = x.kind, group = x.group, set = x.kind == "set" or nil }) end
+	end
+	local W = ns.Window
+	if e.kind == "sale" and type(W) == "table" and type(W.Picks) == "function" then
+		local ok, view = pcall(W.Picks)
+		local alts = ok and type(view) == "table" and view.groups and view.groups[e.group] or nil
+		for _, row in ipairs(alts or {}) do
+			if not row.gone then add({ key = row.key, kind = "sale", group = e.group }) end
+		end
+	end
+	return out
+end
+local function Want(c)
+	S.want = c.set and { set = true, group = c.group } or { key = c.key, kind = c.kind, group = c.group }
+	Advisor.Dirty(true)
+end
+-- LB / RB: the previous or next choice for the slot (round), shown at once. False with one.
+function Advisor.Step(dir)
+	local list, e = Advisor.Choices(), S.picked
+	if #list < 2 or not e then return false end
+	local at = 1
+	for i, c in ipairs(list) do if c.kind == e.kind and c.key == e.key then at = i end end
+	Want(list[(at - 1 + (dir < 0 and -1 or 1)) % #list + 1])
+	return true
+end
+-- The controller kit's LB / RB list: one stand-in tab per choice (Pad.StepTab clicks the next).
+function Advisor.ChoiceTabs()
+	local list, e, at = Advisor.Choices(), S.picked, 1
+	local tabs = {}
+	for i, c in ipairs(list) do
+		if e and c.kind == e.kind and c.key == e.key then at = i end
+		tabs[i] = { Click = function() Want(c) end }
+	end
+	return tabs, at
 end
 
 function Advisor.OnShow()
@@ -1963,6 +2153,17 @@ local function BuildPanel()
 	-- A controller (Daylight UI's, through Guide.lua's ns.Pad; mouse only without it): the D-pad walks
 	-- the rows and the items, A picks a row, B closes.
 	p.padFirst = function() return V.frame and V.frame.first or p.close end
+	-- (X: Show the Math, or back to the look; Y: Search Auction House, as Y is Search in Upgrades for
+	-- Sale; LB / RB: the choices for the slot shown. A presses the button or picks the row under the
+	-- cursor, as before. In Daylight UI's character window that window's own keys stay: its tabs.)
+	p.padKeys = {
+		{ key = "X", label = function() return S.math and L["Back"] or L["Show the Math"] end,
+		  run = function() Advisor.ToggleMath() end, when = function() return Advisor.MathAvailable() end },
+		{ key = "Y", label = L["Search Auction House"],
+		  run = function() Advisor.Search() end, when = function() return Advisor.CanSearch() end },
+	}
+	p.padTabs = function() return Advisor.ChoiceTabs() end
+	p.padTabsLabel = L["Choices"]
 	local P = Pad()
 	if P and P.Follow then P.Follow(p, function() Advisor.Close() end) end
 	-- Escape, the open and close sounds and fade, and on its own Daylight UI's window room; docked it

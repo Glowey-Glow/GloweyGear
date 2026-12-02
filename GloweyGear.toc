@@ -55,6 +55,7 @@ Check.lua
 CompareTip.lua
 Window.lua
 Advisor.lua
+Looks.lua
 Quest.lua
 Alert.lua
 Overlap.lua

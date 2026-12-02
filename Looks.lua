@@ -1,0 +1,1288 @@
+-- Glowey's Gear: the Gear Advisor's looks. How a pick shows in the Advisor's detail (Advisor.lua),
+-- picked with Advisor Look on the Gear Advice page:
+--   "cards"  Trading Cards: what you have and the pick as two cards face to face, VS between, the
+--            winner with a ribbon and its Gear Score in the accent, the one replaced dimmed. A pair of
+--            weapons is two small cards stacked; an empty slot a dashed "Empty Head Slot" card.
+--   "chips"  Stat Chips: the items on one line (yours, an arrow, the pick), the verdict chip and the
+--            price, then each change as a chip: an arrow up or down, the number large, the stat.
+--   "rpg"    Classic RPG: the old console equipment screen in Daylight UI's look: Equip (now and new),
+--            Status lines (STR 2 -> 6 and an arrow), a Stat Graph (a hexagon: now dashed, new filled),
+--            Power bars (now in the stat's color, the gain in GOOD or the loss in BAD), and the verdict.
+--   "full"   Full Details: Advisor.lua's own detail (the stat table and every sentence), as before.
+-- Every look ends with the verdict (a headline, the price, at most two lines) and the buttons Search
+-- Auction House (an item for sale) and Show the Math (Advisor.ShowMath: the full details of the same
+-- pick, with Back to the look at their top).
+--
+-- DAYLIGHT UI'S LOOK, THROUGH ITS API (API.md 1.21; nothing of Daylight UI's is copied). Cards and panels
+-- are API.Skin shells; text is API.Text in its sizes and API.Colors() inks (VALUE numbers, TEXT
+-- sentences, LABEL labels, OFF what doesn't count, GOOD and BAD for up and down); buttons API.Button
+-- and API.MainButton; the chips API.Chip (1.18, b.SetOn(false): never picked here); accent fills (the
+-- VS badge, the ribbon, the verdict chip) API.PaintAccent (1.18) else API.Accent(); the Power bars
+-- API.ProgressBar (1.18) colored in the stat's color, else API.Bar. A call the player's Daylight UI
+-- (or Host.lua's stand-in without it) doesn't have falls back to plain textures in the same inks:
+-- GloweyLib's Host.lua offers Skin, Text, Button, MainButton, Bar, Accent and Colors, not Chip,
+-- ProgressBar or PaintAccent. The only colors of our own are the stats' (STAT_COLOR, the same as
+-- Glowey's Essentials' Stats, with the primary stats added) and the item's quality.
+-- Gear's own windows are not Daylight UI's, so no Paint kind reports them: a look change
+-- (StyleChanged, Daylight UI's or Host.lua's) paints the Advisor again (Advisor.lua), which reads
+-- every ink, the accent and the shells afresh. Nothing polls.
+--
+-- Arrows and the graph are drawn, never typed: an arrow is a texture cut to a triangle
+-- (SetVertexOffset, SimpleTextureBaseAPIDocumentation.lua:657; the vertex numbers of
+-- Blizzard_FrameXMLBase\Constants.lua:591-594), a line is a Line region (Frame:CreateLine,
+-- SimpleFrameAPIDocumentation.lua:95; SetStartPoint / SetEndPoint / SetThickness,
+-- SimpleLineAPIDocumentation.lua:77-119). The graph's new shape is filled with six such triangles
+-- (from the middle to each edge); without SetVertexOffset only the outlines are drawn.
+--
+-- The pure part (Looks.Model: which stats show, in what order, in which color, who wins, the words)
+-- is tested offline (test_looks.lua), and so is what each look draws (Looks.shown).
+--
+-- luacheck: read globals CreateFrame
+
+local _, ns = ...
+if ns.off or not ns.ok then return end
+
+local L, API = ns.L, ns.API
+local Advisor = ns.Advisor
+if type(Advisor) ~= "table" then return end
+
+local Looks = {}
+ns.Looks = Looks
+
+-- =============================================================================================
+-- Colors: the stats' own (Glowey's Essentials, Stats.lua STAT_COLOR), and the primary stats
+-- =============================================================================================
+local AP, CRIT, HIT, HASTE = { 1, 0.55, 0.3 }, { 1, 0.82, 0.2 }, { 0.45, 0.78, 1 }, { 0.35, 0.9, 0.4 }
+local PEN, BLOCK, SP = { 0.75, 0.55, 1 }, { 0.8, 0.8, 0.92 }, { 0.62, 0.6, 1 }
+local STA, REGEN, ARMOR, DODGE = { 1, 0.6, 0.75 }, { 0.35, 0.62, 1 }, { 0.86, 0.78, 0.6 }, { 0.95, 0.75, 0.45 }
+local HEAL = { 0.4, 1, 0.78 }
+local FIRE, NATURE, FROST, SHADOW, ARCANE = { 1, 0.45, 0.25 }, { 0.45, 0.9, 0.35 }, { 0.55, 0.85, 1 },
+	{ 0.7, 0.45, 0.95 }, { 0.95, 0.65, 1 }
+local STAT_COLOR = {
+	STR = { 1, 0.42, 0.35 }, AGI = { 0.8, 0.95, 0.35 }, STA = STA, INT = SP, SPI = { 0.4, 0.9, 1 },
+	AP = AP, RAP = AP, FERAL_AP = AP, MH_DPS = AP, OH_DPS = AP, RANGED_DPS = AP,
+	CRIT = CRIT, SPELL_CRIT = CRIT, HIT = HIT, SPELL_HIT = HIT, HASTE = HASTE,
+	EXPERTISE = PEN, ARMOR_PEN = PEN, SPELL_PEN = PEN,
+	SPELL_DMG = SP, HEAL = HEAL, SPELL_DMG_HOLY = HEAL, SPELL_DMG_ARCANE = ARCANE, SPELL_DMG_FIRE = FIRE,
+	SPELL_DMG_FROST = FROST, SPELL_DMG_NATURE = NATURE, SPELL_DMG_SHADOW = SHADOW,
+	MP5 = REGEN, MANA = SP, HEALTH = STA, HP5 = STA,
+	ARMOR = ARMOR, DEFENSE = { 0.65, 0.8, 0.95 }, DODGE = DODGE, PARRY = { 1, 0.6, 0.4 }, BLOCK = BLOCK, BLOCK_VALUE = BLOCK,
+	RES_FIRE = FIRE, RES_NATURE = NATURE, RES_FROST = FROST, RES_SHADOW = SHADOW, RES_ARCANE = ARCANE,
+}
+Looks.STAT_COLOR = STAT_COLOR
+-- What It Does for You's rows (Advisor.Effects, row.key) in the color of the stat behind them.
+local EFFECT_COLOR = { health = STA, mana = SP, ap = AP, rap = AP, crit = CRIT, spellCrit = CRIT, armor = ARMOR,
+	dodge = DODGE, regen = REGEN }
+Looks.EFFECT_COLOR = EFFECT_COLOR
+
+-- A stat's color, or nil (then the caller's VALUE ink).
+function Looks.StatColor(stat) return STAT_COLOR[stat] end
+
+-- Text in a color, for a sentence with a few words in their stat's color.
+local function Hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
+function Looks.Colored(text, c)
+	if type(c) ~= "table" then return text end
+	return Hex(c) .. text .. "|r"
+end
+local Colored = Looks.Colored
+
+-- The short names of the Status lines and the graph's corners (Classic RPG), in each language;
+-- a stat with none is called by its whole name.
+local function Abbr(stat)
+	local A = {
+		STR = L["STR"], AGI = L["AGI"], STA = L["STA"], INT = L["INT"], SPI = L["SPI"], AP = L["AP"], RAP = L["RAP"],
+		CRIT = L["CRIT"], SPELL_CRIT = L["CRIT"], HIT = L["HIT"], SPELL_HIT = L["HIT"], HASTE = L["HASTE"],
+		MH_DPS = L["DPS"], OH_DPS = L["OFF"], RANGED_DPS = L["DPS"], ARMOR = L["ARM"], SPELL_DMG = L["SP"],
+		HEAL = L["HEAL"], MP5 = L["MP5"], DODGE = L["DODGE"], DEFENSE = L["DEF"], HEALTH = L["HP"],
+	}
+	return A[stat] or Advisor.StatName(stat)
+end
+Looks.Abbr = Abbr
+
+-- =============================================================================================
+-- The model (pure: tested offline)
+-- =============================================================================================
+local MAX_CARD, MAX_CHIPS, MAX_POWER = 4, 5, 3
+
+-- One stat line as the looks show it: { stat, name, now, new, delta, value, up, gain (it adds
+-- points), loss (it takes points), dim (the spec has no use for it), color (the stat's, or nil) }.
+local function Shown(l, ex)
+	return { stat = l.stat, name = Advisor.StatName(l.stat, ex), now = l.now, new = l.new, delta = l.delta, value = l.value,
+		up = l.delta > 0, gain = l.value > 0, loss = l.value < 0, dim = l.weight == 0, color = STAT_COLOR[l.stat] }
+end
+
+-- The lines in the looks' order: gains first (biggest first), then losses (biggest first), then
+-- what the spec has no use for (dim), at most `most`; dims only when withDim.
+function Looks.Order(ex, most, withDim)
+	local gains, losses, dims = {}, {}, {}
+	for _, l in ipairs(ex and ex.lines or {}) do
+		local s = Shown(l, ex)
+		if s.dim then dims[#dims + 1] = s elseif s.gain then gains[#gains + 1] = s else losses[#losses + 1] = s end
+	end
+	-- (ex.lines are biggest worth first already: Advisor.ByWorth.)
+	local out = {}
+	for _, list in ipairs({ gains, losses, withDim and dims or {} }) do
+		for _, s in ipairs(list) do if #out < most then out[#out + 1] = s end end
+	end
+	return out
+end
+
+local function Amount(s, n, signed) return Advisor.Amount(s.stat, n, signed) end
+
+-- The verdict's lines: what you gain, then what you give up (at most two lines, at most two
+-- numbers each), each number in its stat's color. From What It Does for You (the character
+-- sheet: "+8 Attack Power") when the game gives it, else from the stats themselves ("+4 Strength").
+function Looks.Say(ex, sheet)
+	local ups, downs = {}, {}
+	if type(sheet) == "table" and #sheet > 0 then
+		for _, r in ipairs(sheet) do
+			local text = Advisor.SheetText(r, math.abs(r.change), r.change > 0, r.about) .. " " .. r.label
+			local entry = { text = text, color = EFFECT_COLOR[r.key] }
+			if r.change > 0 then ups[#ups + 1] = entry else downs[#downs + 1] = entry end
+		end
+	end
+	if #ups == 0 and #downs == 0 then
+		for _, s in ipairs(Looks.Order(ex, 99, false)) do
+			if s.gain then ups[#ups + 1] = { text = Amount(s, s.delta, true) .. " " .. s.name, color = s.color }
+			elseif s.loss then downs[#downs + 1] = { text = Amount(s, math.abs(s.delta)) .. " " .. s.name, color = s.color } end
+		end
+	end
+	local function two(list)
+		if #list == 0 then return nil end
+		local a = Colored(list[1].text, list[1].color)
+		if #list == 1 then return a end
+		return L["%s and %s"]:format(a, Colored(list[2].text, list[2].color))
+	end
+	local out = {}
+	local gain, give = two(ups), two(downs)
+	if gain then out[#out + 1] = L["You gain %s."]:format(gain) end
+	if give then out[#out + 1] = L["You give up %s."]:format(give) end
+	if #out == 0 then out[1] = L["No stat your spec uses changes."] end
+	return out
+end
+
+local function Percent(pct)
+	local M = ns.Marks
+	if type(M) == "table" and type(M.Percent) == "function" then return M.Percent(pct) end
+	return ("%d"):format(math.floor((tonumber(pct) or 0) + 0.5))
+end
+
+-- m = { win (an upgrade), empty, ribbon (the winner's ribbon or nil), head (the headline), headTone
+-- ("GOOD" or "BAD"), price (text), say (Looks.Say), cards (Looks.Order, 4), chips (5), power (3),
+-- score, base (Gear Score: the pick's and what it replaces, as written), pair (two pieces come off),
+-- name (the pick's name), slot }
+function Looks.Model(ex, opts)
+	opts = opts or {}
+	local e = ex.entry or {}
+	local m = { win = (tonumber(ex.gain) or 0) > 0, empty = ex.empty == true or #(ex.gone or {}) == 0 }
+	m.slot = Advisor.SlotName(e.twoHand and "TWOHAND" or e.group or ex.group)
+	m.name = e.kind == "set" and L["Both Together"] or (e.name or (ex.rec and ex.rec.name) or "")
+	if m.empty then
+		m.ribbon = L["Fills a Slot"]
+		m.head = L["%s fills your empty %s slot"]:format(m.name, m.slot)
+	elseif m.win then
+		if ex.far then m.ribbon = L["Far Better"]
+		elseif ex.pct then m.ribbon = L["%s%% Better"]:format(Percent(ex.pct))
+		else m.ribbon = L["Better"] end
+		m.head = e.kind == "set" and L["The two together win"] or L["%s wins"]:format(m.name)
+	else
+		m.head = L["%s is no better"]:format(m.name)
+	end
+	m.headTone = (m.win or m.empty) and "GOOD" or "BAD"
+	local money = ns.Money or (ns.Text and ns.Text.Money)
+	if (e.kind == "sale" or e.kind == "set") and tonumber(e.price) and money then
+		m.price = money(e.price)
+	else
+		m.price = Advisor.SourceText(e.kind)
+	end
+	m.say = Looks.Say(ex, opts.sheet)
+	m.cards = Looks.Order(ex, MAX_CARD, true)
+	m.chips = Looks.Order(ex, MAX_CHIPS, false)
+	m.power = Looks.Order(ex, MAX_POWER, false)
+	m.score = Advisor.Points(ex.score)
+	m.base = m.empty and "0" or Advisor.Points(ex.base)
+	m.pair = #(ex.gone or {}) >= 2
+	return m
+end
+
+-- A piece's own amount of a stat (a one-hander in the off hand counts its damage as off-hand).
+local OFF_KEY = { MH_DPS = "OH_DPS" }
+function Looks.PieceStat(p, stat)
+	local stats = p and p.rec and p.rec.stats or {}
+	if p.off and p.rec.equipLoc == "INVTYPE_WEAPON" then
+		for from, to in pairs(OFF_KEY) do
+			if stat == to then return stats[from] or 0 end
+			if stat == from then return 0 end
+		end
+	end
+	return stats[stat] or 0
+end
+
+-- The Stat Graph's six corners: the stats that change (biggest worth first, the dims left out),
+-- then the spec's most weighted stats, until there are six. Each { stat, now, new } as a share of
+-- the bigger of the two (0 to 1), so a bigger new shape is better and a dent is what is given up.
+function Looks.Graph(ex, weights)
+	local axes, seen = {}, {}
+	for _, s in ipairs(Looks.Order(ex, 6, false)) do
+		axes[#axes + 1] = s
+		seen[s.stat] = true
+	end
+	if #axes < 6 then
+		local rest = {}
+		for stat, w in pairs(weights or {}) do
+			if not seen[stat] and Advisor.ORDER[stat] and (tonumber(w) or 0) > 0 then rest[#rest + 1] = { stat = stat, w = w } end
+		end
+		table.sort(rest, function(a, b) return (Advisor.ORDER[a.stat] or 999) < (Advisor.ORDER[b.stat] or 999) end)
+		for _, r in ipairs(rest) do
+			if #axes >= 6 then break end
+			axes[#axes + 1] = { stat = r.stat, name = Advisor.StatName(r.stat, ex), now = 0, new = 0, delta = 0, value = 0,
+				color = STAT_COLOR[r.stat] }
+		end
+	end
+	for _, a in ipairs(axes) do
+		local top = math.max(math.abs(a.now or 0), math.abs(a.new or 0))
+		a.vNow = top > 0 and math.max(0, a.now) / top or 0
+		a.vNew = top > 0 and math.max(0, a.new) / top or 0
+	end
+	return axes
+end
+
+-- =============================================================================================
+-- Drawing: pooled pieces on one holder in the Advisor's detail
+-- =============================================================================================
+local D = { pool = {}, used = {} }   -- the holder, its two layers, the pooled pieces
+Looks.D = D
+-- What the last paint drew (for the tests, and nothing else): see the end of Looks.Paint.
+Looks.shown = nil
+
+local function Holder(parent)
+	if D.holder and D.holder:GetParent() == parent then return D.holder end
+	if not D.holder then
+		local h = CreateFrame("Frame", nil, parent)
+		-- (Two layers: the shells (cards, panels) under, everything drawn over them above.)
+		h.back = CreateFrame("Frame", nil, h)
+		h.back:SetAllPoints(h)
+		h.front = CreateFrame("Frame", nil, h)
+		h.front:SetAllPoints(h)
+		D.holder = h
+	else
+		D.holder:SetParent(parent)
+	end
+	local h = D.holder
+	h:ClearAllPoints()
+	h:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+	local lvl = (parent.GetFrameLevel and parent:GetFrameLevel() or 0) or 0
+	h:SetFrameLevel(lvl + 1)
+	h.back:SetFrameLevel(lvl + 2)
+	h.front:SetFrameLevel(lvl + 8)
+	return h
+end
+
+-- A pooled piece of a kind (made by make() the first time); nil when make() can't make one.
+-- While D.collect is a list, every piece taken goes in it (a card to dim as a whole).
+local function Take(kind, make)
+	local list = D.pool[kind]
+	if not list then
+		list = {}
+		D.pool[kind] = list
+	end
+	local at = (D.used[kind] or 0) + 1
+	local r = list[at]
+	if not r then
+		r = make()
+		if not r then return nil end
+		list[at] = r
+	end
+	D.used[kind] = at
+	r:Show()
+	if r.SetAlpha then r:SetAlpha(1) end
+	if D.collect then D.collect[#D.collect + 1] = r end
+	return r
+end
+local function Count(kind) return D.used[kind] or 0 end
+
+local function Begin()
+	D.used = {}
+end
+local function Finish()
+	for kind, list in pairs(D.pool) do
+		for i = (D.used[kind] or 0) + 1, #list do
+			local r = list[i]
+			r:Hide()
+			if r.ClearAllPoints and kind:find("^text") then r:SetText("") end
+		end
+	end
+end
+
+-- Text in one of Daylight UI's sizes ("tiny", "small", "body", "head", "title") at (x, y) of the
+-- holder, in color c; w: wrapped in that width (else as wide as it is: never cut).
+local function Txt(size, text, c, x, y, w, justify)
+	local fs = Take("text." .. size, function() return API.Text(D.holder.front, size, "LEFT") end)
+	fs:ClearAllPoints()
+	fs:SetJustifyH(justify or "LEFT")
+	if w then
+		fs:SetWordWrap(true)
+		fs:SetWidth(math.max(1, w))
+	else
+		fs:SetWordWrap(false)
+		fs:SetWidth(0)
+	end
+	fs:SetText(text or "")
+	if c then fs:SetTextColor(c[1], c[2], c[3]) end
+	fs:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	return fs
+end
+local function TH(fs) return math.ceil(fs:GetStringHeight() or 13) end
+-- A text's width and height before it is placed (a probe of each size, never shown).
+local probes = {}
+local function Measure(size, text, w)
+	local fs = probes[size]
+	if not fs then
+		fs = API.Text(D.holder.front, size, "LEFT")
+		probes[size] = fs
+	end
+	fs:Hide()
+	fs:SetWordWrap(w ~= nil)
+	fs:SetWidth(w or 0)
+	fs:SetText(text or "")
+	return math.ceil(fs:GetStringWidth() or 0), math.ceil(fs:GetStringHeight() or 13)
+end
+
+-- A plain texture at (x, y), w x h, in color c (alpha a), on the front layer (or back).
+local function Tex(x, y, w, h, c, a, back)
+	local kind = back and "texback" or "tex"
+	local t = Take(kind, function() return (back and D.holder.back or D.holder.front):CreateTexture(nil, "ARTWORK") end)
+	if t.bent then
+		for i = 1, 4 do pcall(t.SetVertexOffset, t, i, 0, 0) end
+		t.bent = nil
+	end
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	t:SetSize(math.max(1, w), math.max(1, h))
+	if c then t:SetColorTexture(c[1], c[2], c[3], a or 1) end
+	return t
+end
+
+-- A triangle: an arrow ("up", "down", "right") in a w x h box at (x, y), cut from a texture by its
+-- corners (SetVertexOffset: 1 top left, 2 bottom left, 3 top right, 4 bottom right; +y is up).
+local function Arrow(dir, x, y, w, h, c)
+	local t = Tex(x, y, w, h, c)
+	if type(t.SetVertexOffset) ~= "function" then return t end
+	t.bent = true
+	if dir == "up" then
+		pcall(t.SetVertexOffset, t, 1, w / 2, 0)
+		pcall(t.SetVertexOffset, t, 3, -w / 2, 0)
+	elseif dir == "down" then
+		pcall(t.SetVertexOffset, t, 2, w / 2, 0)
+		pcall(t.SetVertexOffset, t, 4, -w / 2, 0)
+	else
+		pcall(t.SetVertexOffset, t, 3, 0, -h / 2)
+		pcall(t.SetVertexOffset, t, 4, 0, h / 2)
+	end
+	return t
+end
+
+-- A filled triangle a, b, c (points { x, y } of the holder, y down) in color col at alpha.
+local function Triangle(a, b, c, col, alpha)
+	local left, right = math.min(a[1], b[1], c[1]), math.max(a[1], b[1], c[1])
+	local top, bottom = math.min(a[2], b[2], c[2]), math.max(a[2], b[2], c[2])
+	right, bottom = math.max(right, left + 1), math.max(bottom, top + 1)
+	local t = Tex(left, top, right - left, bottom - top, col, alpha)
+	if type(t.SetVertexOffset) ~= "function" then
+		t:Hide()
+		return nil
+	end
+	t.bent = true
+	-- (The two top corners both go to a, the bottom ones to b and c.)
+	pcall(t.SetVertexOffset, t, 1, a[1] - left, top - a[2])
+	pcall(t.SetVertexOffset, t, 3, a[1] - right, top - a[2])
+	pcall(t.SetVertexOffset, t, 2, b[1] - left, bottom - b[2])
+	pcall(t.SetVertexOffset, t, 4, c[1] - right, bottom - c[2])
+	return t
+end
+
+-- A Line region from (x1, y1) to (x2, y2) of the holder, thick px, in color c at alpha.
+local function Line(x1, y1, x2, y2, c, thick, alpha)
+	local front = D.holder.front
+	if type(front.CreateLine) ~= "function" then return nil end
+	local l = Take("line", function()
+		local ok, made = pcall(front.CreateLine, front, nil, "ARTWORK")
+		return ok and type(made) == "table" and made or nil
+	end)
+	-- (No Line regions on this client: nothing drawn.)
+	if not l then return nil end
+	l:SetStartPoint("TOPLEFT", D.holder, x1, -y1)
+	l:SetEndPoint("TOPLEFT", D.holder, x2, -y2)
+	l:SetThickness(thick or 1)
+	l:SetColorTexture(c[1], c[2], c[3], alpha or 1)
+	return l
+end
+-- A dashed line: dash px on, gap px off.
+local function Dashed(x1, y1, x2, y2, c, thick, alpha, dash, gap)
+	dash, gap = dash or 5, gap or 4
+	local dx, dy = x2 - x1, y2 - y1
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len < 1 then return end
+	local ux, uy = dx / len, dy / len
+	local at = 0
+	while at < len do
+		local stop = math.min(len, at + dash)
+		Line(x1 + ux * at, y1 + uy * at, x1 + ux * stop, y1 + uy * stop, c, thick, alpha)
+		at = stop + gap
+	end
+end
+
+-- A shell (API.Skin: Daylight UI's, or Host.lua's) at (x, y), w x h, on the back layer.
+local function Shell(x, y, w, h, opts)
+	local f = Take("shell", function()
+		local s = CreateFrame("Frame", nil, D.holder.back)
+		s.fill = s:CreateTexture(nil, "ARTWORK")
+		s.fill:SetAllPoints(s)
+		return s
+	end)
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	f:SetSize(math.max(1, w), math.max(1, h))
+	-- (Above the shells under it: an accent badge over a card's corner. Under the front layer.)
+	f:SetFrameLevel((D.holder.back:GetFrameLevel() or 0) + ((opts and opts.over) and 3 or 1))
+	f.fill:Hide()
+	if type(API.Skin) == "function" then pcall(API.Skin, f, opts and { noBackground = opts.noBackground } or nil) end
+	return f
+end
+-- A shell filled with the accent (Daylight UI's gradient when the player picked one).
+local function AccentShell(x, y, w, h)
+	local f = Shell(x, y, w, h, { noBackground = true, over = true })
+	local t = f.fill
+	t:Show()
+	t:SetColorTexture(1, 1, 1, 1)
+	local done = type(API.PaintAccent) == "function" and pcall(API.PaintAccent, t, 0.9)
+	if not done then
+		local r, g, b = API.Accent()
+		t:SetColorTexture(r, g, b, 0.9)
+	end
+	return f
+end
+
+-- A rule: a faint line across, as Daylight UI's (API.Rule, 1.18), else a texture in the OFF ink.
+local function Rule(x, y, w, C)
+	if type(API.Rule) == "function" then
+		local r = Take("rule", function() return API.Rule(D.holder.front) end)
+		if r then
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+			r:SetWidth(w)
+			return r
+		end
+	end
+	return Tex(x, y, w, 1, C.OFF or { 1, 1, 1 }, 0.25)
+end
+
+-- An item's icon as a button: its tooltip (with Gear's comparison) on hover.
+local function ItemIcon(x, y, size, link, replaces, quality)
+	local b = Take("icon", function()
+		local i = CreateFrame("Button", nil, D.holder.front)
+		i.icon = i:CreateTexture(nil, "ARTWORK")
+		i.icon:SetPoint("TOPLEFT", i, "TOPLEFT", 1, -1)
+		i.icon:SetPoint("BOTTOMRIGHT", i, "BOTTOMRIGHT", -1, 1)
+		i.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		i.edge = i:CreateTexture(nil, "BACKGROUND")
+		i.edge:SetAllPoints(i)
+		i:SetScript("OnEnter", function(self) Advisor.ItemTip(self, self.link, self.replaces) end)
+		i:SetScript("OnLeave", function() Advisor.TipLeave() end)
+		i.UpdateTooltip = function() Advisor.TipUpdate() end
+		return i
+	end)
+	b:ClearAllPoints()
+	b:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	b:SetSize(size, size)
+	b:SetFrameLevel((D.holder.front:GetFrameLevel() or 0) + 1)
+	b.link, b.replaces = link, replaces
+	b.icon:SetTexture(Advisor.Icon(link))
+	b.edge:SetColorTexture(Advisor.QualityColor(quality))
+	return b
+end
+
+-- A frame of the back layer placed at (x, y), w x h, over the shells and under what is drawn.
+local function Under(f, x, y, w, h)
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	f:SetSize(w, h)
+	f:SetFrameLevel((D.holder.back:GetFrameLevel() or 0) + 4)
+end
+
+-- A small chip: an arrow up (GOOD) or down (BAD), then the number. Daylight UI's chip (API.Chip)
+-- under it, never picked; without it a faint pill of the OFF ink. Returns its width.
+local function DeltaChip(x, y, s, C, size)
+	local tone = s.up and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
+	local text = Amount(s, s.delta, true)
+	local tw, th = Measure(size or "small", text)
+	local h = math.max(18, th + 6)
+	local w = 6 + 8 + 4 + tw + 8
+	local chip = Take("chip", function()
+		if type(API.Chip) == "function" then
+			local ok, c = pcall(API.Chip, D.holder.back, "")
+			if ok and c then
+				if c.SetOn then pcall(c.SetOn, false) end
+				c:EnableMouse(false)
+				return c
+			end
+		end
+		local c = CreateFrame("Frame", nil, D.holder.back)
+		c.wash = c:CreateTexture(nil, "BACKGROUND")
+		c.wash:SetAllPoints(c)
+		return c
+	end)
+	Under(chip, x, y, w, h)
+	if chip.wash then
+		local o = C.OFF or { 1, 1, 1 }
+		chip.wash:SetColorTexture(o[1], o[2], o[3], 0.18)
+	end
+	Arrow(s.up and "up" or "down", x + 6, y + math.floor((h - 7) / 2), 8, 7, tone)
+	Txt(size or "small", text, tone, x + 18, y + math.floor((h - th) / 2))
+	return w, h
+end
+
+-- The Search Auction House and Show the Math buttons, in a row at y (stacked when they don't fit);
+-- returns the height used.
+local buttons = {}
+local function Buttons(x, y, w)
+	if not buttons.math then
+		buttons.math = API.Button(D.holder.front, L["Show the Math"], 24)
+		buttons.math:SetScript("OnClick", function() Advisor.ShowMath(true) end)
+		buttons.search = API.Button(D.holder.front, L["Search Auction House"], 24)
+		buttons.search:SetScript("OnClick", function() Advisor.Search() end)
+		buttons.search:SetScript("OnEnter", function(self)
+			local text = Advisor.CanSearch() and L["Searches the Auction House for this item."] or L["Open the Auction House to search for it."]
+			local H = ns.Host
+			if H and H.Tip and H.Tip(self, nil, text, nil, "ANCHOR_TOP") then return end
+			local tip = rawget(_G, "GameTooltip")
+			if tip then
+				tip:SetOwner(self, "ANCHOR_TOP")
+				tip:SetText(text, 1, 1, 1, 1, true)
+				tip:Show()
+			end
+		end)
+		buttons.search:SetScript("OnLeave", function() local tip = rawget(_G, "GameTooltip"); if tip then tip:Hide() end end)
+	end
+	local list = {}
+	if Advisor.Searchable() then
+		local b = buttons.search
+		b.text:SetText(L["Search Auction House"])
+		if b.FitWidth then b.FitWidth(120) end
+		local can = Advisor.CanSearch()
+		if b.SetOff then pcall(b.SetOff, not can) end
+		if type(API.MainButton) == "function" then pcall(API.MainButton, b, can) end
+		list[#list + 1] = b
+	else
+		buttons.search:Hide()
+	end
+	local m = buttons.math
+	m.text:SetText(L["Show the Math"])
+	if m.FitWidth then m.FitWidth(110) end
+	list[#list + 1] = m
+	local at, row, used = x, y, 0
+	for _, b in ipairs(list) do
+		local bw = math.ceil(b:GetWidth() or 110)
+		if at > x and at + bw > x + w then
+			at, row = x, row + 30
+		end
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", D.holder, "TOPLEFT", at, -row)
+		b:SetFrameLevel((D.holder.front:GetFrameLevel() or 0) + 2)
+		b:Show()
+		at = at + bw + 8
+		used = row - y + 26
+	end
+	Looks.shown.buttons = #list
+	return used
+end
+
+-- The verdict: the headline in GOOD (or BAD), the price on the right (under it when it doesn't
+-- fit), at most two lines; returns the height used. boxed: in a shell with a line of the
+-- headline's ink along its top.
+local function Verdict(m, x, y, w, C, boxed)
+	local pad = boxed and 12 or 0
+	local top = y
+	y = y + pad
+	local tone = C[m.headTone] or C.VALUE
+	local pw = Measure("head", m.price)
+	local hw = w - 2 * pad
+	local head
+	if hw - pw - 12 >= 80 then
+		head = Txt("head", m.head, tone, x + pad, y, hw - pw - 12)
+		Txt("head", m.price, C.VALUE, x + w - pad - pw, y)
+		y = y + TH(head) + 6
+	else
+		head = Txt("head", m.head, tone, x + pad, y, hw)
+		y = y + TH(head) + 2
+		y = y + TH(Txt("head", m.price, C.VALUE, x + pad, y)) + 6
+	end
+	for _, line in ipairs(m.say) do
+		y = y + TH(Txt("body", line, C.TEXT, x + pad, y, hw)) + 3
+	end
+	y = y + 6
+	y = y + Buttons(x + pad, y, hw)
+	y = y + pad
+	if boxed then
+		Shell(x, top, w, y - top)
+		Tex(x + 1, top + 1, w - 2, 2, tone)
+	end
+	Looks.shown.head, Looks.shown.say, Looks.shown.price = m.head, m.say, m.price
+	return y - top
+end
+
+-- =============================================================================================
+-- Trading Cards
+-- =============================================================================================
+local CARD_MIN, VS, GAP, PAD = 170, 34, 8, 10
+
+-- A stat row's parts: the number shown, its width, the change chip's width (0: none), and the
+-- width left for the name.
+local function RowParts(s, cw, vals, chips)
+	local value = vals(s)
+	local vw = Measure("title", value)
+	local cwid = 0
+	if chips and s.delta ~= 0 and not s.dim then cwid = 6 + 8 + 4 + Measure("small", Amount(s, s.delta, true)) + 8 end
+	local nameW = math.max(30, cw - 2 * PAD - vw - 6 - (cwid > 0 and cwid + 6 or 0))
+	return value, vw, cwid, nameW
+end
+-- How tall a stat row is on a card cw wide (the name wraps; a dim stat says why under it).
+local function RowNeed(s, cw, vals, chips)
+	local _, _, _, nameW = RowParts(s, cw, vals, chips)
+	local _, h = Measure("body", s.name, nameW)
+	if s.dim then
+		local _, why = Measure("tiny", L["No use to %s"]:format(Looks.spec or ""), nameW)
+		h = h + why
+	end
+	return math.max(h, 20)
+end
+
+-- A card's stat rows: name (its color, wrapped), the number (large, white), and on the pick's
+-- card the change as a chip. heights[i]: the row's height (two cards side by side: the taller of
+-- the two, so their rows line up). Returns y.
+local function StatRows(list, x, y, cw, vals, chips, C, heights)
+	for i, s in ipairs(list) do
+		local value, vw, cwid, nameW = RowParts(s, cw, vals, chips)
+		local name = Txt("body", s.name, s.dim and C.OFF or s.color or C.VALUE, x + PAD, y, nameW)
+		if s.dim then Txt("tiny", L["No use to %s"]:format(Looks.spec or ""), C.OFF, x + PAD, y + TH(name), nameW) end
+		local h = heights and heights[i] or RowNeed(s, cw, vals, chips)
+		local right = x + cw - PAD
+		if cwid > 0 then
+			right = right - cwid
+			DeltaChip(right, y + math.max(0, math.floor((h - 20) / 2)), s, C)
+			right = right - 6
+		end
+		Txt("title", value, s.dim and C.OFF or C.VALUE, right - vw, y + math.max(0, math.floor((h - 18) / 2)))
+		Rule(x + PAD, y + h + 3, cw - 2 * PAD, C)
+		y = y + h + 7
+	end
+	return y
+end
+
+-- One card: the quality line along its top, the name, the icon with its slot and item level, the
+-- stat rows, the Gear Score (the winner's in the accent, underlined). Returns its height (the
+-- shell is sized by the caller: two cards side by side are as tall as each other).
+local function CardBody(side, x, y, cw, C, heights)
+	local top = y
+	y = y + PAD
+	local r, g, b = Advisor.QualityColor(side.quality)
+	Tex(x + 1, top + 1, cw - 2, 2, { r, g, b })
+	local name = Txt("head", side.name, { r, g, b }, x + PAD, y, cw - 2 * PAD)
+	y = y + TH(name) + 6
+	ItemIcon(x + PAD, y, 36, side.link, side.replaces, side.quality)
+	local sub = Txt("small", side.sub, C.LABEL, x + PAD + 44, y + 2, cw - 2 * PAD - 44)
+	y = y + math.max(36, TH(sub) + 2) + 6
+	y = StatRows(side.stats, x, y, cw, side.vals, side.chips, C, heights)
+	y = y + 4
+	local label = Txt("small", L["Gear Score"], C.LABEL, x + PAD, y + 4)
+	local sw, sh = Measure("title", side.score)
+	local tone = side.winner and { API.Accent() } or C.VALUE
+	Txt("title", side.score, tone, x + cw - PAD - sw, y + 1)
+	if side.winner then
+		-- (The winner's score underlined in the accent: the number that matters.)
+		Tex(x + cw - PAD - sw, y + 1 + sh + 1, sw, 2, tone)
+	end
+	y = y + math.max(TH(label) + 8, sh + 6) + PAD
+	return y - top
+end
+
+-- A small card for one hand of a pair: icon, name and hand, its own amounts of the stats shown.
+local function MiniCard(p, stats, x, y, cw, C)
+	local top = y
+	y = y + 8
+	local r, g, b = Advisor.QualityColor(p.rec.quality)
+	Tex(x + 1, top + 1, cw - 2, 2, { r, g, b })
+	ItemIcon(x + 8, y, 28, p.rec.link, nil, p.rec.quality)
+	local name = Txt("body", p.rec.name or "", { r, g, b }, x + 42, y, cw - 50)
+	local hand = Txt("small", Looks.SubLine(p), C.LABEL, x + 42, y + TH(name) + 1, cw - 50)
+	y = y + math.max(28, TH(name) + 1 + TH(hand)) + 6
+	for _, s in ipairs(stats) do
+		local n = Looks.PieceStat(p, s.stat)
+		if n ~= 0 then
+			local value = Amount(s, n)
+			local vw = Measure("head", value)
+			local nm = Txt("body", s.name, s.dim and C.OFF or s.color or C.VALUE, x + 8, y, cw - 16 - vw - 6)
+			Txt("head", value, s.dim and C.OFF or C.VALUE, x + cw - 8 - vw, y)
+			y = y + math.max(TH(nm), 16) + 3
+		end
+	end
+	y = y + 6
+	Shell(x, top, cw, y - top)
+	return y - top
+end
+
+-- A dashed box at (x, y), w x h.
+local function DashedBox(x, y, w, h, c)
+	Dashed(x, y, x + w, y, c, 1, 0.8, 4, 4)
+	Dashed(x + w, y, x + w, y + h, c, 1, 0.8, 4, 4)
+	Dashed(x + w, y + h, x, y + h, c, 1, 0.8, 4, 4)
+	Dashed(x, y + h, x, y, c, 1, 0.8, 4, 4)
+end
+Looks.DashedBox = DashedBox
+
+-- The dashed card of an empty slot, h tall: a dashed square, "Empty Head Slot", Gear Score 0.
+local function EmptyCard(m, x, y, cw, h, C)
+	local edge = C.OFF or { 1, 1, 1 }
+	DashedBox(x, y, cw, h, edge)
+	local t1 = L["Empty %s Slot"]:format(m.slot)
+	local _, th = Measure("head", t1, cw - 16)
+	local mid = y + math.floor(h / 2)
+	DashedBox(x + math.floor((cw - 30) / 2), mid - th - 40, 30, 30, edge)
+	local t = Txt("head", t1, C.LABEL, x + 8, mid - th - 2, cw - 16, "CENTER")
+	Txt("small", L["Gear Score"] .. " 0", C.OFF, x + 8, mid - th - 2 + TH(t) + 4, cw - 16, "CENTER")
+	Looks.shown.emptyCard = t1
+end
+
+-- Dims everything a card drew (its shell, texts, icons, chips): the one replaced by a winner.
+local function Dim(list)
+	for _, r in ipairs(list or {}) do if r.SetAlpha then r:SetAlpha(0.5) end end
+end
+
+local function Cards(m, ex, w, C)
+	local e = ex.entry or {}
+	local across = (w - VS - 2 * GAP) / 2 >= CARD_MIN
+	local cw = across and math.floor((w - VS - 2 * GAP) / 2) or w
+	Looks.shown.layout = across and "across" or "stacked"
+	-- The two sides: what you have (one card, a pair of small cards, or the empty slot's), the pick.
+	local old = ex.gone or {}
+	local mine = (#old == 1) and old[1] or nil
+	local oldSide = mine and {
+		name = mine.rec.name or "", quality = mine.rec.quality, link = mine.rec.link, stats = m.cards,
+		sub = Looks.SubLine(mine), vals = function(s) return Amount(s, s.now) end, score = m.base,
+	} or nil
+	local newSide = {
+		name = m.name, quality = e.quality, link = e.link, replaces = e.replaces, stats = m.cards, chips = true,
+		sub = Looks.SubLine(ex.added and ex.added[1], e), vals = function(s) return Amount(s, s.new) end,
+		score = m.score, winner = m.win or m.empty,
+	}
+	-- (Each row as tall as the taller of its two, so the rows of cards side by side line up.)
+	local heights = {}
+	for i, s in ipairs(m.cards) do
+		heights[i] = RowNeed(s, cw, newSide.vals, true)
+		if oldSide then heights[i] = math.max(heights[i], RowNeed(s, cw, oldSide.vals, false)) end
+	end
+	local rlabel = Advisor.SourceText(e.kind)
+	local lx, rx = 0, across and (cw + GAP + VS + GAP) or 0
+	local la = Txt("small", L["You Have"], C.LABEL, lx, 0)
+	if across then Txt("small", rlabel, C.LABEL, rx, 0) end
+	local leftTop = TH(la) + 4
+	-- What you have.
+	local leftH
+	local drawn = {}
+	D.collect = drawn
+	if m.pair then
+		local yy = leftTop
+		for i, p in ipairs(old) do
+			if i > 2 then break end
+			yy = yy + MiniCard(p, m.cards, lx, yy, cw, C) + 6
+		end
+		leftH = yy - leftTop - 6
+		Looks.shown.minis = math.min(2, #old)
+	elseif oldSide then
+		leftH = CardBody(oldSide, lx, leftTop, cw, C, heights)
+	elseif not across then
+		leftH = 150
+		EmptyCard(m, lx, leftTop, cw, leftH, C)
+	end
+	D.collect = nil
+	-- The pick's card: beside (VS between), or under (VS between, centered).
+	local rightTop = leftTop
+	if not across then
+		local vy = leftTop + leftH + GAP
+		AccentShell(math.floor((w - VS) / 2), vy, VS, 22)
+		local t = Txt("small", L["VS"], C.VALUE, math.floor((w - VS) / 2), vy + 4, VS, "CENTER")
+		Looks.shown.vs = t:GetText()
+		local rl = Txt("small", rlabel, C.LABEL, 0, vy + 22 + GAP)
+		rightTop = vy + 22 + GAP + TH(rl) + 4
+	end
+	local newH = CardBody(newSide, rx, rightTop, cw, C, heights)
+	local tall = across and math.max(newH, leftH or newH) or newH
+	Shell(rx, rightTop, cw, tall)
+	if across and not leftH then
+		-- (The empty slot's card, as tall as the pick's.)
+		leftH = tall
+		EmptyCard(m, lx, leftTop, cw, leftH, C)
+	end
+	if oldSide then
+		D.collect = drawn
+		Shell(lx, leftTop, cw, across and tall or leftH)
+		D.collect = nil
+	end
+	-- (The one replaced, dimmed when the pick wins.)
+	if m.win and #old > 0 then
+		Dim(drawn)
+		Looks.shown.dimmed = true
+	end
+	if across then
+		local vy = leftTop + 60
+		AccentShell(cw + GAP, vy, VS, VS)
+		local t = Txt("head", L["VS"], C.VALUE, cw + GAP, vy + math.floor((VS - 15) / 2), VS, "CENTER")
+		Looks.shown.vs = t:GetText()
+	end
+	-- The winner's ribbon over the pick's top right corner, in the accent.
+	if m.ribbon and (m.win or m.empty) then
+		local tw, th = Measure("body", m.ribbon)
+		local rw, rh = tw + 16, th + 8
+		local rxr, ryr = rx + cw - rw + 4, rightTop - math.floor(rh / 2)
+		AccentShell(rxr, ryr, rw, rh)
+		Txt("body", m.ribbon, C.VALUE, rxr + 8, ryr + 4)
+		Looks.shown.ribbon = m.ribbon
+	end
+	Looks.shown.winner = (m.win or m.empty) and "new" or nil
+	Looks.shown.stats, Looks.shown.colors = {}, {}
+	for i, s in ipairs(m.cards) do
+		Looks.shown.stats[i] = s.stat
+		Looks.shown.colors[s.stat] = s.dim and "OFF" or s.color
+	end
+	return (across and (leftTop + tall) or (rightTop + newH)) + 12
+end
+
+-- The line under a card's name: the slot (Two-Hand for a two-hander) and the item level.
+function Looks.SubLine(p, e)
+	local rec = p and p.rec
+	local slot
+	if e then
+		slot = Advisor.SlotName(e.twoHand and "TWOHAND" or e.group)
+	elseif rec then
+		local group = rec.equipLoc == "INVTYPE_2HWEAPON" and "TWOHAND" or (ns.Compare.GROUP_OF[rec.equipLoc] or "")
+		slot = Advisor.SlotName(p.off and "OFFHAND" or group)
+	end
+	slot = slot or ""
+	local level = rec and rec.link and ns.Game.ItemFacts(rec.link) or nil
+	if tonumber(level) then return L["%s, %s"]:format(slot, L["Item Level %d"]:format(level)) end
+	return slot
+end
+
+-- =============================================================================================
+-- Stat Chips
+-- =============================================================================================
+-- An item tile: icon, name, and under it whose it is and its slot. Returns its width and height.
+local function Tile(p, rec, x, y, maxW, C, source, dim)
+	local name = rec and rec.name or ""
+	local r, g, b = Advisor.QualityColor(rec and rec.quality)
+	local nw = Measure("body", name)
+	local sub = L["%s, %s"]:format(source, Looks.SubLine(p))
+	local sw = Measure("small", sub)
+	local tw = math.max(40, math.min(maxW - 44, math.max(nw, sw)))
+	local drawn = {}
+	D.collect = drawn
+	ItemIcon(x, y, 34, rec and rec.link, nil, rec and rec.quality)
+	local n = Txt("body", name, { r, g, b }, x + 42, y, tw)
+	local s = Txt("small", sub, C.LABEL, x + 42, y + TH(n) + 1, tw)
+	D.collect = nil
+	local h = math.max(34, TH(n) + 1 + TH(s))
+	if dim then
+		for _, region in ipairs(drawn) do region:SetAlpha(0.5) end
+	end
+	return 42 + tw, h
+end
+
+local function ArrowRight(x, y, w, C)
+	local c = C.LABEL or { 1, 1, 1 }
+	if not Line(x, y, x + w - 6, y, c, 3) then
+		Tex(x, y - 1, w - 6, 3, c)
+	end
+	Arrow("right", x + w - 9, y - 6, 9, 12, c)
+end
+
+-- A stat chip: the arrow badge (GOOD up, BAD down), the change large and white, the stat in its
+-- color; a pill of Daylight UI's (API.Chip) under it. At most maxW wide: a long stat name wraps.
+-- Returns width, height.
+local function ChipSize(s, maxW)
+	local nw, nh = Measure("head", Amount(s, s.delta, true))
+	local sw = Measure("body", s.name)
+	local fixed = 8 + 14 + 6 + nw + 6 + 12
+	local nameW = math.min(sw, math.max(30, maxW - fixed))
+	local _, sh = Measure("body", s.name, nameW)
+	return fixed + nameW, math.max(30, nh + 10, sh + 10), nw, nh, nameW, sh
+end
+local function StatChip(s, x, y, C, maxW)
+	local tone = s.up and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
+	local num = Amount(s, s.delta, true)
+	local w, h, nw, nh, nameW, sh = ChipSize(s, maxW)
+	local chip = Take("statchip", function()
+		if type(API.Chip) == "function" then
+			local ok, c = pcall(API.Chip, D.holder.back, "")
+			if ok and c then
+				if c.SetOn then pcall(c.SetOn, false) end
+				return c
+			end
+		end
+		local c = CreateFrame("Frame", nil, D.holder.back)
+		c.wash = c:CreateTexture(nil, "BACKGROUND")
+		c.wash:SetAllPoints(c)
+		return c
+	end)
+	Under(chip, x, y, w, h)
+	if chip.wash then
+		local o = C.OFF or { 1, 1, 1 }
+		chip.wash:SetColorTexture(o[1], o[2], o[3], 0.18)
+	end
+	-- (The stat's color along the chip's foot.)
+	if s.color then Tex(x + 10, y + h - 3, w - 20, 2, s.color) end
+	Arrow(s.up and "up" or "down", x + 8, y + math.floor((h - 12) / 2), 14, 12, tone)
+	Txt("head", num, C.VALUE, x + 28, y + math.floor((h - nh) / 2))
+	Txt("body", s.name, s.color or C.VALUE, x + 28 + nw + 6, y + math.floor((h - sh) / 2), nameW)
+	return w, h
+end
+
+local function Chips(m, ex, w, C)
+	local e = ex.entry or {}
+	local y, x = 0, 0
+	-- The items: yours (dimmed when the pick wins), an arrow, the pick; the verdict chip and price
+	-- on the right. Stacked when they don't fit on one line.
+	local olds = ex.gone or {}
+	local maxTile = math.max(150, math.floor((w - 40) / 2))
+	local vText = m.ribbon or L["Not Better"]
+	local vw, vh = Measure("body", vText)
+	local verdictW = math.max(vw + 24, Measure("head", m.price))
+	-- (Measured first: one line holds yours, the arrow, the pick and the verdict, or not.)
+	local function tileW(rec, p, source)
+		local nw = Measure("body", rec and rec.name or "")
+		local sw = Measure("small", L["%s, %s"]:format(source, Looks.SubLine(p)))
+		return 42 + math.min(maxTile - 44, math.max(nw, sw))
+	end
+	local leftW = 0
+	for _, p in ipairs(olds) do leftW = math.max(leftW, tileW(p.rec, p, L["You Have"])) end
+	if #olds == 0 then leftW = Measure("body", L["Empty %s Slot"]:format(m.slot)) + 42 end
+	local newRec = ex.added and ex.added[1] and ex.added[1].rec or ex.rec
+	local rightW = tileW(newRec, ex.added and ex.added[1], Advisor.SourceText(e.kind))
+	local oneLine = leftW + 40 + rightW + 16 + verdictW <= w
+	Looks.shown.layout = oneLine and "line" or "stacked"
+	local ty = y
+	if #olds == 0 then
+		DashedBox(x, ty, 34, 34, C.OFF or { 1, 1, 1 })
+		local t = Txt("body", L["Empty %s Slot"]:format(m.slot), C.LABEL, x + 42, ty + 9, maxTile - 44)
+		Looks.shown.emptyCard = t:GetText()
+		ty = ty + math.max(38, TH(t) + 13)
+	else
+		for _, p in ipairs(olds) do
+			local _, h = Tile(p, p.rec, x, ty, maxTile, C, L["You Have"], m.win)
+			ty = ty + h + 4
+		end
+	end
+	local leftBottom = ty
+	local ny, nx
+	if oneLine then
+		nx, ny = x + leftW + 40, y + math.max(0, math.floor((leftBottom - y - 34) / 2))
+		ArrowRight(x + leftW + 6, ny + 17, 28, C)
+	else
+		nx, ny = x + 40, leftBottom + 4
+		ArrowRight(x + 4, ny + 17, 28, C)
+	end
+	local _, nh = Tile(ex.added and ex.added[1], newRec, nx, ny, oneLine and rightW or (w - 40), C, Advisor.SourceText(e.kind))
+	local itemsBottom = math.max(leftBottom, ny + nh)
+	-- The verdict chip, in the accent (a pick that isn't better: a plain shell), and the price.
+	local vx, vy
+	local cw, ch = vw + 24, vh + 12
+	if oneLine then
+		vx, vy = w - cw, y
+	else
+		vx, vy = 0, itemsBottom + 8
+	end
+	if m.win or m.empty then AccentShell(vx, vy, cw, ch) else Shell(vx, vy, cw, ch) end
+	Txt("body", vText, C.VALUE, vx + 12, vy + 6)
+	Looks.shown.ribbon = (m.win or m.empty) and m.ribbon or nil
+	local pw = Measure("head", m.price)
+	if oneLine then
+		Txt("head", m.price, C.VALUE, w - pw, vy + ch + 4)
+		y = math.max(itemsBottom, vy + ch + 4 + 18) + 12
+	else
+		Txt("head", m.price, C.VALUE, vx + cw + 12, vy + math.floor((ch - 15) / 2))
+		y = vy + ch + 12
+	end
+	-- The chips: gains first, at most five, wrapped onto more lines.
+	local cx, rowH = 0, 0
+	Looks.shown.chips, Looks.shown.colors = {}, {}
+	for _, s in ipairs(m.chips) do
+		local need = ChipSize(s, w)
+		if cx > 0 and cx + need > w then
+			cx, y = 0, y + rowH + 8
+			rowH = 0
+		end
+		local cw2, ch2 = StatChip(s, cx, y, C, w)
+		cx = cx + cw2 + 8
+		rowH = math.max(rowH, ch2)
+		Looks.shown.chips[#Looks.shown.chips + 1] = s.stat
+		Looks.shown.colors[s.stat] = s.color
+	end
+	y = y + rowH + 12
+	Looks.shown.winner = (m.win or m.empty) and "new" or nil
+	Looks.shown.dimmed = m.win and #olds > 0 or nil
+	return y
+end
+
+-- =============================================================================================
+-- Classic RPG
+-- =============================================================================================
+local function Panel(title, x, y, w, h)
+	Shell(x, y, w, h)
+	local r, g, b = API.Accent()
+	Txt("small", title, { r, g, b }, x + 10, y + 8)
+	return y + 8 + 16
+end
+
+-- A bar: now (in the stat's color) and the change (GOOD added, BAD cut out) over a track; the
+-- number after it. Daylight UI's progress pill (API.ProgressBar) or the plain status bar (API.Bar).
+local function PowerBar(s, x, y, bw, C)
+	local top = math.max(math.abs(s.now), math.abs(s.new)) * 1.25
+	if top <= 0 then top = 1 end
+	local lo, hi = math.max(0, math.min(s.now, s.new)) / top, math.max(0, math.max(s.now, s.new)) / top
+	local bar = Take("bar", function()
+		local b
+		if type(API.ProgressBar) == "function" then
+			local ok, made = pcall(API.ProgressBar, D.holder.front, 10)
+			if ok then b = made end
+		end
+		if not b and type(API.Bar) == "function" then
+			local ok, made = pcall(API.Bar, D.holder.front)
+			if ok then b = made end
+		end
+		b = b or CreateFrame("StatusBar", nil, D.holder.front)
+		-- (The change: a piece of its own over the bar, in GOOD or BAD.)
+		b.seg = b:CreateTexture(nil, "OVERLAY", nil, 7)
+		return b
+	end)
+	bar:ClearAllPoints()
+	bar:SetPoint("TOPLEFT", D.holder, "TOPLEFT", x, -y)
+	bar:SetSize(bw, 10)
+	if bar.SetMinMaxValues then bar:SetMinMaxValues(0, 1) end
+	if bar.SetValue then bar:SetValue(lo) end
+	local c = s.color or C.VALUE
+	-- (The pill's own fill, which API.BarAccent paints, takes the stat's color; a plain bar its
+	-- status bar color.)
+	if type(bar.fill) == "table" and bar.fill.SetVertexColor then
+		bar.fill:SetVertexColor(c[1], c[2], c[3], 1)
+	elseif bar.SetStatusBarColor then
+		bar:SetStatusBarColor(c[1], c[2], c[3], 1)
+	end
+	local seg = bar.seg
+	if hi > lo then
+		local tone = s.new > s.now and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
+		seg:ClearAllPoints()
+		seg:SetPoint("TOPLEFT", bar, "TOPLEFT", math.floor(lo * bw), 0)
+		seg:SetSize(math.max(2, math.floor((hi - lo) * bw)), 10)
+		seg:SetColorTexture(tone[1], tone[2], tone[3], 1)
+		seg:Show()
+	else
+		seg:Hide()
+	end
+	Looks.shown.segments = (Looks.shown.segments or 0) + (hi > lo and 1 or 0)
+	return bar
+end
+
+-- The Stat Graph: a hexagon at (cx, cy) of radius R: rings and spokes faint, what you have now as
+-- a dashed outline, the new shape filled (six triangles) with an outline, the corners' short names.
+local function Graph(axes, cx, cy, R, C)
+	local n = #axes
+	local function pt(i, v)
+		local a = -math.pi / 2 + (i - 1) * 2 * math.pi / n
+		return { cx + math.cos(a) * R * v, cy + math.sin(a) * R * v }
+	end
+	local faint = C.OFF or { 1, 1, 1 }
+	local lines0 = Count("line")
+	for k = 1, 4 do
+		for i = 1, n do
+			local a, b = pt(i, k / 4), pt(i % n + 1, k / 4)
+			Line(a[1], a[2], b[1], b[2], faint, 1, 0.3)
+		end
+	end
+	for i = 1, n do
+		local b = pt(i, 1)
+		Line(cx, cy, b[1], b[2], faint, 1, 0.3)
+	end
+	local good = C.GOOD or { 0, 1, 0 }
+	local fills = 0
+	for i = 1, n do
+		local a, b = pt(i, axes[i].vNew), pt(i % n + 1, axes[i % n + 1].vNew)
+		if Triangle({ cx, cy }, a, b, good, 0.3) then fills = fills + 1 end
+		Line(a[1], a[2], b[1], b[2], good, 2, 1)
+	end
+	local now = C.VALUE or { 1, 1, 1 }
+	for i = 1, n do
+		local a, b = pt(i, axes[i].vNow), pt(i % n + 1, axes[i % n + 1].vNow)
+		Dashed(a[1], a[2], b[1], b[2], now, 1.5, 0.9, 5, 4)
+	end
+	for i, ax in ipairs(axes) do
+		local p = pt(i, 1.22)
+		local text = Abbr(ax.stat)
+		local tw = Measure("small", text)
+		Txt("small", text, ax.color or C.VALUE, math.floor(p[1] - tw / 2), math.floor(p[2] - 6))
+	end
+	Looks.shown.graph = { axes = n, fills = fills, lines = Count("line") - lines0 }
+end
+
+local function Rpg(m, ex, w, C, weights)
+	local y = 0
+	local two = w >= 400
+	local colW = two and math.floor((w - GAP) / 2) or w
+	Looks.shown.layout = two and "two" or "one"
+	-- Equip: now and new.
+	local ey = y
+	local iy = ey + 8 + 18
+	local old = ex.gone or {}
+	local lab = Txt("small", L["Now"], C.LABEL, 10, iy)
+	iy = iy + TH(lab) + 1
+	if #old == 0 then
+		iy = iy + TH(Txt("body", L["Empty %s Slot"]:format(m.slot), C.OFF, 10, iy, colW - 20)) + 4
+	else
+		for _, p in ipairs(old) do
+			local r, g, b = Advisor.QualityColor(p.rec.quality)
+			iy = iy + TH(Txt("body", p.rec.name or "", { r, g, b }, 10, iy, colW - 20)) + 2
+		end
+	end
+	iy = iy + 4
+	lab = Txt("small", L["New"], C.LABEL, 10, iy)
+	iy = iy + TH(lab) + 1
+	local adds = {}
+	for _, p in ipairs(ex.added or {}) do if p.new then adds[#adds + 1] = p end end
+	if #adds == 0 then adds = ex.added or {} end
+	for _, p in ipairs(adds) do
+		local r, g, b = Advisor.QualityColor(p.rec.quality)
+		Arrow("right", 10, iy + 2, 8, 10, C.GOOD or { 0, 1, 0 })
+		iy = iy + TH(Txt("body", p.rec.name or "", { r, g, b }, 22, iy, colW - 32)) + 2
+	end
+	iy = iy + 8
+	Panel(L["Equip"], 0, ey, colW, iy - ey)
+	-- Status: STR 2 -> 6 and an arrow.
+	local sy = iy + GAP
+	local ly = sy + 8 + 18
+	local abW, nW = 0, 0
+	for _, s in ipairs(m.chips) do
+		abW = math.max(abW, Measure("head", Abbr(s.stat)))
+		nW = math.max(nW, Measure("head", Amount(s, s.now)), Measure("head", Amount(s, s.new)))
+	end
+	abW = math.min(abW, colW - 20 - 2 * nW - 50)
+	Looks.shown.status = {}
+	for _, s in ipairs(m.chips) do
+		local tone = s.up and (C.GOOD or { 0, 1, 0 }) or (C.BAD or { 1, 0, 0 })
+		local a = Txt("head", Abbr(s.stat), s.color or C.VALUE, 10, ly, abW)
+		local nx = 10 + abW + 8
+		local oldT = Amount(s, s.now)
+		Txt("head", oldT, C.VALUE, nx + nW - Measure("head", oldT), ly)
+		local ax = nx + nW + 6
+		if not Line(ax, ly + 8, ax + 12, ly + 8, C.LABEL or { 1, 1, 1 }, 2) then Tex(ax, ly + 7, 12, 2, C.LABEL) end
+		Arrow("right", ax + 12, ly + 4, 6, 8, C.LABEL or { 1, 1, 1 })
+		local newT = Amount(s, s.new)
+		Txt("head", newT, tone, ax + 22 + nW - Measure("head", newT), ly)
+		Arrow(s.up and "up" or "down", ax + 22 + nW + 6, ly + 3, 10, 9, tone)
+		ly = ly + math.max(TH(a), 17) + 3
+		Looks.shown.status[#Looks.shown.status + 1] = s.stat
+	end
+	if #m.chips == 0 then
+		ly = ly + TH(Txt("body", L["No stat your spec uses changes."], C.OFF, 10, ly, colW - 20)) + 3
+	end
+	ly = ly + 8
+	Panel(L["Status"], 0, sy, colW, ly - sy)
+	local leftBottom = ly
+	-- Stat Graph: beside Equip and Status, or under them.
+	local gx, gy = two and (colW + GAP) or 0, two and 0 or (leftBottom + GAP)
+	local gw = colW
+	local size = math.min(gw - 40, 200)
+	local R = math.floor(size / 2) - 16
+	local axes = Looks.Graph(ex, weights)
+	local gcy = gy + 8 + 18 + 18 + R
+	Graph(axes, gx + math.floor(gw / 2), gcy, R, C)
+	-- (The key: Now dashed, New filled.)
+	local ky = gcy + R + 22
+	local nowW = Measure("small", L["Now"])
+	local kx = gx + math.floor(gw / 2) - math.floor((24 + nowW + 16 + 14 + Measure("small", L["New"])) / 2)
+	Dashed(kx, ky + 6, kx + 18, ky + 6, C.VALUE or { 1, 1, 1 }, 1.5, 0.9, 4, 3)
+	Txt("small", L["Now"], C.LABEL, kx + 24, ky)
+	local nx2 = kx + 24 + nowW + 16
+	Tex(nx2, ky + 1, 10, 10, C.GOOD or { 0, 1, 0 }, 0.6)
+	Txt("small", L["New"], C.LABEL, nx2 + 14, ky)
+	local gh = ky + 18 - gy
+	Panel(L["Stat Graph"], gx, gy, gw, gh)
+	y = math.max(leftBottom, gy + gh) + GAP
+	-- Power: the bars, the whole width.
+	local py = y
+	local by = py + 8 + 18
+	local pab = 0
+	for _, s in ipairs(m.power) do pab = math.max(pab, Measure("body", Abbr(s.stat))) end
+	pab = math.min(pab, math.floor(w / 3))
+	Looks.shown.power = {}
+	for _, s in ipairs(m.power) do
+		local a = Txt("body", Abbr(s.stat), s.color or C.VALUE, 10, by, pab)
+		local valT = Amount(s, s.new)
+		local vw = Measure("head", valT)
+		local bw = w - 20 - pab - 10 - vw - 10
+		PowerBar(s, 10 + pab + 10, by + math.floor((TH(a) - 10) / 2), bw, C)
+		Txt("head", valT, C.VALUE, w - 10 - vw, by)
+		by = by + math.max(TH(a), 17) + 6
+		Looks.shown.power[#Looks.shown.power + 1] = s.stat
+	end
+	if #m.power > 0 then
+		by = by + 4
+		Panel(L["Power"], 0, py, w, by - py)
+		y = by + GAP
+	end
+	Looks.shown.winner = (m.win or m.empty) and "new" or nil
+	Looks.shown.stats, Looks.shown.colors = {}, {}
+	for i, s in ipairs(m.chips) do
+		Looks.shown.stats[i] = s.stat
+		Looks.shown.colors[s.stat] = s.color
+	end
+	return y
+end
+
+-- =============================================================================================
+-- Painting
+-- =============================================================================================
+-- Paints `look` for ex (Advisor.Detail's) into parent (the detail's scroll child), w wide, in the
+-- inks C (API.Colors()). Returns the height used.
+function Looks.Paint(look, ex, parent, w, C)
+	Holder(parent)
+	D.holder:SetWidth(w)
+	D.holder:Show()
+	Begin()
+	Looks.shown = { look = look }
+	local who = ns.Who and ns.Who()
+	Looks.spec = who and (ns.SpecValues and ns.SpecValues[who.spec] or who.spec) or ""
+	local sheet = Advisor.Effects(ex)
+	if sheet == nil and type(Advisor.WaitForStats) == "function" then Advisor.WaitForStats() end
+	local m = Looks.Model(ex, { sheet = sheet })
+	Looks.shown.model = m
+	local y
+	if look == "chips" then
+		y = Chips(m, ex, w, C)
+		y = y + Verdict(m, 0, y, w, C, false)
+	elseif look == "rpg" then
+		local ctx = ns.Context and ns.Context()
+		y = Rpg(m, ex, w, C, ctx and ctx.weights)
+		y = y + Verdict(m, 0, y, w, C, true)
+	else
+		y = Cards(m, ex, w, C)
+		y = y + Verdict(m, 0, y, w, C, true)
+	end
+	Finish()
+	D.holder:SetHeight(math.max(1, y))
+	Looks.shown.lines = Count("line")
+	return y
+end
+
+function Looks.Hide()
+	if D.holder then D.holder:Hide() end
+	for _, b in pairs(buttons) do b:Hide() end
+	Looks.shown = nil
+end

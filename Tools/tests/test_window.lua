@@ -699,7 +699,32 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(row.box:GetText(), "75s", "and shows it in coins")
 	row.plus:Click(); T.eq(NS.Get("maxSpend"), 1, "its plus steps up to a gold")
 	T.eq(row.box:GetText(), "1g", "shown again after the step")
-	NS.SetSetting("maxSpend", 0); row.Refresh(); T.eq(row.box:GetText(), "", "no limit: empty, the box's No Limit shows")
+	NS.SetSetting("maxSpend", 0); row.MoneyShow(); T.eq(row.box:GetText(), "", "no limit: empty, the box's No Limit shows")
+	-- (Daylight UI's options row: its own Refresh calls Update, which calls the item's update. The
+	-- money row's update must not call back into that Refresh: it looped to a stack overflow.)
+	for _, key in ipairs({ "maxPrice", "maxSpend" }) do
+		local item
+		for _, g in ipairs(NS.OptionsPages[1].groups) do
+			for _, it in ipairs(g.items) do if it.type == "custom" and it.build and it.label == (key == "maxPrice" and "Max Price per Item" or "Max Spend for All Slots") then item = it end end
+		end
+		T.check(item ~= nil, key .. ": the options page's money row")
+		local duiRow = _G.CreateFrame("Frame", nil, f)
+		local calls = 0
+		-- (Built first, then the row's own Refresh and Update put on it, as Daylight UI does.)
+		item.build(duiRow)
+		duiRow.Refresh = function() duiRow.Update() end
+		duiRow.Update = function()
+			calls = calls + 1
+			if calls > 50 then error("update ran " .. calls .. " times: a loop") end
+			item.update(duiRow)
+		end
+		NS.SetSetting(key, 2.5)
+		local ok, err = pcall(duiRow.Refresh)
+		T.check(ok, key .. ": Daylight UI's Refresh draws the row once, no loop (" .. tostring(err) .. ")")
+		T.eq(calls, 1, key .. ": update ran once")
+		T.eq(duiRow.box:GetText(), "2g 50s", key .. ": the box shows the amount")
+		NS.SetSetting(key, 0)
+	end
 	f.mode:Click(); T.eq(NS.Get("mode"), "biggest", "the Best Pick button switches")
 	local tabs, at = f.padTabs()
 	T.eq(at, 2, "LB / RB know which is on"); tabs[1]:Click(); T.eq(NS.Get("mode"), "perGold", "and switch it")
