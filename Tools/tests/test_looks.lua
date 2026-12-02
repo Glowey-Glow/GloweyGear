@@ -493,6 +493,11 @@ T.case("each look: the shoulders, the pair, the empty slot", function()
 			if look == "rpg" and not s.model.sheetSay then
 				-- (Lines from the stats would only repeat the Status rows: none.)
 				T.check(s.head and s.say and #s.say == 0, at .. ": a headline, and no line repeating Status")
+				-- (What is left, headline, price and buttons, starts one GAP under the panels: no blank band, no overlap.)
+				local low = 0
+				for _, p in ipairs(s.panels or {}) do low = math.max(low, p.y + p.h) end
+				T.eq(s.verdictBox and s.verdictBox.y, low + 8, at .. ": the verdict right under the panels")
+				T.eq(s.verdictBox and s.verdictBox.h, 12 + 13 + 6 + 6 + 26 + 12, at .. ": headline, price beside it, the button; nothing between")
 			else
 				T.check(s.head and s.say and #s.say >= 1 and #s.say <= 2, at .. ": a headline and one or two lines")
 			end
@@ -836,6 +841,35 @@ T.case("Trading Cards: the winner's ribbon stays inside the card and the detail"
 			T.check(b.y + b.h <= b.cardTop, width .. ": above the card's top line, never across it (" .. b.y + b.h .. " <= " .. b.cardTop .. ")")
 		end
 	end
+	panel.width = 720
+	w.set("advisorLook", nil)
+end)
+
+-- A long source label (a translation: "Recompensa de mision", "Recompense de quete") and the
+-- badge are wider than the pick's card together: the badge takes a row of its own above the
+-- label, never over it (seen measured in French, Spanish, Russian with Daylight UI's fonts).
+local function overlaps(a, b) return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h end
+T.case("Trading Cards: the winner's badge never covers the pick's label", function()
+	w.set("advisorLook", "cards")
+	local L, was = NS.L, rawget(NS.L, "In Bags")
+	for _, label in ipairs({ "In Bags", "A Source Label Long Enough To Meet It" }) do
+		rawset(L, "In Bags", label)
+		for _, width in ipairs({ 720, 560 }) do
+			open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)
+			panel.width = width
+			Advisor.Paint()
+			local b = Looks.shown.ribbonBox
+			local at = width .. ", " .. label
+			T.check(b and b.label, at .. ": a badge and its label")
+			if b and b.label then
+				T.check(not overlaps(b, b.label), at .. ": the badge clear of the label (" .. b.label.x + b.label.w .. " / " .. b.x .. ")")
+				T.check(b.x >= b.cardX and b.x + b.w <= b.cardX + b.cardW, at .. ": inside the card")
+				T.check(b.y + b.h <= b.cardTop and b.label.y + b.label.h <= b.cardTop, at .. ": both above the card's top line")
+				if label == "In Bags" then T.eq(b.stacked, false, at .. ": one row when they fit") end
+			end
+		end
+	end
+	rawset(L, "In Bags", was)
 	panel.width = 720
 	w.set("advisorLook", nil)
 end)

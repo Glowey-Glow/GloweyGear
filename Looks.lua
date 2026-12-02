@@ -755,6 +755,7 @@ end
 -- Trading Cards
 -- =============================================================================================
 local CARD_MIN, VS, GAP, PAD = 170, 34, 8, 10
+local BADGE_GAP = 8   -- the least room between the pick's label and the winner's badge on one row
 
 -- A stat row's parts: the number shown, its width, the change chip's width (0: none), and the
 -- width left for the name.
@@ -911,12 +912,20 @@ local function Cards(m, ex, w, C)
 		bw, bh = math.min(tw + 16, cw), th + 6
 	end
 	local lh = select(2, Measure("small", EquippedWord()))
-	local row = math.max(lh, across and bh or 0)
-	local ly = math.floor((row - lh) / 2)
+	-- (A label and badge too wide for one row, as "Recompensa de mision" beside "Ocupa una ranura" on
+	-- a 182 card: the badge on a row of its own above the label, both right where they were.)
+	local stack = badge and (Measure("small", rlabel) + BADGE_GAP + bw > cw) or false
+	local function LabelRow()
+		if stack then return bh + 2 + lh, bh + 2 end
+		local h = math.max(lh, bh)
+		return h, math.floor((h - lh) / 2)
+	end
+	local row, ly = lh, 0
+	if across then row, ly = LabelRow() end
 	local la = Txt("small", EquippedWord(), C.LABEL, lx, ly)
 	if across then Txt("small", rlabel, C.LABEL, rx, ly) end
 	local leftTop = math.max(TH(la) + ly, row) + 4
-	local badgeY = across and 0 or nil
+	local badgeY, labelY = across and 0 or nil, ly
 	-- What you have.
 	local leftH
 	local drawn = {}
@@ -944,10 +953,10 @@ local function Cards(m, ex, w, C)
 		local t = Txt("small", L["VS"], C.VALUE, math.floor((w - VS) / 2), vy + 4, VS, "CENTER")
 		Looks.shown.vs = t:GetText()
 		local ry = vy + 22 + GAP
-		local srow = math.max(lh, bh)
-		local rl = Txt("small", rlabel, C.LABEL, 0, ry + math.floor((srow - lh) / 2))
-		rightTop = ry + math.max(TH(rl), srow) + 4
-		badgeY = ry
+		local srow, sy = LabelRow()
+		local rl = Txt("small", rlabel, C.LABEL, 0, ry + sy)
+		rightTop = ry + math.max(TH(rl) + sy, srow) + 4
+		badgeY, labelY = ry, ry + sy
 	end
 	local newH = CardBody(newSide, rx, rightTop, cw, C, heights)
 	local tall = across and math.max(newH, leftH or newH) or newH
@@ -979,7 +988,8 @@ local function Cards(m, ex, w, C)
 		GoodBadge(rxr, badgeY, bw, bh, C)
 		Txt("body", badge, C.GOOD or C.VALUE, rxr + 8, badgeY + 3, bw - 16, "CENTER")
 		Looks.shown.ribbon = badge
-		Looks.shown.ribbonBox = { x = rxr, y = badgeY, w = bw, h = bh, cardX = rx, cardW = cw, cardTop = rightTop }
+		Looks.shown.ribbonBox = { x = rxr, y = badgeY, w = bw, h = bh, cardX = rx, cardW = cw, cardTop = rightTop,
+			label = { x = rx, y = labelY, w = Measure("small", rlabel), h = lh }, stacked = stack }
 	end
 	Looks.shown.winner = (m.win or m.empty) and "new" or nil
 	Looks.shown.stats, Looks.shown.colors = {}, {}
