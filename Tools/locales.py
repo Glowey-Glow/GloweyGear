@@ -4,8 +4,10 @@
 
 For each of the six languages: every L["..."] key the code uses has a line, no line is left over
 (a key the code no longer uses), and each translation has the same string.format holes as its
-English key, in the same order. Keys ending in "#few" (Russian's third plural form) may exist in
-ruRU.lua only. Exits 1 on any finding. Not part of the zip players download.
+English key, in the same order. The Auction House buttons (DISTINCT) read differently from each
+other in every language (one German and one Korean word once stood for both Scan and Search).
+Keys ending in "#few" (Russian's third plural form) may exist in ruRU.lua only.
+Exits 1 on any finding. Not part of the zip players download.
 """
 import glob
 import os
@@ -17,6 +19,7 @@ LANGS = ["deDE", "esES", "frFR", "koKR", "ruRU", "zhCN"]
 USE = re.compile(r'L\["((?:[^"\\]|\\.)*)"\]')
 LINE = re.compile(r'^L\["((?:[^"\\]|\\.)*)"\]\s*=\s*"((?:[^"\\]|\\.)*)"\s*$')
 HOLE = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]")
+DISTINCT = ["Scan the Auction House", "Search Auction House", "Search", "Stop Scan", "Resume Scan"]
 
 
 def used_keys():
@@ -61,6 +64,13 @@ def main():
             if not value.strip():
                 findings += 1
                 print("%s: empty: %s" % (lang, key))
+        seen = {}
+        for key in DISTINCT:
+            text = have.get(key)
+            if text is not None and text in seen:
+                findings += 1
+                print("%s: %r and %r both read %r" % (lang, seen[text], key, text))
+            seen.setdefault(text, key)
     print("%d keys in the code, %d languages, %d findings" % (len(used), len(LANGS), findings))
     sys.exit(1 if findings else 0)
 
