@@ -55,7 +55,8 @@ local function openChar(frame)
 end
 
 check("Gear on Daylight UI, its character window in use", ns.standalone == false and A.Mode() == "dui" and C.Follow.Ready(), A.Mode())
-local steps = ns.GuideNews[1].tour.steps
+local steps
+for _, n in ipairs(ns.GuideNews) do if n.version == "1.6.0" then steps = n.tour.steps end end
 local function step(title, kind)
 	for _, s in ipairs(steps) do if s.title == title and (kind == nil or s[kind]) then return s end end
 end

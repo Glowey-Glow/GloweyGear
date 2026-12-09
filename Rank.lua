@@ -125,6 +125,43 @@ local function place(row, maxPrice, minPct)
 	return "list"
 end
 
+-- Every row a slot could buy, for Max Spend for All Slots (Rank.Budget), kept apart from the
+-- shown list: that list is cut to the best `alternatives + 1` in the display order, so with
+-- Biggest Gain a cheap upgrade that fits the max spend may not be in it (the audit of
+-- 2026-12-08). Only the rows no other row beats on both price and gain can ever be a slot's
+-- buy, so only those are kept: `front` holds them, cheapest first. A row is beaten by one at
+-- most as dear with at least the gain (on a full tie, by the lower key), so the set is the
+-- same whatever order the rows come in.
+local function beats(f, r)
+	if f.price > r.price or f.gain < r.gain then return false end
+	return f.price < r.price or f.gain > r.gain or f.key < r.key
+end
+
+local function toFront(fronts, row)
+	local front = fronts[row.group]
+	if not front then
+		front = {}
+		fronts[row.group] = front
+	end
+	for i = 1, #front do
+		if beats(front[i], row) then return end
+	end
+	local j = 0
+	for i = 1, #front do
+		if not beats(row, front[i]) then
+			j = j + 1
+			front[j] = front[i]
+		end
+	end
+	for i = #front, j + 1, -1 do front[i] = nil end
+	local at = #front + 1
+	while at > 1 and front[at - 1].price > row.price do
+		front[at] = front[at - 1]
+		at = at - 1
+	end
+	front[at] = row
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Arrange: filter, order, group (the full, exact arrangement)
 -- ---------------------------------------------------------------------------------------------
@@ -134,7 +171,9 @@ function Rank.Arrange(rows, opts)
 	local minPct = tonumber(opts.minPct) or 0
 	local keep = tonumber(opts.alternatives) or 10
 	local order = opts.mode == "biggest" and biggest or perGold
-	local view = { groups = {}, over = {}, listed = 0 }
+	-- (over: per slot, the biggest-gain row only the max price hides; overLow: the cheapest such
+	-- row, the price that "Raise it to" names.)
+	local view = { groups = {}, over = {}, overLow = {}, front = {}, listed = 0 }
 
 	for i = 1, #rows do
 		local row = rows[i]
@@ -142,6 +181,8 @@ function Rank.Arrange(rows, opts)
 		if where == "over" then
 			local o = view.over[row.group]
 			if not o or biggest(row, o) then view.over[row.group] = row end
+			local lo = view.overLow[row.group]
+			if not lo or row.price < lo.price then view.overLow[row.group] = row end
 		elseif where then
 			row.value = Rank.Value(row.gain, row.price, opts.level)
 			local list = view.groups[row.group]
@@ -150,6 +191,7 @@ function Rank.Arrange(rows, opts)
 				view.groups[row.group] = list
 			end
 			list[#list + 1] = row
+			toFront(view.front, row)
 		end
 	end
 
@@ -167,8 +209,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Rank.Budget(view, budget) -> view   budget in copper (0 or nil: the view as it is)
 -- What every slot's pick costs together is kept within `budget`: the picks that give the most
--- gain for the gold, slot by slot. A slot's choices are its rows (each within Max Price per
--- Item already) or nothing; the answer is the classic "one choice per slot" fill:
+-- gain for the gold, slot by slot. A slot's choices are every row it could buy (view.front, not
+-- only the shown list; each within Max Price per Item already) or nothing; the answer is the classic "one choice per slot" fill:
 --   1. Per slot, only the rows worth having: cheapest first, each one a bigger gain than every
 --      cheaper one (a dearer row that gains less is never the better buy), then only those on
 --      the upper hull (each step up costs more per point of gain than the one before), so a
@@ -213,9 +255,11 @@ end
 function Rank.Budget(view, budget)
 	budget = tonumber(budget) or 0
 	if budget <= 0 or type(view) ~= "table" or type(view.groups) ~= "table" then return view end
+	-- (Every row the slot could buy when the view kept them, view.front; else the shown list.)
+	local pools = type(view.front) == "table" and view.front or view.groups
 	local hulls, fronts, steps = {}, {}, {}
 	for group, list in pairs(view.groups) do
-		local hull, front = Hull(list)
+		local hull, front = Hull(pools[group] or list)
 		hulls[group], fronts[group] = hull, front
 		for i, row in ipairs(hull) do
 			local prev = hull[i - 1]
@@ -254,19 +298,24 @@ function Rank.Budget(view, budget)
 			pick[group] = best
 		end
 	end
-	local out = { groups = {}, over = view.over, listed = 0,
-		spend = { budget = budget, spent = budget - left, cut = {}, nCut = 0 } }
+	-- (cut: a left-out slot's best row; cutLow: its cheapest, the price "Raise it to" names.)
+	local out = { groups = {}, over = view.over, overLow = view.overLow, front = view.front, listed = 0,
+		spend = { budget = budget, spent = budget - left, cut = {}, cutLow = {}, nCut = 0 } }
 	for group, list in pairs(view.groups) do
 		local chosen = pick[group]
 		if chosen then
+			-- (The pick may be a row the shown list had cut: the list keeps its length.)
 			local copy = { chosen }
 			for _, row in ipairs(list) do
-				if row ~= chosen then copy[#copy + 1] = row end
+				if row ~= chosen and #copy < math.max(#list, 1) then copy[#copy + 1] = row end
 			end
 			out.groups[group] = copy
 			out.listed = out.listed + #copy
 		elseif list[1] then
 			out.spend.cut[group] = list[1]
+			local low = list[1]
+			for _, row in ipairs(fronts[group] or list) do if row.price < low.price then low = row end end
+			out.spend.cutLow[group] = low
 			out.spend.nCut = out.spend.nCut + 1
 		end
 	end
@@ -291,7 +340,7 @@ function Rank.Live(opts)
 		maxPrice = tonumber(opts.maxPrice) or 0, minPct = tonumber(opts.minPct) or 0,
 		keep = (tonumber(opts.alternatives) or 10) + 1, level = opts.level, mode = opts.mode,
 		order = opts.mode == "biggest" and biggest or perGold,
-		groups = {}, over = {}, changed = false, stale = false,
+		groups = {}, over = {}, overLow = {}, front = {}, changed = false, stale = false,
 	}, Live)
 end
 
@@ -304,6 +353,11 @@ function Live:Offer(row)
 			self.over[row.group] = row
 			self.changed = true
 		end
+		local lo = self.overLow[row.group]
+		if not lo or row.price < lo.price then
+			self.overLow[row.group] = row
+			self.changed = true
+		end
 		return
 	end
 	row.value = Rank.Value(row.gain, row.price, self.level)
@@ -312,6 +366,7 @@ function Live:Offer(row)
 		list = {}
 		self.groups[row.group] = list
 	end
+	toFront(self.front, row)
 	local n, order = #list, self.order
 	if n >= self.keep and not order(row, list[n]) then return end   -- below everything kept
 	local at = n + 1
@@ -329,7 +384,7 @@ end
 -- its going may let another row in, so the slot is offered all its rows afresh (a pass over
 -- the upgrades, a few thousand at most, comparing only that slot's). Other slots are untouched.
 function Live:Regroup(group, rows)
-	self.groups[group], self.over[group] = nil, nil
+	self.groups[group], self.over[group], self.overLow[group], self.front[group] = nil, nil, nil, nil
 	for i = 1, #rows do
 		if rows[i].group == group then self:Offer(rows[i]) end
 	end
@@ -353,20 +408,22 @@ function Live:View(rows)
 		local view = Rank.Arrange(rows, { mode = self.mode, maxPrice = self.maxPrice, minPct = self.minPct,
 			level = self.level, alternatives = self.keep - 1 })
 		-- (Kept, so the next View is this arrangement and not the one from before.)
-		self.groups, self.over = view.groups, view.over
+		self.groups, self.over, self.overLow, self.front = view.groups, view.over, view.overLow, view.front
 		return view
 	end
 	local dirty = self.dirty
 	if dirty and rows then
 		self.dirty = nil
-		for group in pairs(dirty) do self.groups[group], self.over[group] = nil, nil end
+		for group in pairs(dirty) do
+			self.groups[group], self.over[group], self.overLow[group], self.front[group] = nil, nil, nil, nil
+		end
 		for i = 1, #rows do
 			if dirty[rows[i].group] then self:Offer(rows[i]) end
 		end
 	end
 	local listed = 0
 	for _, list in pairs(self.groups) do listed = listed + #list end
-	return { groups = self.groups, over = self.over, listed = listed }
+	return { groups = self.groups, over = self.over, overLow = self.overLow, front = self.front, listed = listed }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -528,13 +585,14 @@ function Rank.Job(ctx, opts)
 end
 
 -- Weighed from the saved facts alone: no game call. Returns true when the item is worth a look.
-local function worth(self, classID, subclassID, equipLoc, minLevel)
+local function worth(self, link, classID, subclassID, equipLoc, minLevel)
 	if not ns.Stats.GEAR[equipLoc] then
 		self.filtered.notgear = self.filtered.notgear + 1
 		return false
 	end
 	local f = self.facts
 	f.classID, f.subclassID, f.equipLoc, f.minLevel = classID, subclassID, equipLoc, minLevel or 0
+	f.id = ns.Stats.ItemID(link)   -- (for the item's own class or race limit)
 	local usable, reason = ns.Score.Usable(f, self.ctx, self.ctx)
 	if usable then return true end
 	if reason == "level" then
@@ -547,7 +605,7 @@ end
 
 function Job:Add(link, price, classID, subclassID, equipLoc, minLevel, checkedAt)
 	if type(link) ~= "string" or type(price) ~= "number" or price <= 0 then return end
-	if equipLoc ~= nil and not worth(self, classID, subclassID, equipLoc, minLevel) then return end
+	if equipLoc ~= nil and not worth(self, link, classID, subclassID, equipLoc, minLevel) then return end
 	local n = self.n + 1
 	self.links[n], self.prices[n], self.n = link, price, n
 	if checkedAt then self.checked[link] = checkedAt end
@@ -775,7 +833,7 @@ function Job:Expire(now, ms)
 	return n
 end
 
--- Gives up everything still parked (the wait is over for good).
+-- Gives up everything still parked (the wait is over for good). (Called by the tests only.)
 function Job:GiveUp()
 	local n = 0
 	for itemID in pairs(self.parked) do n = n + release(self, itemID, false) end

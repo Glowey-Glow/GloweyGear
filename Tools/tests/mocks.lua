@@ -26,6 +26,7 @@ WORLD = {
 	worn = {},           -- [slot] = link
 	bags = {},           -- { link, ... }
 	speed = {},          -- "<id>:<roll>" -> seconds
+	usual = {},          -- weapon subclass -> its usual one-hand speed, seconds (Game.ItemSpeed)
 	effects = {},        -- "<id>:<roll>" -> { equip, use, proc } tooltip effect lines; absent = the game cannot say
 	calls = {},          -- function name -> times called
 	requested = {},      -- item IDs the plugin asked the game to load, in order
@@ -100,9 +101,22 @@ function Game.ItemFacts(link)
 	return it.ilvl, it.bind
 end
 
-function Game.ItemSpeed(link)
+-- (The usual one-hand speed of the item's type: WORLD.usual[subclassID], as Data/Speeds.lua gives it.)
+function Game.ItemSpeed(link, subclassID)
 	local id = ident(link)
-	return id and WORLD.speed[id] or nil
+	local speed = id and WORLD.speed[id] or nil
+	if not speed then return nil end
+	return speed, subclassID and WORLD.usual[subclassID] or nil
+end
+
+-- (An item's Bonus Armor, as the real call reads it: NS.BonusArmor by item ID, which a test fills
+-- or loads from the real Data/BonusArmor.lua.)
+function Game.ItemBonusArmor(link)
+	local data = NS.BonusArmor
+	if type(data) ~= "table" then return nil end
+	local id = type(link) == "number" and link or tonumber(tostring(link):match("item:(%d+)") or "")
+	local amount = id and data[id]
+	return type(amount) == "number" and amount > 0 and amount or nil
 end
 
 function Game.ItemEffects(link)
@@ -131,6 +145,8 @@ function Game.ItemCached(link)
 end
 function Game.Time() return WORLD.clock / 1000 end
 function Game.Class() return WORLD.class end
+-- WORLD.race: ChrRaces.ID, nil = the game cannot say.
+function Game.RaceID() return WORLD.race end
 function Game.Level() return WORLD.level end
 function Game.Trees()
 	called("Trees")
@@ -271,7 +287,7 @@ end
 
 -- Starts a case from nothing: no items cached, nothing worn or carried.
 function T.reset()
-	WORLD.items, WORLD.worn, WORLD.bags, WORLD.speed, WORLD.effects = {}, {}, {}, {}, {}
+	WORLD.items, WORLD.worn, WORLD.bags, WORLD.speed, WORLD.effects, WORLD.usual = {}, {}, {}, {}, {}, {}
 	WORLD.combat, WORLD.clock, WORLD.hitMod, WORLD.quest = false, 0, nil, nil
 	WORLD.guid, WORLD.name, WORLD.realm, WORLD.realmID, WORLD.faction = "Player-4407-00ABCDEF", "Tester", "Test Realm", nil, "Alliance"
 	WORLD.class, WORLD.level, WORLD.trees, WORLD.skills, WORLD.spells = "WARRIOR", 60, nil, nil, {}
@@ -279,6 +295,7 @@ function T.reset()
 	WORLD.calls, WORLD.requested, WORLD.noCacheCall = {}, {}, nil
 	WORLD.professions, WORLD.professionNames = nil, nil
 	NS.ItemSkill = nil
+	NS.ItemClass, NS.ItemRace, NS.ClassBit, WORLD.race = nil, nil, nil, nil
 	if NS.Stats then
 		NS.Stats.Forget()
 		NS.Stats.unknown = {}
@@ -317,14 +334,14 @@ end
 -- T.libs(load, "late") (Items, Settings, AH, Handover: before Core.lua). load(rel) runs one file
 -- as the addon's. (Each keeps its state in its one global, so a test that boots the plugin again
 -- starts them fresh too.)
-T.LIBS = { "GloweyLocale", "GloweyText", "GloweyItems", "GloweySettings", "GloweyAH", "GloweyHandover", "GloweyAHBusy" }
+T.LIBS = { "GloweyLocale", "GloweyText", "GloweyItems", "GloweySettings", "GloweyAH", "GloweyHandover", "GloweyAHBusy", "GloweyDock" }
 function T.libs(load, phase)
 	if phase == "early" then
 		for _, g in ipairs(T.LIBS) do rawset(_G, g, false) end
 		load("Libs/GloweyLib/Locale.lua")
 		load("Libs/GloweyLib/Text.lua")
 	else
-		for _, lib in ipairs({ "Items", "Settings", "AH", "Handover" }) do load("Libs/GloweyLib/" .. lib .. ".lua") end
+		for _, lib in ipairs({ "Items", "Settings", "AH", "Handover", "Dock" }) do load("Libs/GloweyLib/" .. lib .. ".lua") end
 	end
 end
 
@@ -383,6 +400,7 @@ function T.world()
 		function f:IsShown() return self.shown end
 		function f:IsVisible() return self.shown end
 		function f:GetParent() return self.parent end
+		function f:SetParent(p) self.parent = p end
 		function f:SetText(text) self.words = text end
 		function f:GetText() return self.words end
 		function f:SetPoint(...) self.points[#self.points + 1] = { ... } end

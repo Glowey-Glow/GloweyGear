@@ -457,4 +457,70 @@ T.case("the character sheet (the Gear Advisor's What It Does for You): each call
 	issecretvalue = nil
 end)
 
+-- Weapon speed is the client's own (ItemSparse.ItemDelay, shipped as Data/Speeds.lua): the real
+-- file, read by the real Game.ItemSpeed. Expected values from the local export of build 71309
+-- (tools/gamedata/gd.py item <id>). Before 2026-12-08 Game.ItemSpeed always answered nil.
+T.case("weapon speed from the client's item table", function()
+	local handle = assert(io.open(ADDON_ROOT .. "/Game.lua", "r"))
+	local source = handle:read("*a")
+	handle:close()
+	local ns = {}
+	local text = assert(io.open(ADDON_ROOT .. "/Libs/GloweyLib/Text.lua", "r"))
+	assert(loadstring(text:read("*a"), "@Text.lua"))("GloweyGear", ns)
+	text:close()
+	local data = assert(io.open(ADDON_ROOT .. "/Data/Speeds.lua", "r"))
+	assert(loadstring(data:read("*a"), "@Speeds.lua"))("GloweyGear", ns)
+	data:close()
+	assert(loadstring(source, "@Game.lua"))("GloweyGear", ns)
+	local G = ns.Game
+	local s, usual = G.ItemSpeed("|cffa335ee|Hitem:12784::::::::60:::::|h[Arcanite Reaper]|h|r", 1)
+	T.near(s, 3.8, "Arcanite Reaper: 3.80 (ItemDelay 3800)"); T.eq(usual, nil, "a two-hander's type has no usual one-hand speed")
+	s, usual = G.ItemSpeed("item:2163", 15)
+	T.near(s, 1.8, "Shadowblade, a dagger: 1.80"); T.near(usual, 1.6, "daggers: 1.60 usual")
+	s, usual = G.ItemSpeed("item:19019:::::::::::1:1234", 7)
+	T.near(s, 1.9, "Thunderfury, with a bonus ID in its link: 1.90"); T.near(usual, 2.1, "one-handed swords: 2.10 usual")
+	T.near((G.ItemSpeed(12590)), 1.7, "Felstriker by item ID: 1.70")
+	T.eq(G.ItemSpeed("item:2589"), nil, "not a weapon: nil")
+	T.eq(G.ItemSpeed("item:99999999"), nil, "an item the client did not have: nil")
+	T.eq(ns.WeaponSpeed.usual[4], 2.2, "one-handed maces: 2.20"); T.eq(ns.WeaponSpeed.usual[0], 2.1, "axes: 2.10")
+	T.eq(ns.WeaponSpeed.usual[13], 2.0, "fist weapons: 2.00")
+end)
+
+-- Bonus Armor is the client's own (ItemSparse stat 50 x RandPropPoints, shipped as Data/BonusArmor.lua):
+-- the real file, read by the real Game.ItemBonusArmor. 3844 = 120 matches the game (2026-12-08: its
+-- armor figure 358 = 238 base + 120); the others are the formula's (tools/gamedata/gd.py item <id>).
+T.case("Bonus Armor from the client's item table", function()
+	local ns = {}
+	local text = assert(io.open(ADDON_ROOT .. "/Libs/GloweyLib/Text.lua", "r"))
+	assert(loadstring(text:read("*a"), "@Text.lua"))("GloweyGear", ns)
+	text:close()
+	local data = assert(io.open(ADDON_ROOT .. "/Data/BonusArmor.lua", "r"))
+	assert(loadstring(data:read("*a"), "@BonusArmor.lua"))("GloweyGear", ns)
+	data:close()
+	local handle = assert(io.open(ADDON_ROOT .. "/Game.lua", "r"))
+	assert(loadstring(handle:read("*a"), "@Game.lua"))("GloweyGear", ns)
+	handle:close()
+	local G = ns.Game
+	T.eq(G.ItemBonusArmor("|cff0070dd|Hitem:3844::::::::36:::::|h[Green Iron Hauberk]|h|r"), 120, "Green Iron Hauberk: 120")
+	T.eq(G.ItemBonusArmor("item:5459"), 10, "Defender Axe (Uncommon one-hand, item level 13): 10")
+	T.eq(G.ItemBonusArmor(943), 260, "Warden Staff (Epic two-hand, item level 48): 260")
+	T.eq(G.ItemBonusArmor("item:868"), 100, "Ardent Custodian (Epic main hand, item level 43): 100")
+	T.eq(G.ItemBonusArmor("item:252457"), 58, "Defender's Leather Kilt: 57.88 rounds to 58")
+	T.eq(G.ItemBonusArmor("item:2589"), nil, "no Bonus Armor: nil")
+	local n = 0
+	for _ in pairs(ns.BonusArmor) do n = n + 1 end
+	T.eq(n, 419, "every item of build 71309 with stat 50")
+end)
+
+T.case("the race ID (for an item's race limit)", function()
+	UnitRace = function(unit) if unit == "player" then return "Taure", "Tauren", 6 end end
+	T.eq(load().RaceID(), 6, "UnitRace's third return")
+	UnitRace = function() return "x", "x", {} end
+	issecretvalue = function(v) return type(v) == "table" end
+	T.eq(load().RaceID(), nil, "a secret: nothing")
+	UnitRace = function() error("boom") end
+	T.eq(load().RaceID(), nil, "a raise: nothing")
+	issecretvalue = nil
+end)
+
 return T.done()

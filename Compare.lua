@@ -167,13 +167,15 @@ local WEAPONS = { MAINHAND = true, TWOHAND = true, OFFHAND = true }
 local ONE_HAND = "INVTYPE_WEAPON"
 
 -- A one-hand weapon's score when it is held in the off hand: the same stats, with its damage
--- per second (and swing time) counted by the off-hand weights instead of the main-hand ones.
+-- per second (and its speed against the usual for its type, Score.SpeedWorth) counted by the
+-- off-hand weights instead of the main-hand ones.
 local function offScore(rec, weights, mainScore)
 	local s = rec.stats
-	local dps, speed = s.MH_DPS or 0, s.MH_SPEED or 0
-	return mainScore
-		- dps * (weights.MH_DPS or 0) + dps * (weights.OH_DPS or 0)
-		- speed * (weights.MH_SPEED or 0) + speed * (weights.OH_SPEED or 0)
+	local dps = s.MH_DPS or 0
+	local off = dps * (weights.OH_DPS or 0)
+	local p, slow = weights.OH_SPEED, s.MH_SLOW
+	if p and p ~= 0 and slow then off = off + dps * (weights.OH_DPS or 0) * p / 100 * -slow end
+	return mainScore - dps * (weights.MH_DPS or 0) - ns.Score.SpeedWorth(s, weights, "MH") + off
 end
 
 -- What an outfit's total hit is worth: `hit` percent of melee or ranged hit and `spell`

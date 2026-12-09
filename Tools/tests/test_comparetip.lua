@@ -7,8 +7,12 @@
 -- Daylight UI it is our own GloweyGearCompareTip, which steps aside (alpha 0) instead. Its side:
 -- away from the game's comparison, else away from the window (main.gloweySide), else room.
 -- (The stand-ins follow Blizzard_GameTooltip/Mainline/GameTooltip.xml:109-146 for the template's
--- CompareHeader, TooltipComparisonManager.lua:31-45 / :148-176 for Clear and RefreshItems, and
--- TooltipComparisonDocumentation.lua:24-40 for the delta.)
+-- CompareHeader, TooltipComparisonManager.lua:31-45 / :148-176 for Clear and RefreshItems,
+-- TooltipComparisonDocumentation.lua:24-40 for the delta, and TooltipDataHandler.lua:141-150 /
+-- TooltipDataRules.lua:168-175 for the order: an item tooltip's fill runs the game's own
+-- FinalizeItemTooltip (which compares or clears) and then every addon's post-call.)
+-- Nothing may hooksecurefunc the game's manager (the owner's decision of 2026-12-08): every call
+-- to it is kept, and it wraps nothing.
 -- luacheck: ignore 111 112 113 121 122 212
 setmetatable(_G, nil)
 
@@ -18,6 +22,24 @@ local function read(rel)
 	handle:close()
 	return source
 end
+
+-- The game's post-calls (TooltipDataProcessor.AddTooltipPostCall) and its item type.
+local posts = {}
+Enum = { TooltipDataType = { Item = 0 } }
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) posts[#posts + 1] = { kind = kind, fn = fn } end }
+local function post(tooltip)
+	for _, p in ipairs(posts) do if p.kind == 0 then p.fn(tooltip, { type = 0 }) end end
+end
+local secureHooks = {}
+function hooksecurefunc(_, key) secureHooks[#secureHooks + 1] = tostring(key) end
+local timers = {}
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local function nextFrame()
+	local due = timers
+	timers = {}
+	for _, fn in ipairs(due) do fn() end
+end
+geterrorhandler = function() return function(err) error(err, 0) end end
 
 -- A frame or tooltip: points, shown state, lines; the template's CompareHeader when asked for.
 local function frame(template)
@@ -45,6 +67,7 @@ local function frame(template)
 		self.link = link
 		self.fills = (self.fills or 0) + 1
 		if self.CompareHeader then self.CompareHeader:Hide() end   -- (OnTooltipCleared)
+		post(self)   -- (an item filled: the addons' post-calls)
 	end
 	if template == "ShoppingTooltipTemplate" then
 		local h = { shown = false }
@@ -84,7 +107,7 @@ main.shoppingTooltips = { S1, S2 }
 -- The game's comparison manager: RefreshItems fills the shopping tooltips again where they stand
 -- (compareInfo.item is the piece shown, by guid when worn); Clear hides both, only when it was
 -- comparing for that tooltip.
-TooltipComparisonManager = { RefreshItems = function() end }
+TooltipComparisonManager = { RefreshItems = function() end, CompareItem = function() end }
 function TooltipComparisonManager:Clear(tooltip)
 	if self.tooltip and (self.tooltip == tooltip or not tooltip) then
 		self.compareInfo = nil
@@ -107,17 +130,24 @@ local Tip = ns.CompareTip
 local tip
 
 local function side(f) f = f or tip; return f.points[1] and f.points[1][1] end
--- The game shows its own comparison of `link` in S1 (on the right of main), as CompareItem does.
+-- The item's tooltip filled with Shift held: the game's FinalizeItemTooltip compares (RefreshItems
+-- fills its comparison: `link` in S1, on the right of main), then the addons' post-calls run.
 local function gameShows(link, info, both)
 	M.tooltip, M.compareInfo = main, info or { item = { hyperlink = link } }
 	S1:SetOwner(main); S2:SetOwner(main)
 	S1:SetHyperlink(link); S1.shown, S1.left = true, 900
 	S2.shown = both and true or false
 	if both then S2:SetHyperlink(both); S2.left = 1200 end
-	M:RefreshItems()
+	post(main)
 end
+-- Filled again, Shift still held (the next row): compared again where it stands, then post-calls.
+local function compareAgain()
+	post(main)
+end
+-- Filled without Shift: FinalizeItemTooltip clears (Clear), then the post-calls.
 local function gameGoes()
 	M:Clear(main)
+	post(main)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -182,14 +212,14 @@ T.case("Shift held, item to item: the game fills its comparison again without hi
 	T.eq(tip.alpha, 1, "a different piece: ours shows")
 	-- Next row, Shift still held: no OnShow, only RefreshItems with the worn boots.
 	M.compareInfo = { item = { guid = "Item-worn-boots" } }
-	M:RefreshItems()
+	compareAgain()
 	T.eq(tip.alpha, 0, "the game's now shows the same boots (by guid): ours steps aside")
 	M.compareInfo = { item = { hyperlink = "item:7" }, additionalItems = { { hyperlink = "item:100" } } }
-	M:RefreshItems()
+	compareAgain()
 	T.eq(tip.alpha, 0, "the same piece as the game's second one")
 	M.compareInfo = { item = { hyperlink = "item:7" } }
 	S1.link = "item:7"
-	M:RefreshItems()
+	compareAgain()
 	T.eq(tip.alpha, 1, "and back when it isn't")
 	gameGoes()
 end)
@@ -235,7 +265,7 @@ T.case("with Daylight UI: ours fills ShoppingTooltip1 when the game's comparison
 	Tip.Place(main)
 	T.eq(S1.fills, fills, "the row's UpdateTooltip only places it: no fill")
 	-- The item's tooltip filled again without Shift: the game's Clear runs, as a no-op.
-	M:Clear(main)
+	gameGoes()
 	T.eq(S1.fills, fills, "the game's Clear with nothing of its own up changes nothing")
 	T.check(S1:IsShown(), "ours stays")
 end)
@@ -270,8 +300,24 @@ T.case("with Daylight UI, the game's comparison shows a different piece: ours in
 	T.check(not tip:IsShown(), "our own tooltip not used")
 	-- Item to item with Shift held: the game fills its own again; ours is filled again at once.
 	S2.shown = false   -- (AnchorShoppingTooltips(primary, false) hides the second)
-	M:RefreshItems()
+	compareAgain()
 	T.check(S2:IsShown() and S2.link == "item:100", "ours back in ShoppingTooltip2 in the same frame")
+	-- Its CycleItem (a key): it fills its comparison again with no fill of the item's tooltip; here
+	-- its second tooltip now shows our piece: ours steps out a frame later, the game's stays
+	M.compareInfo = { item = { hyperlink = "item:999" }, additionalItems = { { hyperlink = "item:100" } } }
+	S2:SetHyperlink("item:100")
+	S2.shown, S2.left = true, 1200
+	local gameFills = S2.fills
+	nextFrame()
+	T.check(S2:IsShown() and S2.link == "item:100", "the game's own second tooltip stays")
+	T.eq(S2.fills, gameFills, "not filled again by us")
+	T.check(not tip:IsShown(), "and ours is not shown twice")
+	-- cycled back to one piece, not ours: ours back in ShoppingTooltip2 a frame later
+	M.compareInfo = { item = { hyperlink = "item:999" } }
+	S1:SetHyperlink("item:999")
+	S2.shown = false
+	nextFrame()
+	T.check(S2:IsShown() and S2.link == "item:100" and S2.owner == main, "ours back in ShoppingTooltip2")
 	-- The game takes both (two rings), neither ours: our own tooltip, on the other side.
 	gameShows("item:998", nil, "item:997")
 	T.eq(S2.link, "item:997", "ShoppingTooltip2 is the game's now")
@@ -341,6 +387,11 @@ T.case("secret edges (a secret-anchored tooltip on this client): no error, the d
 	S1.left = 900
 	Tip.Hide()
 	issecretvalue = nil
+end)
+
+T.case("no hook on the game's comparison manager (the owner's decision of 2026-12-08)", function()
+	T.eq(#secureHooks, 0, "no hooksecurefunc: " .. table.concat(secureHooks, ","))
+	T.eq(#posts, 1, "one post-call, on item tooltips")
 end)
 
 return T.done()

@@ -6,9 +6,12 @@
 --   Spec.Info(class, key)                 -> the spec's table from the data, or nil
 --   Spec.Detect(class, trees, last)       -> key, how      how: "talents" | "default" | "last"
 --   Spec.Resolve(class, choice, trees, last) -> key, how   how also: "chosen"; nil when no weights
+--                                            (choice "CUSTOM" gives Spec.CUSTOM, "chosen")
 --   Spec.Weights(class, key, level)       -> { STR = 1, ... } | nil   (Glowey's recommendation)
 --   Spec.Effective(class, key, level)     -> weights, custom count    (the player's own on top)
 --   Spec.Touched()                        -> the player's own weights changed: build again
+--   Spec.CustomBase(class, trees, last)   -> the spec Custom's untouched stats follow, or nil
+--   Spec.CustomWeights(class, level, trees, last) -> weights, count set, base   (Custom: see below)
 --   Spec.OffHandFactor(class, key, level, rank) -> what the off-hand weight is multiplied by for
 --                                            that rank of the class's off-hand talent, or nil
 --   Spec.OffHand(class, key, level, weights) -> weights, info   (the talent read through ns.Game)
@@ -60,9 +63,15 @@ local function checkWeights(w, where)
 	return w
 end
 
+-- The key of the player's own Custom weights in every place a spec key goes (the Spec picker,
+-- who.spec, the editor). Reserved: data can never name a spec so.
+local CUSTOM = "CUSTOM"
+Spec.CUSTOM = CUSTOM
+
 local function checkSpec(class, key, s)
 	local at = class .. "." .. tostring(key)
 	if type(key) ~= "string" or not key:match("^[A-Z_]+$") then return at .. ": the spec key must be upper-case letters and _" end
+	if key == CUSTOM then return at .. ": CUSTOM is the player's own weights, not a spec" end
 	if type(s) ~= "table" then return at .. " is not a table" end
 	if s.tab ~= 1 and s.tab ~= 2 and s.tab ~= 3 then return at .. ": tab must be 1, 2 or 3" end
 	if s.role ~= nil and not ROLES[s.role] then return at .. ": unknown role" end
@@ -88,6 +97,108 @@ local function checkSpec(class, key, s)
 	return nil
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Weapon speed: Glowey's preference for the dual-wield specs
+-- ---------------------------------------------------------------------------------------------
+-- What the MH_SPEED / OH_SPEED weights mean is in Score.lua (WEAPON SPEED): percent of the hand's
+-- DPS worth per second slower (main hand) or faster (off hand) than usual for the weapon's type.
+-- Added to a spec's recommendation at every level unless the data names the key itself; a player
+-- sets either to 0 on the Stat Weights page to turn it off (Custom has the same two boxes).
+--
+-- DERIVED from the client's own data (build 71309, the local export):
+--   * slower main hand: the specials these specs press add the main hand's "normal weapon damage"
+--     (spell text and SpellEffect 121/31): Sinister Strike 1752, Backstab 53 and Ambush 8676 ("Requires
+--     a dagger in the main hand"), Hemorrhage 16511, Whirlwind 1680, Overpower 7384. A weapon's
+--     damage roll is DPS x speed (ItemDamage x ItemDelay), so at equal DPS the slower one adds more
+--     with each special; white damage per second does not change with speed.
+--   * faster off hand for rogues: rogue poisons roll per hit (Instant Poison 8679: "Each strike has
+--     a ... chance"), so at equal DPS a faster off hand lands more of them.
+-- CHOSEN (design, not in the client):
+--   * the sizes: 10 for a rogue's main hand (Sinister Strike costs 45 energy, SpellPower; energy
+--     comes back at a server-side rate, so how often it lands is an estimate), 6 for a warrior's
+--     (Whirlwind's 10-second cooldown, SpellCooldowns, is the main weapon-damage special next to
+--     Bloodthirst, which scales with attack power only), 5 for a rogue's off hand. At these sizes a
+--     sword 0.5 seconds slower than usual is worth 5% more of its DPS: DPS stays the measure;
+--   * no off-hand preference for Assassination (its Mutilate, spell 1329, "attacks with both weapons",
+--     which favors a slow off hand, against poisons, which favor a fast one) or for Fury (Whirlwind
+--     hits with both weapons against per-hit rage and Flurry);
+--   * no preference for two-handers, ranged weapons or other specs. Enhancement shamans: the client's
+--     Stormstrike 17364 adds weapon damage too, but no talent of the client teaches a shaman Dual
+--     Wield and their usual weapon is a two-hander.
+Spec.SPEED_PREF = {
+	ROGUE = {
+		ASSASSINATION = { MH_SPEED = 10 },
+		COMBAT = { MH_SPEED = 10, OH_SPEED = 5 },
+		SUBTLETY = { MH_SPEED = 10, OH_SPEED = 5 },
+		LEVELING = { MH_SPEED = 10, OH_SPEED = 5 },
+	},
+	WARRIOR = {
+		FURY = { MH_SPEED = 6 },
+		LEVELING = { MH_SPEED = 6 },
+	},
+}
+
+-- The spec as the data has it, or a copy whose level 60 weights (and so every bracket's: Spec.Weights
+-- lays a bracket over them) carry the speed preference. The data table itself is never changed.
+local function withSpeed(class, key, s)
+	local pref = Spec.SPEED_PREF[class] and Spec.SPEED_PREF[class][key]
+	if not pref then return s end
+	local copy, weights = {}, {}
+	for k, v in pairs(s) do copy[k] = v end
+	for k, v in pairs(s.weights) do weights[k] = v end
+	for k, v in pairs(pref) do
+		if weights[k] == nil then weights[k] = v end
+	end
+	copy.weights = weights
+	return copy
+end
+
+-- Bonus Armor follows Armor. The stat call gives an item's armor with its Bonus Armor inside
+-- (Stats.SplitArmor takes it back out), so a weights table that weighs ARMOR and does not name
+-- BONUS_ARMOR weighs the bonus as it always did: as armor. Only a number set for Bonus Armor
+-- (in the data, or by the player) gives it a weight of its own.
+-- Spec.FollowArmor(w, own): after `own` (the player's numbers) was laid over w, w's BONUS_ARMOR
+-- is w.ARMOR again when own set Armor but not Bonus Armor, or when w has none yet. Changes w in place.
+function Spec.FollowArmor(w, own)
+	if type(w) ~= "table" then return w end
+	own = type(own) == "table" and own or NONE
+	if finite(own.BONUS_ARMOR) and own.BONUS_ARMOR >= 0 then return w end
+	if own.ARMOR ~= nil or w.BONUS_ARMOR == nil then w.BONUS_ARMOR = w.ARMOR end
+	return w
+end
+
+-- The spec with Bonus Armor following Armor in its level 60 weights and each bracket that weighs
+-- Armor (a copy when anything changes: the data table itself is never changed).
+local function withBonusArmor(s)
+	local function follows(w) return w.ARMOR ~= nil and w.BONUS_ARMOR == nil end
+	-- (A spec that sets its own Bonus Armor at 60 keeps it in every bracket that doesn't say.)
+	if s.weights.BONUS_ARMOR ~= nil then return s end
+	local any = follows(s.weights)
+	for _, b in ipairs(s.brackets or NONE) do any = any or follows(b.weights) end
+	if not any then return s end
+	local copy, weights = {}, {}
+	for k, v in pairs(s) do copy[k] = v end
+	for k, v in pairs(s.weights) do weights[k] = v end
+	if follows(weights) then weights.BONUS_ARMOR = weights.ARMOR end
+	copy.weights = weights
+	if s.brackets then
+		copy.brackets = {}
+		for i, b in ipairs(s.brackets) do
+			if follows(b.weights) then
+				local bc, bw = {}, {}
+				for k, v in pairs(b) do bc[k] = v end
+				for k, v in pairs(b.weights) do bw[k] = v end
+				bw.BONUS_ARMOR = bw.ARMOR
+				bc.weights = bw
+				copy.brackets[i] = bc
+			else
+				copy.brackets[i] = b
+			end
+		end
+	end
+	return copy
+end
+
 -- Takes the data in. Returns what was left out and why, for the debug command and the tests.
 function Spec.Load(raw)
 	data, merged, anchored, offAnchors = {}, {}, {}, {}
@@ -104,7 +215,7 @@ function Spec.Load(raw)
 				if bad then
 					problems[#problems + 1] = bad
 				elseif not specs[key] then
-					specs[key] = s
+					specs[key] = withBonusArmor(withSpeed(class, key, s))
 					order[#order + 1] = key
 				end
 			end
@@ -189,6 +300,7 @@ function Spec.Resolve(class, choice, trees, last)
 	local c = data[class]
 	if not c then return nil end
 	if type(choice) == "string" and c.specs[choice] then return choice, "chosen" end
+	if choice == CUSTOM then return CUSTOM, "chosen" end
 	return Spec.Detect(class, trees, last)
 end
 
@@ -282,11 +394,13 @@ Spec.GetCustom = function(_class, _key) return nil end
 
 local effective = {}   -- the recommendation's table -> { custom = table, rev = n, w = table, n = count }
 local rev = 0
+local customKept       -- (Custom, below)
 
 -- The player's weights changed somewhere: the next Effective builds its tables again.
 function Spec.Touched()
 	rev = rev + 1
 	effective = {}
+	customKept = {}
 end
 
 -- The weights scoring uses: the recommendation for the level with the player's own on top, and
@@ -307,16 +421,71 @@ function Spec.Effective(class, key, level)
 			n = n + 1
 		end
 	end
-	if n == 0 then w = base end
+	if n == 0 then w = base else Spec.FollowArmor(w, custom) end
 	effective[base] = { custom = custom, rev = rev, w = w, n = n }
 	return w, n
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Custom
+-- ---------------------------------------------------------------------------------------------
+-- The player's own full weights table, one per class (account-wide), picked in the Spec picker as
+-- "Custom" and edited on the Stat Weights page, where every stat Stats.KEYS reads has a box
+-- whatever the spec. Spec.GetProfile(class) (MyWeights.lua points it at GloweyGearDB.custom)
+-- gives { base = "auto" | "none" | <spec key>, weights = { [<stat>] = number } } or nil:
+--   weights  the numbers the player set; used as set at every level (never slid, never scaled
+--            for the off-hand talent: Spec.OffHand leaves a set OH_DPS alone);
+--   base     what every stat the player did not set follows: "none" = 0, a spec = that spec's
+--            weights for the level with the player's edits of it (Spec.Effective), "auto" (also a
+--            profile never saved) = the spec Auto finds from the talents. So picking Custom with
+--            nothing set scores as Auto does, and each number typed changes only its own stat.
+Spec.GetProfile = function(_class) return nil end
+Spec.BASE_AUTO, Spec.BASE_NONE = "auto", "none"
+
+customKept = {}   -- class -> { rev, level, base, w, n }
+
+function Spec.CustomBase(class, trees, last)
+	local c = data[class]
+	if not c then return nil end
+	local p = Spec.GetProfile(class)
+	local base = type(p) == "table" and p.base or Spec.BASE_AUTO
+	if base == Spec.BASE_NONE then return nil end
+	if type(base) == "string" and c.specs[base] then return base end
+	return (Spec.Detect(class, trees, last))
+end
+
+function Spec.CustomWeights(class, level, trees, last)
+	if not data[class] then return nil, 0 end
+	local base = Spec.CustomBase(class, trees, last)
+	level = math.floor(tonumber(level) or MAX_LEVEL)
+	local kept = customKept[class]
+	if kept and kept.rev == rev and kept.level == level and kept.base == base then return kept.w, kept.n, base end
+	local w, n = {}, 0
+	if base then
+		for k, v in pairs((Spec.Effective(class, base, level)) or NONE) do w[k] = v end
+	end
+	local p = Spec.GetProfile(class)
+	local own = type(p) == "table" and type(p.weights) == "table" and p.weights or NONE
+	for k, v in pairs(own) do
+		if ns.Stats.KEYS[k] and finite(v) and v >= 0 then
+			w[k] = v
+			n = n + 1
+		end
+	end
+	Spec.FollowArmor(w, own)
+	customKept[class] = { rev = rev, level = level, base = base, w = w, n = n }
+	return w, n, base
+end
+
 -- Every stat key a spec's recommendation names, at any level (the level 60 table and every
--- bracket): the stats the weights editor lists.
+-- bracket): the stats the weights editor lists. Custom names every stat.
 function Spec.Named(class, key)
-	local s = Spec.Info(class, key)
 	local out = {}
+	if key == CUSTOM then
+		for k in pairs(ns.Stats.KEYS) do out[k] = true end
+		return out
+	end
+	local s = Spec.Info(class, key)
 	if not s then return out end
 	for k in pairs(s.weights) do out[k] = true end
 	for _, b in ipairs(s.brackets or NONE) do
@@ -330,6 +499,7 @@ end
 -- then shows the key). Second return: true when the word is ours and needs translating.
 Spec.VARIANTS = { LEVELING = "Leveling", FERAL_BEAR = "Bear" }
 function Spec.Label(class, key, trees)
+	if key == CUSTOM then return "Custom", true end
 	local s = Spec.Info(class, key)
 	if not s then return nil end
 	if Spec.VARIANTS[key] then return Spec.VARIANTS[key], true end
@@ -457,6 +627,7 @@ function Spec.OffHand(class, key, level, weights)
 	if not t or type(weights) ~= "table" or (weights.OH_DPS or 0) <= 0 then return weights, nil end
 	local custom = Spec.GetCustom(class, key)
 	if type(custom) == "table" and custom.OH_DPS ~= nil then return weights, nil end
+	if not Spec.Info(class, key) then return weights, nil end
 	local G = ns.Game
 	local rank, max, name
 	if G.TalentRank then rank, max, name = G.TalentRank(t.spell, t.definition) end
@@ -492,11 +663,22 @@ function Spec.Current()
 	local level = G.Level()
 	if not level then return nil, "nolevel" end
 	local last = Spec.GetLast()
-	local key, how = Spec.Resolve(class, Spec.GetChoice(), G.Trees(), last)
+	local trees = G.Trees()
+	local key, how = Spec.Resolve(class, Spec.GetChoice(), trees, last)
 	if not key then return nil, "noweights" end
 	if how == "talents" and key ~= last then Spec.SetLast(key) end
-	local weights, custom = Spec.Effective(class, key, level)
-	local offHand
+	local weights, custom, offHand
+	if key == CUSTOM then
+		-- (The off-hand talent scales the base spec's OH_DPS only while the player has not set one.)
+		local base, own
+		weights, custom, base = Spec.CustomWeights(class, level, trees, last)
+		local p = Spec.GetProfile(class)
+		own = type(p) == "table" and type(p.weights) == "table" and p.weights or NONE
+		if base and own.OH_DPS == nil then weights, offHand = Spec.OffHand(class, base, level, weights) end
+		return { class = class, spec = key, level = level, how = how, weights = weights, custom = custom,
+			offHand = offHand, base = base }
+	end
+	weights, custom = Spec.Effective(class, key, level)
 	weights, offHand = Spec.OffHand(class, key, level, weights)
 	return { class = class, spec = key, level = level, how = how, weights = weights, custom = custom, offHand = offHand }
 end

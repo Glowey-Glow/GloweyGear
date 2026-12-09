@@ -586,6 +586,30 @@ T.case("a row is read as soon as it has a link, whatever 'hasAllInfo' says", fun
 	T.check(not debugText():find("item never loaded", 1, true), "and nothing skipped for it")
 end)
 
+T.case("a row with no link still prices its plain item; never a rolled one (the audit of 2026-12-08)", function()
+	-- (Daylight UI's list of the same house priced 475 plain items lower: their cheapest rows gave
+	-- no link and were left out of the price.)
+	fresh()
+	local plainA, plainB = gear(), gear()
+	gear({ id = 6100, name = "Iron Band", equipLoc = "INVTYPE_FINGER" })
+	local rolled = gear({ id = 6100, suffix = 1204, name = "Iron Band of the Bear", equipLoc = "INVTYPE_FINGER" })
+	local base = T.link(6100, "", "Iron Band")
+	row(plainA, 1068)
+	row(plainA, 399, { link = false })             -- the cheapest, no link (hasAllInfo true)
+	row(plainB, 500)
+	row(plainB, 300, { link = false, late = true }) -- no link in time: given up
+	row(base, 900); row(rolled, 2000)
+	row(base, 100, { link = false })                -- an item that rolls: this row could be a roll
+	row(plainA, 50, { owner = "Tester", link = false })   -- the player's own: never
+	open(); listArrives(); w.frames(1)
+	T.check(settle(60), "read")
+	T.eq(priceOf(plainA), 399, "the plain item at its cheapest row, link or not")
+	T.eq(priceOf(plainB), 300, "a row given up prices it too")
+	T.eq(priceOf(base), 900, "an item seen rolled keeps its linked price")
+	T.eq(priceOf(rolled), 2000, "and the roll its own")
+	T.check(debugText():find("plain items priced by a row with no link 2", 1, true), "debug counts them: " .. debugText())
+end)
+
 T.case("gear that could not be read is counted and saved with the list", function()
 	fresh()
 	local ok, never, never2 = gear(), gear(), gear()
@@ -596,6 +620,7 @@ T.case("gear that could not be read is counted and saved with the list", functio
 	T.check(settle(60), "the wait ends by itself")
 	local e = saved()
 	T.eq(#e.items, 1, "the readable one is saved"); T.eq(e.lost, 2, "two items could not be read"); T.eq(e.lostRows, 3, "in three rows")
+	T.eq(e.lostV, Market.LOST_V, "saved in today's format"); T.eq(Market.LostRows(Market.Saved()), 3, "so the count is read back")
 	T.check(debugText():find("gear items that could not be read: 2 (3 rows)", 1, true), "debug says so: " .. debugText())
 	T.eq(Market.List().lost, 2, "and the list carries the count for the window")
 end)
@@ -761,16 +786,17 @@ T.case("rows given up are asked for again after the list is saved, and join it",
 	open(); listArrives(); w.frames(3)
 	T.check(settle(40), "the wait ends and the list is saved without them")
 	T.eq(#saved().items, 1, "one item saved"); T.eq(saved().lost, 4 - 1, "three items lost (one of them also has a row that was read)")
-	T.eq(saved().lostRows, 5, "in five rows")
+	T.eq(saved().lostRows, 4, "in four rows: the plain item read from another row is no loss (its late row priced it)")
 	local working, left = Market.Tail()
 	T.eq(working, true, "the tail is at work"); T.eq(left, 5, "on five rows")
 	T.eq(changed, 1, "saved once")
+	T.eq(priceOf(fine), 8, "a plain item's row with no link already prices it")
 	-- their links come, late
 	a.late, b.late, b2.late, c.late = nil, nil, nil, nil
 	w.advance(4)
 	T.eq(priceOf(late1), 20, "a row read late joins the saved list"); T.eq(priceOf(late2), 25, "at its cheapest listing")
-	T.eq(priceOf(fine), 8, "a cheaper listing of an item already there lowers its price")
-	T.eq(#added, 4, "the window is told of each change (two new items, one of them twice, one cheaper): " .. table.concat(added, "; "))
+	T.eq(priceOf(fine), 8, "the cheaper listing stays")
+	T.eq(#added, 3, "the window is told of each change (two new items, one of them twice): " .. table.concat(added, "; "))
 	T.eq(changed, 1, "without the list counting as a new one")
 	T.eq(saved().lostRows, 1, "one row still out"); T.eq(saved().lost, 1, "of one item")
 	local _, key2, facts = saved().items[2]:match("^([^#]+)#(%d+)#(.+)$")
@@ -864,6 +890,20 @@ T.case("the read given up (the Auction House closed) lets its waits go", functio
 	close(true); w.frames(3); settle(20)
 	T.eq(NS.Items.Waiting(Stats.ItemID(late), "GloweyGear.Market"), false, "let go")
 	ah.rows = {}
+end)
+
+-- The owner's house (2026-12-08): "14438 listings could not be read." under Upgrades for Sale with
+-- 0 items lost: every one of those rows was a further listing of a plain item already in the list.
+T.case("a plain item's further listings with no link are no loss", function()
+	fresh()
+	local plain = gear()
+	row(plain, 10)
+	for _ = 1, 6 do row(plain, 12, { late = true }) end
+	open(); listArrives(); w.frames(3)
+	T.check(settle(40), "saved")
+	T.eq(saved().lost, 0, "no item lost"); T.eq(saved().lostRows, 0, "and no listing counted as unread (the window says nothing)")
+	T.eq(priceOf(plain), 10, "the item is in the list")
+	close(); w.advance(1)
 end)
 
 return T.done()

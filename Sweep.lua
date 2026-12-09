@@ -43,7 +43,11 @@
 --   1. GetItemKeySampleLink: what the game's own browse list shows in the row's tooltip;
 --   2. a link learned before for this item and suffix (saved: GloweyGearDB.akeys);
 --   3. the same suffix on two other items with the same bonus and never a different one
---      (GloweyGearDB.atails): the roll is the suffix's, not the item's;
+--      (GloweyGearDB.atails). A guess, not a rule: on this client one suffix number can come
+--      with several bonus lists of different stat sizes (client ItemBonus, build 71309: 49 of
+--      53 suffixes are on 2-12 lists; 14303 on 12723, 12950 and 13192). A suffix seen with a
+--      second list is marked bad and never guessed again (Learn); one whose other lists have
+--      not been seen yet can still guess the wrong size;
 --   4. else, once the categories are all read, a search for that one key (step 2 of the scan),
 --      paced under the game's 100 a minute; every link learned there serves 2 and 3 at once.
 -- A key whose link never comes is left out and counted.
@@ -354,6 +358,7 @@ local function after(seconds) s.nextAt = Clock() + seconds end
 
 local function nextCategory()
 	s.qi, s.tries, s.waiting, s.more, s.inQuery = s.qi + 1, 0, nil, nil, nil
+	s.cpages, s.reach = 0, 0
 	after(TUNE.GAP)
 	moved()
 end
@@ -432,6 +437,11 @@ local function onBrowse(event, added)
 		queue(all, first)
 	end
 	s.pages = s.pages + 1
+	-- (Tries count the sends of ONE message: a page further into the category than any read
+	-- before starts its count again. Not every page: a category whose page 3 never comes, sent
+	-- again from its first page, must still be given up.)
+	s.cpages = (s.cpages or 0) + 1
+	if s.cpages > (s.reach or 0) then s.reach, s.tries = s.cpages, 0 end
 	local asked = s.waiting == "page"
 	s.waiting = nil
 	local ok, full = pcall(a.HasFullBrowseResults)
@@ -503,7 +513,7 @@ local function send()
 			ok = pcall(a.RequestMoreBrowseResults)
 		else
 			-- (A new list: none of its results taken yet.)
-			s.taken = 0
+			s.taken, s.cpages = 0, 0
 			ok = pcall(a.SendBrowseQuery, { searchString = "", sorts = s.browseSorts, filters = s.qualities,
 				itemClassFilters = filters })
 		end

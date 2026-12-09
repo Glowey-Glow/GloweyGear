@@ -18,8 +18,9 @@
 --   the game's shows a different piece               ours takes ShoppingTooltip2 while the game
 --                                                    leaves it hidden, on the other side
 --   the game's takes both (two rings, both others)   ours on our own tooltip, the other side
--- Each change is heard as the game makes it (after its RefreshItems and its Clear), so ours is
--- filled again in the same frame: no timer, no flicker.
+-- Each change is heard as the game makes it (an addon's post-call on the item's tooltip runs after
+-- the game's own compare or clear, below: HookFills), so ours is filled again in the same frame:
+-- no timer, no flicker, no hook on the game's manager.
 -- Without Daylight UI (or beside a tooltip with no shoppingTooltips) ours is our own tooltip,
 -- GloweyGearCompareTip, of the same template; it stays up and steps aside (alpha 0) while the
 -- game's shows the same piece.
@@ -47,7 +48,7 @@
 --     RefreshItems), without hiding them: no OnShow to hear. Its compareInfo.item (and
 --     additionalItems, the second ring) is the piece shown, by guid for a worn one.
 
--- luacheck: read globals CreateFrame UIParent
+-- luacheck: read globals CreateFrame UIParent geterrorhandler
 
 local _, ns = ...
 local L = ns.L
@@ -331,27 +332,64 @@ end
 
 -- The game's comparison filled (Shift, "Always Compare Items", item to item with Shift held: it
 -- fills them again where they stand without hiding them, TooltipComparisonManager.lua:148-176)
--- or emptied (its Clear, :31-45: Shift let go and the item's tooltip filled again).
-local managerHooked = false
-local function HookManager()
+-- or emptied (its Clear, :31-45: Shift let go and the item's tooltip filled again). Both happen
+-- while the item's tooltip is filled: the game's own rule for an item, FinalizeItemTooltip
+-- (TooltipDataRules.lua:168-175, a secure post-call), compares or clears there. An addon's
+-- post-call (TooltipDataProcessor.AddTooltipPostCall, the game's own way in: TooltipDataHandler.lua:
+-- 199) runs after every secure one (TooltipDataHandler.lua:141-150): so ours, on the item's tooltip,
+-- runs once the game's comparison is filled or gone, in the same frame. No hook on the manager.
+-- (Only its CycleItem, a key that steps the comparison through a second ring, fills the comparison
+-- tooltips without the item's own: heard as they fill, and looked at once a frame later.)
+local shopSoon = false
+local function AfterFill(tip)
+	local main = shownFor
+	if not main or busy then return end
 	local M = Manager()
-	local hook = rawget(_G, "hooksecurefunc")
-	if managerHooked or not M or not hook or type(M.RefreshItems) ~= "function" or type(M.Clear) ~= "function" then return end
-	managerHooked = true
-	hook(M, "RefreshItems", function()
-		local main = shownFor
-		if not main or M.tooltip ~= main then return end
-		-- (It wrote over what it filled: ours goes wherever Refresh puts it now.)
+	if tip == main then
+		shopSoon = false
+		if M and M.tooltip == main then
+			-- (It wrote over what it filled: ours goes wherever Refresh puts it now.)
+			if mine ~= own then mine = nil end
+			gameSeen = true
+			Refresh(main, true)
+		elseif gameSeen then
+			gameSeen = false
+			if mine ~= own then mine = nil end
+			Refresh(main, true)
+		end
+		return
+	end
+	local s = main.shoppingTooltips
+	if shopSoon or not (M and M.tooltip == main) or type(s) ~= "table" or (tip ~= s[1] and tip ~= s[2]) then return end
+	shopSoon = true
+	local T = rawget(_G, "C_Timer")
+	if type(T) ~= "table" or type(T.After) ~= "function" then return end
+	T.After(0, function()
+		if not shopSoon then return end
+		shopSoon = false
+		local now = shownFor
+		local N = Manager()
+		if not (now and N and N.tooltip == now) then return end
 		if mine ~= own then mine = nil end
 		gameSeen = true
-		Refresh(main, true)
+		Refresh(now, true)
 	end)
-	hook(M, "Clear", function()
-		local main = shownFor
-		if not (main and gameSeen) or M.tooltip == main then return end
-		gameSeen = false
-		if mine ~= own then mine = nil end
-		Refresh(main, true)
+end
+
+local posted = false
+local function HookFills()
+	if posted then return end
+	local TDP = rawget(_G, "TooltipDataProcessor")
+	local E = rawget(_G, "Enum")
+	local kinds = type(E) == "table" and E.TooltipDataType or nil
+	if type(TDP) ~= "table" or type(TDP.AddTooltipPostCall) ~= "function" or type(kinds) ~= "table" or kinds.Item == nil then
+		return
+	end
+	posted = true
+	TDP.AddTooltipPostCall(kinds.Item, function(tip)
+		if not shownFor then return end   -- (every item tooltip of the game comes here: nothing of ours up)
+		local ok, err = pcall(AfterFill, tip)
+		if not ok then geterrorhandler()(err) end
 	end)
 end
 
@@ -373,7 +411,7 @@ function Tip.Show(main, row)
 	shownKey = KeyOf(rep.link)
 	gameSeen = GameActive(main)
 	HookMain(main)
-	HookManager()
+	HookFills()
 	Refresh(main, true)
 end
 

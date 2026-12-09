@@ -174,7 +174,7 @@ HOOKLOG = {}
 do
 	local hsf = hooksecurefunc
 	hooksecurefunc = function(a, b, c)
-		if type(a) == "table" then HOOKLOG[#HOOKLOG + 1] = { target = a, method = b, combat = COMBAT == true } end
+		if type(a) == "table" then HOOKLOG[#HOOKLOG + 1] = { target = a, method = b, combat = COMBAT == true, by = debug.getinfo(2, "S").source } end
 		return hsf(a, b, c)
 	end
 end

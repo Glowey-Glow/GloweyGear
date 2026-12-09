@@ -1,0 +1,60 @@
+-- luacheck: ignore 111 112 113 121 122 131 142 143 (the game stand-in's globals, set and read here)
+-- "Arrow in Glowey's Recipes" (recipeArrow, 2026-12-08) on Daylight UI's REAL options window: Daylight
+-- UI's registry finds nothing wrong with any row of Gear's pages; the switch is on the Gear Advice
+-- page, in Shows On, shown when the page opens; switched there, GloweyGearAPI.ShowArrow follows.
+Login()
+Advance(3)
+if _G.DaylightUIInstaller then _G.DaylightUIInstaller:Hide() end
+Advance(0.5)
+local D = DaylightUI
+local ns = NSOF.GloweyGear
+local P = D.OptionsPanel
+local out, fails, checks = {}, {}, 0
+local function check(tag, ok, detail)
+	checks = checks + 1
+	out[#out + 1] = (ok and "ok   " or "FAIL ") .. tag .. (detail and ("  [" .. tostring(detail) .. "]") or "")
+	if not ok then fails[#fails + 1] = tag end
+end
+
+local problems, found = {}, nil
+local mod = D:GetModule("GloweyGear")
+for _, p in ipairs(ns.OptionsPages) do
+	for _, g in ipairs(p.groups) do
+		for _, e in ipairs(D.Options.Validate(g.items, mod and mod.defaults or {}, nil, "GloweyGear." .. p.id)) do
+			problems[#problems + 1] = e
+		end
+		for _, item in ipairs(g.items) do
+			if item.key == "recipeArrow" then found = { page = p.id, group = g.label, item = item } end
+		end
+	end
+end
+check("Daylight UI's Options.Validate passes every row", #problems == 0, table.concat(problems, "; "))
+check("on the Gear Advice page (gear), in Shows On", found and found.page == "gear" and found.group == "Shows On",
+	found and (found.page .. " / " .. found.group))
+check("labeled Arrow in Glowey's Recipes", found and found.item.label == "Arrow in Glowey's Recipes")
+check("its description fits one line", found and #found.item.desc <= 70, found and #found.item.desc)
+check("not hidden", found and found.item.hidden == nil)
+
+local ok, err = pcall(P.Show, "GloweyGear.gear")
+Advance(1)
+check("the Gear Advice page opens", ok and P.IsShown() == true, tostring(err) .. " " .. tostring(P.Current()))
+local pf = P.PageFrame and P.PageFrame()
+local card, row
+if pf and pf.Find then card, row = pf.Find("recipeArrow") end
+check("a row Daylight UI built for it, on a shown card", type(row) == "table" and card and card:IsVisible() == true
+	and (not row.IsVisible or row:IsVisible() == true), tostring(row))
+
+local api = _G.GloweyGearAPI
+check("GloweyGearAPI version 3 with ShowArrow", api and api.version == 3 and type(api.ShowArrow) == "function")
+check("on by default", api.ShowArrow() == true)
+D:Set("GloweyGear", "recipeArrow", false)
+Advance(0.5)
+check("switched off in the options: ShowArrow says no", api.ShowArrow() == false)
+D:Set("GloweyGear", "recipeArrow", true)
+Advance(0.5)
+check("on again", api.ShowArrow() == true)
+if P.IsShown() then P.Toggle() end
+
+local errs = {} for i = 1, #ERRORS do errs[#errs + 1] = ERRORS[i]:sub(1, 400) end
+return table.concat(out, "\n") .. string.format("\n%s: %d checks, %d failed%s\nother errors: %d\n%s",
+	#fails == 0 and "PASS" or "FAIL", checks, #fails, #fails > 0 and (" (" .. table.concat(fails, "; ") .. ")") or "", #errs, table.concat(errs, "\n--\n"))

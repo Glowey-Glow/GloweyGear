@@ -26,9 +26,10 @@
 -- one row per slot with the best pick for sale, the alternatives under the row that was
 -- clicked, and a footer with the two controls that matter while shopping (Max Price, Best
 -- Pick: the same settings as the options page). While Daylight UI's Auction House window (or,
--- without it, the game's own) is up and Dock to the Auction House is on, it sits flush against that window's right edge (the
--- left one when the right has no room), tops level, and follows it; a small tab at that corner
--- folds it away. Anywhere else /gear opens it as a window of its own that is dragged by
+-- without it, the game's own) is up and Dock to the Auction House is on, it sits flush against
+-- that window's right edge sharing one border line (the left one when the right has no room), the
+-- window's full height, and follows it; a small tab at that corner folds it away, and it folds by
+-- itself where it would cover another window (GloweyLib's Dock.lua: "Place" below). Anywhere else /gear opens it as a window of its own that is dragged by
 -- its body and remembers its place (Host.Spot: with Daylight UI in the player's profile). On its
 -- own it also takes part in Daylight UI's window room (Host.Window: other windows slide aside for
 -- it) and takes Daylight UI's global scale (Host.Scaled); beside the Auction House it does neither,
@@ -45,7 +46,11 @@
 --                   Frame with no secure template: DaylightUI\Windows\Frame.lua:288; no secure
 --                   frame anywhere in that module). [the game's own AuctionHouseFrame while it
 --                   is the one on screen (Blizzard_AuctionHouseFrame.xml:4, a plain Frame),
---                   docked to the same way; else a window of its own]
+--                   docked to the same way; else a window of its own]. Docked, the window and its
+--                   tab are its children (SetParent; nothing of the host is changed or hooked).
+--   Dock            beside the Auction House: GloweyLib's Dock.lua (its header names what of
+--                   Daylight UI it reads: Win.Room.Lay through me.Hook, Style.GetShell and
+--                   BorderPx for the shared border line, FrameMade "window"). [no dock: on its own]
 --   SearchInDui()   the module's BuyPage.Submit(text, anywhere) (BuyPage.lua:560-567 in 2.1.2:
 --                   what Enter in its search box runs; anywhere = true searches every category,
 --                   as Daylight UI's own search for a linked item does, Window.lua:371; a 2.1.1
@@ -66,8 +71,16 @@ if ns.off or not ns.ok then return end
 
 local L, API = ns.L, ns.API
 local Game, Rank, Compare = ns.Game, ns.Rank, ns.Compare
--- A button's name inside a status sentence, in the game's gold (the tour's key-point gold).
-local function Pop(text) return "|cffffd100" .. tostring(text) .. "|r" end
+-- A button's name inside a status sentence, in the look's accent (the tours' Guide.Pop; text
+-- rule 6). No guide yet: the word plain.
+local function Pop(text)
+	local G = ns.Guide
+	if type(G) == "table" and type(G.Pop) == "function" then
+		local ok, out = pcall(G.Pop, text)
+		if ok and type(out) == "string" then return out end
+	end
+	return tostring(text)
+end
 
 local Window = {}
 ns.Window = Window
@@ -134,10 +147,12 @@ function Window.Model(view, selected, set)
 	return out
 end
 
--- The lowest price among the upgrades only the max price hides (view.over), or nil.
+-- The lowest price among the upgrades only the max price hides (view.overLow, the cheapest per
+-- slot; view.over keeps the biggest gain, which can cost far more), or nil.
 function Window.Over(view)
 	local best
-	for _, row in pairs(type(view) == "table" and view.over or {}) do
+	if type(view) ~= "table" then return nil end
+	for _, row in pairs(view.overLow or view.over or {}) do
 		if not best or row.price < best then best = row.price end
 	end
 	return best
@@ -154,6 +169,22 @@ Window.STALE = 24 * 3600
 function Window.Outdated(seconds)
 	seconds = tonumber(seconds)
 	return seconds ~= nil and seconds >= Window.STALE
+end
+
+-- True when a search confirmed this row's price less than STALE ago (Check Prices, Search):
+-- such a row is not outdated, however old the list. A pair of weapons: both hands confirmed.
+function Window.Confirmed(row, now)
+	if type(row) ~= "table" then return false end
+	if row.isSet or (row.main and row.off) then
+		return Window.Confirmed(row.main, now) and Window.Confirmed(row.off, now)
+	end
+	local at = tonumber(row.checkedAt)
+	if not at then return false end
+	if not now then
+		local ok, t = pcall(GetServerTime)
+		now = ok and tonumber(t) or at
+	end
+	return now - at < Window.STALE
 end
 
 -- The "Prices Outdated" line for a list `seconds` old, or nil when it is fresh (or there is none).
@@ -276,7 +307,7 @@ function Window.EmptyState(f)
 	-- (Max Spend for All Slots left every slot out: the cheapest pick it would take.)
 	if f.spend and (f.spend.nCut or 0) > 0 then
 		local cheapest
-		for _, row in pairs(f.spend.cut) do
+		for _, row in pairs(f.spend.cutLow or f.spend.cut) do
 			if not cheapest or row.price < cheapest then cheapest = row.price end
 		end
 		local money = f.money or tostring
@@ -434,6 +465,7 @@ local S = {
 Window.S = S
 
 local Paint, Place   -- (below)
+local JoinDock       -- (below: the window joins GloweyLib's Dock)
 
 local SIG_GROUPS = { "TWOHAND" }
 for _, group in ipairs(Compare.GROUPS) do SIG_GROUPS[#SIG_GROUPS + 1] = group end
@@ -874,16 +906,18 @@ end)
 -- =============================================================================================
 -- Daylight UI (guarded adapters)
 -- =============================================================================================
-local function Visible(f)
+local function Visible(f, anyAlpha)
 	if type(f) ~= "table" or type(f.IsVisible) ~= "function" or not f:IsVisible() then return false end
-	if type(f.GetEffectiveAlpha) == "function" and f:GetEffectiveAlpha() < 0.05 then return false end
+	if not anyAlpha and type(f.GetEffectiveAlpha) == "function" and f:GetEffectiveAlpha() < 0.05 then return false end
 	return f:GetLeft() ~= nil
 end
 
--- Daylight UI's Auction House window while it is on screen, else nil.
+-- Daylight UI's Auction House window while it is out, else nil. Its opacity is only its own fade
+-- (DaylightUI\Windows\Feel.lua:263-330: shown at 0, eased in; eased out, then hidden), which the
+-- window docked to it takes as its child: so it is the host from its first frame to its last.
 local function DuiHost()
 	local f = _G.DaylightUIAuctionHouse
-	local ok, visible = pcall(Visible, f)
+	local ok, visible = pcall(Visible, f, true)
 	if ok and visible then return f end
 	return nil
 end
@@ -897,11 +931,6 @@ local function GameHost()
 	local ok, visible = pcall(Visible, f)
 	if ok and visible then return f end
 	return nil
-end
-
--- The Auction House window to sit beside: Daylight UI's first, else the game's own.
-local function Host()
-	return DuiHost() or GameHost()
 end
 
 local function SearchInDui(name)
@@ -1347,6 +1376,7 @@ end
 -- column takes the width its two texts need, the name wraps in what is left. Under the name, one
 -- line holds the slot's name (a slot row) and the Why? and Search buttons; when they don't fit
 -- beside the slot's name the buttons take a line of their own.
+local CHEV_W = 14
 local function FillRow(r, e, y, C)
 	local row, slot = e.row, e.kind == "slot"
 	local indent = slot and 0 or 18
@@ -1361,7 +1391,9 @@ local function FillRow(r, e, y, C)
 	ink(r.price, C.VALUE)
 	local right = math.ceil(math.max(r.gain:GetStringWidth() or 0, r.price:GetStringWidth() or 0))
 	local chev = slot and e.more > 0
-	local nameW = math.max(60, WIDTH - EDGE - indent - size - 8 - 8 - right - (chev and 14 or 0) - EDGE)
+	-- (Every row keeps the arrow's 14 px, arrow or not: the percents and prices end on one right
+	-- edge down the whole list.)
+	local nameW = math.max(60, WIDTH - EDGE - indent - size - 8 - 8 - right - CHEV_W - EDGE)
 	r.name:SetWidth(nameW)
 	r.name:SetText(row.name or "")
 	r.name:SetTextColor(QualityColor(row.quality))
@@ -1438,7 +1470,7 @@ local function FillRow(r, e, y, C)
 		end
 	end
 	r.gain:ClearAllPoints()
-	r.gain:SetPoint("TOPRIGHT", r, "TOPRIGHT", -EDGE - (chev and 14 or 0), -4)
+	r.gain:SetPoint("TOPRIGHT", r, "TOPRIGHT", -EDGE - CHEV_W, -4)
 	r.price:ClearAllPoints()
 	r.price:SetPoint("TOPRIGHT", r.gain, "BOTTOMRIGHT", 0, -2)
 	if chev then
@@ -1459,8 +1491,9 @@ local function FillRow(r, e, y, C)
 	else
 		r.mark:Hide()
 	end
-	-- (Every row here is for sale: greyed out under "Prices Outdated" when the list is old.)
-	Window.DimRow(r, S.outdated == true)
+	-- (Every row here is for sale: greyed out under "Prices Outdated" when the list is old, unless
+	-- a search has confirmed its price since.)
+	Window.DimRow(r, S.outdated == true and not Window.Confirmed(row))
 	r:Show()
 	return h
 end
@@ -1484,7 +1517,8 @@ local function Facts()
 		gone = S.job and S.job.gone or 0,
 		-- (Listings never read, of items that do have another listing in the list; not while
 		-- the tail is still reading them.)
-		unreadRows = (ns.Market.Saved() and not ns.Market.Tail()) and ns.Market.Saved().lostRows or 0,
+		-- (Market.LostRows: 0 for a list saved before the count was right.)
+		unreadRows = (ns.Market.Saved() and not ns.Market.Tail()) and ns.Market.LostRows(ns.Market.Saved()) or 0,
 		listed = (S.shown or S.view) and (S.shown or S.view).listed or 0, over = Window.Over(S.view), money = Money,
 		spend = S.shown and S.shown.spend or nil,
 		-- (The saved list of this house, its newest scan 24 hours old or more.)
@@ -1500,9 +1534,8 @@ local function SubText(facts)
 	local parts = {}
 	local who = ns.Who()
 	if who then
-		-- (Saying so when the player's own stat weights are in use: MyWeights.lua.)
-		parts[1] = ((who.custom or 0) > 0 and L["Scoring gear for %s, level %d (custom weights)."]
-			or L["Scoring gear for %s, level %d."]):format(ns.SpecValues[who.spec] or who.spec, who.level)
+		-- (Saying so when the player's own stat weights are in use: MyWeights.lua; Custom: Core.lua.)
+		parts[1] = ns.ScoringLine(who)
 	end
 	if facts.market == "reading" and facts.hasList then
 		if (facts.total or 0) > 0 then
@@ -1584,11 +1617,17 @@ local function FootNote(f, fs, text, color, y)
 		fs:Hide()
 		return 0
 	end
+	-- (Wrapped over as many lines as it needs, never cut: the owner saw the spend note end at the
+	-- window's edge, 2026-12-08. Both side edges are anchored and the wrap and line limit are set
+	-- again each time; no height is set, so the text is never shortened to fit one.)
 	fs:SetWidth(INNER)
+	if fs.SetWordWrap then fs:SetWordWrap(true) end
+	if fs.SetMaxLines then fs:SetMaxLines(0) end
 	fs:SetText(text)
 	ink(fs, color)
 	fs:ClearAllPoints()
 	fs:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE, y + 2)
+	fs:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, y + 2)
 	fs:Show()
 	return math.ceil(fs:GetStringHeight() or 12) + 6
 end
@@ -1661,7 +1700,7 @@ local function LayoutFoot(f, C, facts)
 	-- its bar and words stand above the button.
 	local ok, why = ns.Market.CanScan()
 	local p = ns.Sweep and ns.Sweep.Progress()
-	if ok or why == "busy" or p then
+	if ok or why == "busy" or why == "claimed" or p then
 		local label = L["Scan the Auction House"]
 		if p and p.paused then
 			label = L["Resume Scan"]
@@ -1806,8 +1845,12 @@ local function PaintNow()
 	end
 	f.first = first
 	f.child:SetSize(WIDTH, math.max(1, y))
-	local listH = math.min(y, MAX_LIST)
 	local foot = LayoutFoot(f, C, facts)
+	-- (Docked, the window is the Auction House window's full height (S.dockH, GloweyLib's Dock): the
+	-- list takes what the title, the note and the footer leave. On its own, as tall as its rows up
+	-- to MAX_LIST.)
+	local noteGuess = (not key and Window.ListNote(facts)) and 40 or 0
+	local listH = S.dockH and math.max(44, S.dockH - head - 4 - noteGuess - foot) or math.min(y, MAX_LIST)
 	-- The note about the list (gone, not read), under it in the warning ink; nothing when all is well.
 	local note = not key and Window.ListNote(facts) or nil
 	local noteH = 0
@@ -1830,7 +1873,7 @@ local function PaintNow()
 	f.line:ClearAllPoints()
 	f.line:SetPoint("TOPLEFT", f.scroll, "BOTTOMLEFT", 0, -2)
 	f.line:SetPoint("TOPRIGHT", f.scroll, "BOTTOMRIGHT", 0, -2)
-	local height = head + listH + 4 + noteH + foot
+	local height = S.dockH or (head + listH + 4 + noteH + foot)
 	f:SetHeight(height)
 	local range = math.max(0, y - listH)
 	if (f.scroll:GetVerticalScroll() or 0) > range then f.scroll:SetVerticalScroll(range) end
@@ -2012,6 +2055,8 @@ local function ScanClick()
 			ns.Print(L["Open the Auction House to scan it."])
 		elseif why == "noapi" then
 			ns.Print(L["This client blocks addon Auction House searches."])
+		elseif why == "claimed" then
+			ns.Print(L["Another scan is using the Auction House. Try again when it ends."])
 		end
 	end
 	Paint()
@@ -2051,13 +2096,20 @@ local function BuildTab()
 	PaintGrip(t, false)
 	t:SetScript("OnClick", function()
 		GameTooltip:Hide()
+		-- (Folded by the dock for want of room: out on its own, where the player last left it, until
+		-- there is room beside the Auction House again or it closes. Apply: S.popped.)
+		if S.mode == "tab" and S.forced then
+			S.popped = true
+			Place()
+			return
+		end
 		local saved = Saved()
 		saved.folded = not saved.folded or nil
 		Place()
 	end)
 	t:SetScript("OnEnter", function(self)
 		PaintGrip(self, true)
-		local title = Saved().folded and L["Show Upgrades for Sale"] or L["Hide Upgrades for Sale"]
+		local title = (Saved().folded or S.forced) and L["Show Upgrades for Sale"] or L["Hide Upgrades for Sale"]
 		if not HostCall("Tip", self, title, nil, nil, tipSide()) then
 			GameTooltip:SetOwner(self, tipSide())
 			GameTooltip:SetText(title)
@@ -2299,6 +2351,7 @@ local function Build()
 
 	Window.frame = f
 	Window.tab = BuildTab()
+	JoinDock(f, Window.tab)
 	-- (A look change grows or drops Blizzard Style's frame round the window: docked, it is placed
 	-- again so that frame stays flush with the Auction House window.)
 	if ns.Host and ns.Host.Looked then
@@ -2324,66 +2377,75 @@ function Window.Wake(paint)
 	end
 end
 
--- Puts the window and its tab where the mode says. Our frames are never protected, so this is
--- allowed in a fight; the host is a plain frame too (the top of this file).
-Place = function()
+-- Our frame under `parent` (the Auction House window docked, else UIParent); true when it moved.
+-- (GloweyLib's Dock.Adopt; this copy for a load without it: the offline tests.)
+local function Adopt(frame, parent)
+	local Dk = type(ns.Dock) == "table" and ns.Dock or nil
+	if Dk then return Dk.Adopt(frame, parent) end
+	if type(frame) ~= "table" or type(frame.SetParent) ~= "function" or frame:GetParent() == parent then return false end
+	frame:SetParent(parent)
+	if parent == UIParent then frame:SetFrameStrata("MEDIUM") end
+	return true
+end
+Window.Adopt = Adopt
+
+-- WHERE IT GOES BESIDE THE AUCTION HOUSE is GloweyLib's Dock's to say (Libs\GloweyLib\Dock.lua):
+-- one layout shared with Glowey's Recipes' shop strip and profession window. The window is a side
+-- pane of the Auction House window ("ah": Daylight UI's, else the game's; never DaylightMogul's):
+-- its child, the host's full height (tops and bottoms level), flush against its right edge sharing
+-- one border line (the left when the right has no room), its tab at that top corner. It folds to the
+-- tab by itself when it would cover one of Daylight UI's windows or the game's panels, or when
+-- Glowey's Recipes' profession window would otherwise have no room beside the Auction House (the
+-- owner's decision of 2026-12-08), and goes loose where not even the tab fits. Dock follows the
+-- host (its scripts, Daylight UI's window room, the scale settings, the events) and calls Apply
+-- with its answer; nothing here polls or hooks anyone's functions.
+local pane
+local function DockLib() return type(ns.Dock) == "table" and ns.Dock or nil end
+
+-- The dock's answer (res.mode: "docked" | "tab" | "loose" | "none"), shown. Our frames are never
+-- protected, so this is allowed in a fight; the host is a plain frame too (the top of this file).
+local function Apply(res)
 	local f = Window.frame
 	if not f then return end
 	local tab = Window.tab
-	local host = Host()
 	local saved = Saved()
-	local mode = Window.Mode(host ~= nil, ns.Get("dock") ~= false, saved.folded == true, S.free)
-	local side
-	if host then
-		local k = host:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		side = Window.DockSide({ left = host:GetLeft() * k, right = host:GetRight() * k }, UIParent:GetWidth(), WIDTH * k)
-		if (mode == "docked" or mode == "tab") and not side then
-			-- No room on either side of the Auction House: the window stays where the player
-			-- last left it, with no tab (X or /gear put it away and bring it back; S.loose).
-			mode = mode == "docked" and "free" or "hidden"
-			S.loose = true
-		else
-			S.loose = nil
-		end
+	local dock = ns.Get("dock") ~= false
+	local mode = res.mode
+	-- (Its tab pressed while folded for want of room: loose, until there is room again.)
+	if mode == "tab" and res.forced and S.popped then mode = "loose" end
+	if mode == "docked" or mode == "none" then S.popped = nil end
+	if mode == "loose" then
+		-- No room on either side of the Auction House, not even for the tab: the window stays where
+		-- the player last left it, with no tab (X or /gear put it away and bring it back; S.loose).
+		mode = saved.folded == true and "hidden" or "free"
+		S.loose = true
+	elseif mode == "none" then
+		mode = Window.Mode(false, dock, saved.folded == true, S.free)
+		S.loose = nil
 	else
 		S.loose = nil
 	end
 	local before = S.mode
-	S.mode, S.side = mode, side
+	S.mode, S.side, S.forced = mode, (mode == "docked" or mode == "tab") and res.side or nil, res.forced or nil
 	S.placing = true
 	if mode == "docked" or mode == "tab" then
-		local k = host:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		-- (The Auction House window's scale, never Daylight UI's on top: Host.Scaled's docked().)
-		S.dockK = k
-		if not HostCall("Rescale", f) then f:SetScale(k) end
-		tab:SetScale(k)
+		-- Children of the Auction House window (Dock placed them): they move, fade, scale and hide
+		-- with it, with nothing watching. Its scale, inherited; never Daylight UI's on top
+		-- (Host.Scaled's docked()).
+		S.dockK, S.dockH = 1, res.h
+		if not HostCall("Rescale", f) then f:SetScale(1) end
+		tab:SetScale(1)
 		-- (Beside the Auction House it never takes the controller's cursor as it shows.)
 		f.padSecond = true
-		-- (Blizzard Style draws its metal frame and title bar past the window's own edges
-		-- (Host.Outset): the frame's outer edge, not the window's, goes flush against the
-		-- Auction House window, tops level.)
-		local ol, or_, ot = 0, 0, 0
-		if ns.Host and ns.Host.Outset then ol, or_, ot = ns.Host.Outset(f) end
-		f:ClearAllPoints()
-		if side == "right" then
-			f:SetPoint("TOPLEFT", host, "TOPRIGHT", ol, -ot)
-		else
-			f:SetPoint("TOPRIGHT", host, "TOPLEFT", -or_, -ot)
-		end
 		if mode == "docked" then ShowWin(f) else HideWin(f) end
-		local anchor = mode == "docked" and f or host
-		local reach = mode == "docked" and (side == "right" and or_ or ol) or 0
-		tab:ClearAllPoints()
-		if side == "right" then
-			tab:SetPoint("TOPLEFT", anchor, "TOPRIGHT", reach - 1, -12)
-		else
-			tab:SetPoint("TOPRIGHT", anchor, "TOPLEFT", 1 - reach, -12)
-		end
 		tab:Show()
 	elseif mode == "free" then
 		tab:Hide()
 		f.padSecond = nil
-		S.dockK = nil
+		S.dockK, S.dockH = nil, nil
+		-- (Back on the screen's own frame: placed again below, it is no longer the host's.)
+		if Adopt(f, UIParent) then before = nil end
+		Adopt(tab, UIParent)
 		if not HostCall("Rescale", f) then f:SetScale(1) end
 		-- (Placed again only as it comes out on its own: one already out keeps a slide the window
 		-- room gave it.)
@@ -2400,6 +2462,7 @@ Place = function()
 		end
 		ShowWin(f)
 	else
+		S.dockK, S.dockH = nil, nil
 		tab:Hide()
 		HideWin(f)
 	end
@@ -2410,100 +2473,54 @@ Place = function()
 	S.wasDocked = docked
 	if f:IsShown() then Paint() end
 end
+Window.Apply = Apply
 
--- The host comes, goes, moves and scales. No polling: while an Auction House is open or the
--- window hangs on one, the host windows' own calls say so (Daylight UI steps its windows by hand
--- with SetAlpha and SetPoint, DaylightUI\Windows\Feel.lua, drags them with StartMoving /
--- StopMovingOrSizing, Windows\Frame.lua Win.Drag, and scales them with SetScale; the game's
--- window is placed by the panel manager's SetPoint, and Daylight UI parks it with SetAlpha), as do
--- their OnShow / OnHide and the screen's scale events. Each one looks again (four reads; the window
--- is only placed again when one changed). While a host is dragged our window follows on its own:
--- it is anchored to it.
-local watch = CreateFrame("Frame")
-local seen = {}
-local watching = false
-local hostHooked = setmetatable({}, { __mode = "k" })
-
-local function Watch()
-	if not watching then return end
-	local host = Host()
-	local l, t, r, s
-	if host then l, t, r, s = host:GetLeft(), host:GetTop(), host:GetRight(), host:GetEffectiveScale() end
-	if host ~= seen.host or l ~= seen.l or t ~= seen.t or r ~= seen.r or s ~= seen.s then
-		seen.host, seen.l, seen.t, seen.r, seen.s = host, l, t, r, s
-		Place()
-	end
-	if not host and not ns.Market.IsOpen() then watching = false end
-end
-
--- (Run from hooks on Daylight UI's, the game's and UIParent's own calls: an error here would go
--- back to whoever called SetPoint or SetAlpha and cut its work short, so it is caught.)
-local function SafeWatch() pcall(Watch) end
-
--- (A protected frame can't be hooked in a fight: UIParent is one, every secure button is in it, and
--- the first /gear in a fight after a reload hooked it there: "Interface action failed because of an
--- AddOn", 2026-11-28. Such a frame is hooked once the fight is over; UIParent at login.)
-local function Locked(f)
-	if not Game.InCombat() then return false end
-	if type(f.IsProtected) ~= "function" then return true end
-	local ok, p, explicit = pcall(f.IsProtected, f)
-	if not ok then return true end
-	local secret = rawget(_G, "issecretvalue")
-	if secret and (secret(p) or secret(explicit)) then return true end
-	return p == true or explicit == true
-end
-
-local function HookHost(f)
-	if type(f) ~= "table" or hostHooked[f] then return end
-	if Locked(f) then return end
-	hostHooked[f] = true
-	local hook = rawget(_G, "hooksecurefunc")
-	if hook then
-		for _, method in ipairs({ "SetPoint", "SetAlpha", "SetScale", "StopMovingOrSizing" }) do
-			if type(f[method]) == "function" then pcall(hook, f, method, SafeWatch) end
-		end
-	end
-	if type(f.HookScript) == "function" then
-		pcall(f.HookScript, f, "OnShow", SafeWatch)
-		pcall(f.HookScript, f, "OnHide", SafeWatch)
-	end
-end
-
--- The windows to listen to, once each as they come to be (the game's is load-on-demand; Daylight
--- UI's is built when its module starts). UIParent too: its alpha counts in Visible().
-local function HookHosts()
-	HookHost(rawget(_G, "DaylightUIAuctionHouse"))
-	HookHost(rawget(_G, "AuctionHouseFrame"))
-	HookHost(UIParent)
-end
-
--- A look now and a couple more just after (the windows build and start fading in after the
--- event); one-shot timers, nothing that keeps running.
-local function StartWatch()
+-- Places the window and its tab: the dock works it out again now and calls Apply (no dock: the
+-- window on its own, the offline tests' load).
+Place = function()
 	if not Window.frame then return end
-	watching = true
-	HookHosts()
-	Watch()
-	C_Timer.After(0, function() HookHosts() Watch() end)
-	C_Timer.After(0.3, function() HookHosts() Watch() end)
+	local Dk = DockLib()
+	if Dk and pane then
+		Dk.Run("ah", true)
+	else
+		Apply({ mode = "none" })
+	end
 end
 
-watch:SetScript("OnEvent", function(_, event)
-	if event == "AUCTION_HOUSE_SHOW" then
-		StartWatch()
-	elseif event == "AUCTION_HOUSE_CLOSED" or event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
-		-- (After the windows' own handlers have run: Market's flag, the close.)
-		C_Timer.After(0, Watch)
-	elseif event == "PLAYER_REGEN_ENABLED" then
-		-- (Hosts that couldn't be hooked in the fight: now.)
-		if watching then HookHosts() end
-		if S.stale and Shown() then Window.Refresh(S.force) end
-	end
+-- The window as a side pane of the Auction House window (made once, with the window).
+JoinDock = function(f, tab)
+	local Dk = DockLib()
+	if not Dk or pane then return end
+	pane = Dk.Pane("ah", {
+		id = "gear", frame = f, tab = tab, width = WIDTH, order = 10, sides = { "right", "left" },
+		want = function() return ns.Get("dock") ~= false end,
+		folded = function() return Saved().folded == true end,
+		-- (DaylightMogul's window is not docked to, as before: Recipes' strip still is.)
+		accept = function(_, which) return which ~= "mogul" end,
+		-- (Blizzard Style draws its metal frame and title bar past the window's own edges: the frame's
+		-- outer edge, not the window's, goes flush against the Auction House window, tops level.)
+		outset = function(fr)
+			if ns.Host and ns.Host.Outset then return ns.Host.Outset(fr) end
+			return 0, 0, 0, 0
+		end,
+		placed = Apply,
+	}, ns.me)
+end
+
+-- The Auction House window the dock would put it beside now, or nil.
+local function DockHost()
+	local Dk = DockLib()
+	if not Dk then return nil end
+	local host, _, which = Dk.Resolve("ah")
+	if host and which ~= "mogul" then return host end
+	return nil
+end
+
+-- A fight's end: the scoring it waited for.
+local watch = CreateFrame("Frame")
+watch:SetScript("OnEvent", function()
+	if S.stale and Shown() then Window.Refresh(S.force) end
 end)
-pcall(watch.RegisterEvent, watch, "AUCTION_HOUSE_SHOW")
-pcall(watch.RegisterEvent, watch, "AUCTION_HOUSE_CLOSED")
-pcall(watch.RegisterEvent, watch, "UI_SCALE_CHANGED")
-pcall(watch.RegisterEvent, watch, "DISPLAY_SIZE_CHANGED")
 pcall(watch.RegisterEvent, watch, "PLAYER_REGEN_ENABLED")
 
 
@@ -2512,9 +2529,8 @@ pcall(watch.RegisterEvent, watch, "PLAYER_REGEN_ENABLED")
 -- =============================================================================================
 function Window.Open()
 	if not Build() then return false end
-	if Host() and ns.Get("dock") ~= false then
+	if DockHost() and ns.Get("dock") ~= false then
 		Saved().folded = nil
-		StartWatch()
 	else
 		S.free = true
 	end
@@ -2536,7 +2552,7 @@ function Window.Toggle()
 	if not Build() then
 		-- (A Daylight UI without the pieces the window is built from: say who is scored for.)
 		local who = ns.Who()
-		if who then ns.Print(L["Scoring gear for %s, level %d."]:format(ns.SpecValues[who.spec] or who.spec, who.level)) end
+		if who then ns.Print(ns.ScoringLine(who)) end
 		return
 	end
 	-- (Closing, it still says it's shown: Up asks whether it is going.)
@@ -2550,8 +2566,6 @@ ns.me.On("Login", function()
 		Window.failed = true
 		geterrorhandler()(err)
 	end
-	-- (UIParent hooked now, out of a fight, not at the first /gear: that may come in one.)
-	HookHost(UIParent)
 end)
 pcall(ns.me.On, "StyleChanged", function()
 	if Window.frame then

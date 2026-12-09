@@ -1,15 +1,17 @@
 -- Glowey's Gear: what an item is worth to a spec, and whether the character can wear it.
 --
 --   Score.Value(stats, weights)        -> number
+--   Score.SpeedWorth(stats, weights, hand) -> what the weapon speed preference adds ("MH" or "OH")
 --   Score.CanDualWield(who)            -> boolean
 --   Score.Usable(rec, who, opts)       -> usable, reason, atLevel
 --        who  = { class = "WARRIOR", level = 23 }
 --        opts = { bestArmor = true }   only the heaviest armor type the class wears now
---        reason: nil when usable, else "level" (wearable at atLevel), "armor", "weapon", "skill"
+--        reason: nil when usable, else "level" (wearable at atLevel), "class" (the item is for
+--                other classes or races: Data/Limits.lua), "armor", "weapon", "skill"
 --                (a weapon type the class can train but the character has not), "dualwield",
 --                "tool" (a fishing pole, a mining pick: never advice), "lighter" (bestArmor)
 --
--- Pure Lua apart from ns.Game.KnowsSkill and ns.Game.KnowsSpell.
+-- Pure Lua apart from ns.Game.KnowsSkill, ns.Game.KnowsSpell and ns.Game.RaceID.
 
 local _, ns = ...
 
@@ -19,17 +21,56 @@ ns.Score = Score
 -- ---------------------------------------------------------------------------------------------
 -- The score
 -- ---------------------------------------------------------------------------------------------
--- score = the sum over the item's stats of (amount x the spec's weight for that stat).
--- A stat the spec has no weight for adds nothing; a negative weight takes away. Nothing is
--- derived, capped or scaled here in stage 1: the weights say everything (design/data-format.md,
--- rule 5). The number has no unit of its own; only differences and ratios between two scores
--- made with the same weights mean anything, which is all Compare and Rank use.
+-- score = the sum over the item's stats of (amount x the spec's weight for that stat), plus the
+-- weapon speed preference below. A stat the spec has no weight for adds nothing; a negative weight
+-- takes away. Nothing else is derived, capped or scaled here: the weights say everything
+-- (design/data-format.md, rule 5). The number has no unit of its own; only differences and ratios
+-- between two scores made with the same weights mean anything, which is all Compare and Rank use.
+--
+-- WEAPON SPEED. DPS is the measure of a weapon; speed only tips the balance, inside a weapon type.
+-- The weights MH_SPEED and OH_SPEED are not "per second" weights but a preference, in percent of
+-- the hand's DPS worth per second:
+--   MH_SPEED  a main-hand one-hander that is s seconds SLOWER than usual for its type adds
+--             MH_DPS x weight(MH_DPS) x MH_SPEED / 100 x s       (faster: s < 0, it takes away)
+--   OH_SPEED  an off-hand one-hander that is s seconds FASTER than usual adds
+--             OH_DPS x weight(OH_DPS) x OH_SPEED / 100 x s
+-- "Usual" is the median speed of the client's one-hand weapons of that type (Data/Speeds.lua:
+-- daggers 1.6, one-handed swords and axes 2.1, maces 2.2, fist weapons 2.0 in build 71309), read
+-- by Stats as MH_SLOW / OH_SLOW. Measuring inside the type keeps a dagger spec on daggers: a slow
+-- dagger beats a fast one, a sword never beats a dagger for being slower. Two-handers and ranged
+-- weapons have no preference (RANGED_SPEED counts for nothing).
+-- Why the directions (from the client's own spell data; Spec.lua SPEED_PREF says which spec has
+-- which): a special attack that adds "normal weapon damage" (Sinister Strike, Backstab, Ambush,
+-- Hemorrhage, Whirlwind, Overpower; SpellEffect 121 / 31) adds the weapon's own damage roll, and
+-- that roll is DPS x speed (ItemDamage x ItemDelay), so at the same DPS a slower main hand hits
+-- harder with every special while its white damage per second is the same. Sinister Strike,
+-- Backstab, Ambush and Hemorrhage strike with the main hand, so a rogue's off hand mostly swings,
+-- and a poison's "Each strike has a chance" is a roll per hit: at the same DPS a faster off hand
+-- lands more of them.
+local PREF = { MH_SPEED = true, OH_SPEED = true, RANGED_SPEED = true }
+Score.PREF = PREF
+
+function Score.SpeedWorth(stats, weights, hand)
+	if not stats or not weights then return 0 end
+	if hand == "OH" then
+		local p, slow = weights.OH_SPEED, stats.OH_SLOW
+		if not p or p == 0 or not slow then return 0 end
+		return (stats.OH_DPS or 0) * (weights.OH_DPS or 0) * p / 100 * -slow
+	end
+	local p, slow = weights.MH_SPEED, stats.MH_SLOW
+	if not p or p == 0 or not slow then return 0 end
+	return (stats.MH_DPS or 0) * (weights.MH_DPS or 0) * p / 100 * slow
+end
+
 function Score.Value(stats, weights)
 	local total = 0
 	if not stats or not weights then return total end
 	for key, amount in pairs(stats) do
 		local w = weights[key]
-		if w then total = total + amount * w end
+		if w and not PREF[key] then total = total + amount * w end
+	end
+	if weights.MH_SPEED or weights.OH_SPEED then
+		total = total + Score.SpeedWorth(stats, weights, "MH") + Score.SpeedWorth(stats, weights, "OH")
 	end
 	return total
 end
@@ -43,6 +84,8 @@ end
 local WEAPON, ARMOR = 2, 4
 
 local AXE, AXE2, BOW, GUN, MACE, MACE2, POLEARM, SWORD, SWORD2 = 0, 1, 2, 3, 4, 5, 6, 7, 8
+-- (14 is the client's Miscellaneous weapon subclass, Enum.ItemWeaponSubclass.Generic: mining picks,
+-- skinning knives, hammers, held props; never advice.)
 local STAFF, FIST, TOOL, DAGGER, THROWN, CROSSBOW, WAND, FISHING = 10, 13, 14, 15, 16, 18, 19, 20
 
 local function set(...)
@@ -51,8 +94,21 @@ local function set(...)
 	return t
 end
 
--- What each class can ever wear and wield under classic-era rules: common game knowledge,
--- written out here by hand.
+-- What each class can ever wear and wield, as the client's own tables say (build 71309, checked
+-- 2026-12-08 against the local export):
+--   armor, shield, relic  ChrClasses.ArmorTypeMask (bit n = armor subclass n): warrior 127 (to
+--              plate, shield), paladin 2303 (plate, shield, libram), hunter 47 (mail), rogue 39
+--              (leather), priest, mage, warlock 35 (cloth), shaman 2671 (mail, shield, totem),
+--              druid 2343 (leather, idol);
+--   armor40    SkillRaceClassInfo MinLevel 40: Plate Mail (293) for warrior and paladin, Mail
+--              (413) for hunter and shaman;
+--   weapons    SkillLineAbility ClassMask of each weapon skill's spell (One-Handed Axes 196,
+--              Two-Handed Axes 197, Maces 198, Two-Handed Maces 199, Polearms 200, Swords 201,
+--              Two-Handed Swords 202, Staves 227, Bows 264, Guns 266, Daggers 1180, Thrown 2567,
+--              Wands 5009, Crossbows 5011, Fist Weapons 15590), matching SkillRaceClassInfo;
+--   dual       Dual Wield (674): SkillRaceClassInfo MinLevel 10 for rogues, 20 for warriors and
+--              hunters. Shamans also have the skill line (SkillLineAbility acquire method 3; no
+--              talent of the client teaches it): Score.CanDualWield then asks whether 674 is known.
 --   armor      the heaviest armor type from level 1
 --   armor40    the heavier type the class learns at level 40, when it has one
 --   shield     can use shields
@@ -67,15 +123,20 @@ local CAN = {
 	HUNTER = { armor = 2, armor40 = 3, dual = 20,
 		weapons = set(AXE, AXE2, BOW, GUN, POLEARM, SWORD, SWORD2, STAFF, FIST, DAGGER, THROWN, CROSSBOW) },
 	ROGUE = { armor = 2, dual = 10,
-		weapons = set(BOW, GUN, MACE, SWORD, FIST, DAGGER, THROWN, CROSSBOW) },
+		weapons = set(AXE, BOW, GUN, MACE, SWORD, FIST, DAGGER, THROWN, CROSSBOW) },
 	PRIEST = { armor = 1, weapons = set(MACE, STAFF, DAGGER, WAND) },
 	SHAMAN = { armor = 2, armor40 = 3, shield = true, relic = 9,
 		weapons = set(AXE, AXE2, MACE, MACE2, STAFF, FIST, DAGGER) },
 	MAGE = { armor = 1, weapons = set(SWORD, STAFF, DAGGER, WAND) },
 	WARLOCK = { armor = 1, weapons = set(SWORD, STAFF, DAGGER, WAND) },
-	DRUID = { armor = 2, relic = 8, weapons = set(MACE, MACE2, STAFF, FIST, DAGGER) },
+	DRUID = { armor = 2, relic = 8, weapons = set(MACE, MACE2, POLEARM, STAFF, FIST, DAGGER) },
 }
 Score.CAN = CAN
+
+-- Weapon types learned only from a level on: Polearms, SkillRaceClassInfo MinLevel 20 for every
+-- class that has it (warrior, paladin, hunter, druid).
+local WEAPON_LEVEL = { [POLEARM] = 20 }
+Score.WEAPON_LEVEL = WEAPON_LEVEL
 
 -- Weapon subclass -> the skill line the character must have learned to wield it now. The
 -- numbers are the client's own: its character sheet maps each weapon subclass to the skill it
@@ -149,11 +210,36 @@ function Score.CanDualWield(who)
 	return ns.Game.KnowsSpell(DUAL_WIELD) and true or false
 end
 
+-- Whether the item's own class or race limit leaves the character out (the client's
+-- ItemSparse.AllowableClass / AllowableRace, Data/Limits.lua: the game says it only in tooltip
+-- text, "Classes: Druid"). An unknown race (the game would not say) holds nothing back.
+function Score.Barred(itemID, class)
+	if not itemID then return false end
+	local mask = ns.ItemClass and ns.ItemClass[itemID]
+	if mask then
+		local bit = ns.ClassBit and ns.ClassBit[class]
+		if not bit or mask % (bit * 2) < bit then return true end
+	end
+	local races = ns.ItemRace and ns.ItemRace[itemID]
+	if races then
+		local race = ns.Game.RaceID and ns.Game.RaceID()
+		if race then
+			for i = 1, #races do
+				if races[i] == race then return false end
+			end
+			return true
+		end
+	end
+	return false
+end
+
 function Score.Usable(rec, who, opts)
 	local can = CAN[who.class]
 	local level = who.level or 1
 	local atLevel = rec.minLevel or 0
 	if not can then return false, "armor", atLevel end
+	-- (First: a level or a profession never makes another class's item wearable.)
+	if Score.Barred(rec.id, who.class) then return false, "class", atLevel end
 	local sub = rec.subclassID
 
 	if rec.classID == ARMOR and not ANY_ARMOR[rec.equipLoc] and sub then
@@ -175,6 +261,7 @@ function Score.Usable(rec, who, opts)
 	elseif rec.classID == WEAPON and sub then
 		if sub == TOOL or sub == FISHING then return false, "tool", atLevel end
 		if not can.weapons[sub] then return false, "weapon", atLevel end
+		if WEAPON_LEVEL[sub] and atLevel < WEAPON_LEVEL[sub] then atLevel = WEAPON_LEVEL[sub] end
 		if rec.equipLoc == "INVTYPE_WEAPONOFFHAND" and not Score.CanDualWield(who) then
 			local from = can.dual
 			if not from then return false, "dualwield", atLevel end

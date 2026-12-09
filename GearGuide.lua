@@ -28,6 +28,17 @@ local function P(text)
 	return ok and s or tostring(text)
 end
 
+-- Where Gear's pages are in Daylight UI's options: under "Glowey's" when two or more of Glowey's
+-- plugins fold there (GloweyLib Hub.lua, I.Active; the row is the plugin's short name), else
+-- under Plugins.
+local function SpecPath()
+	local H = ns.Hub
+	local ok, folded = pcall(function() return H and H.Active and H.Active(rawget(_G, "DaylightUI")) end)
+	if ok and folded then return "Glowey's > " .. L["Gear"] end
+	return L["Plugins > Gear"]
+end
+ns.GearSpecPath = SpecPath
+
 -- What the welcome lists; the first version's "what's new" is the same three lines.
 local WINDOW = L["Upgrades for Sale: each slot's best Auction House upgrade per gold. /gear opens it."]
 local TOOLTIP = L["Item tooltips: how much better than the equipped item, or the level to wear it."]
@@ -291,12 +302,29 @@ local function NewsLines()
 	for k, line in ipairs(lines) do news160[k] = line end
 	return news160
 end
+-- 1.7.0's lines, made the same way (no tour of its own).
+local news170 = {}
+local function NewsLines170()
+	for k in pairs(news170) do news170[k] = nil end
+	local lines = {
+		string.format(L["%s: one set of weights per class, on the %s page; pick it in %s."],
+			P(L["Custom"]), P(L["Stat Weights"]), P(L["Spec"])),
+		string.format(L["%s counts apart from Armor, with the game's own amounts."], P(L["Bonus Armor"])),
+		string.format(L["Weapon speed counts a little: %s and %s on the %s page."],
+			P(L["Main Hand Speed"]), P(L["Off Hand Speed"]), P(L["Stat Weights"])),
+		string.format(L["%s is a page of the game's character window without Daylight UI."], P(L["Gear Advisor"])),
+		L["Who can use what follows the game's own data: classes, races and professions."],
+	}
+	for k, line in ipairs(lines) do news170[k] = line end
+	return news170
+end
 do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
 	f:SetScript("OnEvent", function(self)
 		self:UnregisterAllEvents()
 		NewsLines()
+		NewsLines170()
 	end)
 end
 
@@ -304,6 +332,7 @@ end
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.7.0", lines = NewsLines170() },
 	{ version = "1.6.0", tour = { steps = TOUR_160, finished = function()
 		ShutAdvisor()
 		CloseWindow()
@@ -343,7 +372,7 @@ Guide.Setup({
 			TOOLTIP,
 			BAGS,
 			ns.standalone and L["Stat weights are a starting point and can be wrong. Set the spec in /glowey, Gear."]
-				or L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: Plugins > Gear."],
+				or L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."]:format(SpecPath()),
 		}
 	end,
 	tour = "gear",
@@ -402,6 +431,6 @@ Guide.AddTour("gear", {
 	  end,
 	  key = function()
 		if ns.standalone then return L["Check the spec in %s, Gear."]:format("/glowey") end
-		return L["Check the spec in Daylight UI's options: %s."]:format(L["Plugins > Gear"])
+		return L["Check the spec in Daylight UI's options: %s."]:format(SpecPath())
 	  end },
 } })

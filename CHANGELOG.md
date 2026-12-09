@@ -1,5 +1,44 @@
 # Glowey's Gear
 
+## 1.7.0
+
+- Gear Advisor in the game's character window (without Daylight UI): its side tab opens the advisor as the window's own page, as Reputation or Skills do, titled Gear Advisor. Another tab, its key or closing the window brings back the game's page. With the window folded, the list sits above the detail. Opened from elsewhere with the window shut, the character window opens on the Gear Advisor page (out of a fight). The window that docked beside it and moved aside for other windows is gone.
+- Gear Advisor in its own window (in a fight, with the controller UI, or with the character tab off): never opens over Upgrades for Sale or another open window, and stays where it was dragged.
+- Custom weights: Spec (Gear Advice page) has a new last choice, Custom. It scores gear with a full table of weights set on the Stat Weights page, one per class for every character of it, used everywhere gear is scored: tooltips, bag marks, Upgrades for Sale, the Gear Advisor, quest rewards and the chat alert.
+- Stat Weights: Spec to Edit is now Weights to Edit, with Custom last. On Custom every stat has a box, always, under ten headings: Attributes, Physical, Spells, Regeneration, Weapons, Defense, Resistances, Weapon Skills, Creature Bonuses and Professions. Based On picks what unset stats follow (Auto, a spec, or None for 0); Clear Custom drops every number set. Each spec's own edits work as before.
+- Stats read from items: Bonus Armor, Physical Damage, school piercings, Attack Power and Spell Damage against creature types, weapon skills and profession skills each count in Custom. No spec's own weights change.
+- Stat Weights: a box only for stats some item in the game has, from the game's own item data. Gone: Jewelcrafting, Alchemy, Blacksmithing, Enchanting, Engineering, First Aid, Leatherworking and Tailoring Skill; Crossbows, Dual Wield, Guns, Maces, Staves, Thrown and Wands Skill; Arcane, Nature and Shadow Piercing; Attack Power vs Giants; Spell Damage vs Giants and Mechanical; Armor Penetration; Attack Power in Forms. A weight saved for one stays saved and changes nothing.
+- Stat Weights: no box for stats only test items carry: Fire and Frost Spell Penetration, Health, Mana and Holy Resistance.
+- Bonus Armor counts apart from Armor, with the game's own amounts: Green Iron Hauberk is Armor 238 and Bonus Armor 120, not Armor 358. Not set, Bonus Armor weighs the same as Armor, so scores stay the same until it is set. Gear Advisor: Stats for Nerds shows both rows; the Character Sheet table counts both in Armor.
+- Scoring with Custom, the window, /gear and the Gear Advisor say "Custom weights"; a Custom with every weight at 0 says where to set them.
+- Gear Advisor on Custom: a stat weighted 0 reads "Custom weight 0", not "No use to Custom". Stat Weights: Clear Custom sits in the Custom Stat Weights card, which says unset stats follow Based On.
+- Saved data moves to version 3 once: a class with edits of a spec's weights gets a Custom Based On that spec, so picking Custom keeps the same advice.
+- Stat Weights: Spell Penetration's slider goes up to 4.
+- Weapon speed counts, a little: each weapon's speed comes from the game's own item data. Rogues prefer a main hand slower than usual for its weapon type and, except Assassination, an off hand faster than usual; Fury warriors a slower main hand. DPS still decides: 0.5 seconds slower than usual adds 5% of a rogue main hand's DPS worth, and a sword is never preferred over a dagger for being slower.
+- Stat Weights: new Main Hand Speed and Off Hand Speed boxes (Weapons heading), on Custom too; 0 turns the preference off. Gear Advisor: Stats for Nerds shows a Main Hand Speed or Off Hand Speed row when it counts.
+- Who can use what follows the game's own data: rogues can use one-handed axes and druids polearms; polearms count from level 20, when the game teaches them.
+- Gear for other classes or races, from the game's own data, is never marked or offered: Premier Field Marshal's Beasthide Helmet (Druid only) no longer reads "Wearable at level 60" on other classes.
+- Gear that needs a profession, from the game's current data: Digmaster 5000 (Mining 175), Mechbuilder's Overalls (Engineering 75) and Ravaged Fishing Pole (Fishing 50) wait for the skill.
+- Gear Advisor: the Character Sheet table counts the item's own Armor, Dodge and Ranged Attack Power even when the spec doesn't weigh them (Armor showed +20 where the item took away 430).
+- The "*" for a special effect the score leaves out: a resistance line no longer hides an Equip effect.
+- Upgrades for Sale beside the Auction House: flush against the window, one shared border line, as tall as the window. With no room on either side it folds to its tab at the window's top corner; press the tab to show it on its own until there is room again. Glowey's Recipes' shop strip and profession window stand clear of it.
+- Upgrades for Sale with Daylight UI: never docks over the quest tracker, the minimap, the info panel, the meter or the bags; it takes the other side or folds to its tab.
+- Upgrades for Sale moves, fades and scales as one with the Auction House window. Gear no longer hooks any code of Daylight UI's or the game's windows (Auction House, character window, item comparison).
+- Upgrades for Sale: percents and prices line up on one right edge, with or without the arrow. The line under the list no longer counts further listings of an item already in the list as "could not be read". The Max Spend note wraps instead of running past the window's edge.
+- Upgrades for Sale: the button names in its sentences take the look's accent.
+- "Raise it to" under an empty Upgrades for Sale names the cheapest price that shows a row, for Max Price per Item and Max Spend for All Slots.
+- Max Spend for All Slots: every upgrade found counts, not only the 11 listed per slot. With Best Pick on Biggest Gain, a slot no longer drops out when a cheap upgrade fits.
+- Upgrades for Sale and Gear Advisor: a price Check Prices or Search confirmed in the last day is no longer grayed out or called old under Prices Outdated.
+- Scan the Auction House: every page of a category is read. It stopped after the third page, so big categories such as cloth cloaks were cut short.
+- Scan the Auction House waits while another addon's scan (Glowey's Recipes' Full Scan) holds the Auction House, and says so when pressed.
+- Auction House prices from a full-house list: a listing whose item link never came still sets the price of an item that never rolls, so an item no longer shows a higher price than its cheapest listing.
+- Fixed: a house list saved before 1.6.x no longer says "14438 listings could not be read." Its unread count was wrong and is dropped; the next scan counts again.
+- Gear Advice options, Shows On > Arrow in Glowey's Recipes: the upgrade arrow on Glowey's Recipes' recipe list has its own switch (it followed Recipes' Mark the Route Step). With Mark the Route Step off, the arrow starts off, once.
+- What's New: after the update, the Custom weights, Bonus Armor, weapon speed and the Gear Advisor page are listed once.
+- Tour: the options path says Glowey's > Gear when several of Glowey's plugins share one section.
+- Overlaps With Other Addons: waits for a fight to end on the game's own signal instead of looking again every 3 seconds.
+- Translations: shorter Advisor Look names (es, fr, ru) and Gear Advice page lines (de, es, fr, ru) so nothing is cut off.
+
 ## 1.6.0
 
 - Gear Advisor: three looks, picked with Advisor Look (Gear Advice page, Shows On) or the Look button at the Gear Advisor's top right. Trading Cards (the default): the equipped item and the pick as two cards face to face, VS between, the winner's ribbon and Gear Score in your accent; a pair of weapons as two small cards, an empty slot as a dashed "Empty Head Slot" card. Stat Chips: equipped, an arrow and the pick on one line with the verdict chip, then each change as a chip (an arrow up in green or down in red, the number large, the stat in its color). Classic RPG: one Equip line ("Sash of Sorrow → Lesser Belt of the Spire", names in their quality's color), one Status panel ("STA 0 → 4" with a short bar per stat that changes) and a Stat Graph of what changes (the pick a shaded gem, the equipped item a dashed outline, a loss a dent with a red dot). Each look shows at most four stats on a card or five chips, gains first, every stat in its own color, a headline with the price and at most two lines. Drawn in Daylight UI's look through its API (or Glowey's own without it), and repainted when the look changes.

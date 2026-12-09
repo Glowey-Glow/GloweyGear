@@ -13,9 +13,19 @@
 --                                             when it is the player's own
 --   ns.MyWeights.Commit(stat, text)        -> saves a typed weight; false when it is not a number
 --
+-- Custom (Spec.lua, "Custom"): the player's own full table per class, picked as "Custom" in the
+-- Spec picker. Here it is one more entry of "Weights to Edit", under the spec key Spec.CUSTOM,
+-- that lists a box for EVERY stat (every Stats.KEYS stat the editor has a name for), grouped
+-- under headings, whatever the spec; "Based On" picks what the boxes left alone follow (Auto,
+-- a spec, or None = 0), and Clear Custom drops every number set. Every function above takes
+-- Spec.CUSTOM as the spec.
+--
 -- Saved in GloweyGearDB.weights (account-wide, as the weights are per class and spec, not per
 -- character):
 --   weights = { [<CLASS>] = { [<SPEC KEY>] = { [<stat key>] = number } } }
+-- and Custom in GloweyGearDB.custom (account-wide, one per class; which characters score with it
+-- is each character's own Spec choice):
+--   custom = { [<CLASS>] = { base = "auto" | "none" | <SPEC KEY>, weights = { [<stat key>] = number } } }
 -- Only what the player set is kept (sparse): a stat they never touched has no entry and keeps
 -- following the shipped data (Data/Weights.lua), so a weight correction in a later version still
 -- reaches it. Spec.Effective lays these over the recommendation (Spec.lua, "The player's own
@@ -57,9 +67,13 @@ ns.MyWeights = MyWeights
 -- key, name, how the label says its unit, slider top and step, and scale: the slider shows
 -- weight x scale ("Armor, per 100": a weight of 0.005 per armor point shows as 0.5), so the
 -- small per-point weights of armor, health and mana are readable with two decimals. Tops are
--- above twice the largest shipped value of each stat (Data/Weights.lua); a typed number is kept
--- inside them. The *_SPEED keys are left out: nothing reads a weapon's speed yet, so their
--- weights multiply 0 (design/data-format.md, 3.6).
+-- above twice the largest shipped value of each stat (Data/Weights.lua); they bound the slider
+-- (the fallback) and the controller's steps only: a number typed in a box is taken as typed.
+-- Main Hand Speed and Off Hand Speed are a preference, not a per-point weight: percent of the
+-- hand's DPS worth per second slower (main hand) or faster (off hand) than usual for the weapon's
+-- type (Score.lua, WEAPON SPEED; the speed is the client's own, Data/Speeds.lua). RANGED_SPEED is
+-- not listed: it counts for nothing.
+-- The stats after Resistance are the ones only Custom lists (no shipped spec weighs them).
 local PCT, HUNDRED = "pct", "hundred"
 local LIST = {
 	{ "STR", L["Strength"], nil, 3, 0.01 },
@@ -88,6 +102,8 @@ local LIST = {
 	{ "MH_DPS", L["Main Hand Weapon DPS"], nil, 20, 0.05 },
 	{ "OH_DPS", L["Off Hand Weapon DPS"], nil, 10, 0.05 },
 	{ "RANGED_DPS", L["Ranged Weapon DPS"], nil, 10, 0.05 },
+	{ "MH_SPEED", L["Main Hand Speed"], nil, 20, 1 },
+	{ "OH_SPEED", L["Off Hand Speed"], nil, 20, 1 },
 	{ "ARMOR", L["Armor"], HUNDRED, 40, 0.05 },
 	{ "HEALTH", L["Health"], HUNDRED, 20, 0.05 },
 	{ "MANA", L["Mana"], HUNDRED, 10, 0.05 },
@@ -98,17 +114,126 @@ local LIST = {
 	{ "DEFENSE", L["Defense Skill"], nil, 3, 0.01 },
 	{ "MP5", L["Mana per 5 Seconds"], nil, 5, 0.01 },
 	{ "HP5", L["Health per 5 Seconds"], nil, 5, 0.01 },
-	{ "SPELL_PEN", L["Spell Penetration"], nil, 3, 0.01 },
+	{ "SPELL_PEN", L["Spell Penetration"], nil, 4, 0.01 },
 	{ "RES_FIRE", L["Fire Resistance"], nil, 3, 0.01 },
 	{ "RES_NATURE", L["Nature Resistance"], nil, 3, 0.01 },
 	{ "RES_FROST", L["Frost Resistance"], nil, 3, 0.01 },
 	{ "RES_SHADOW", L["Shadow Resistance"], nil, 3, 0.01 },
 	{ "RES_ARCANE", L["Arcane Resistance"], nil, 3, 0.01 },
+	{ "RES_HOLY", L["Holy Resistance"], nil, 3, 0.01 },
+	{ "BONUS_ARMOR", L["Bonus Armor"], HUNDRED, 40, 0.05 },
+	{ "PHYS_DMG", L["Physical Damage"], nil, 3, 0.01 },
+	{ "PEN_ARCANE", L["Arcane Piercing"], nil, 3, 0.01 },
+	{ "PEN_FIRE", L["Fire Piercing"], nil, 3, 0.01 },
+	{ "PEN_FROST", L["Frost Piercing"], nil, 3, 0.01 },
+	{ "PEN_NATURE", L["Nature Piercing"], nil, 3, 0.01 },
+	{ "PEN_SHADOW", L["Shadow Piercing"], nil, 3, 0.01 },
+	{ "SKILL_AXES", L["Axes Skill"], nil, 3, 0.01 },
+	{ "SKILL_TWOHANDED_AXES", L["Two-Handed Axes Skill"], nil, 3, 0.01 },
+	{ "SKILL_BOWS", L["Bows Skill"], nil, 3, 0.01 },
+	{ "SKILL_CROSSBOWS", L["Crossbows Skill"], nil, 3, 0.01 },
+	{ "SKILL_DAGGERS", L["Daggers Skill"], nil, 3, 0.01 },
+	{ "SKILL_FIST_WEAPONS", L["Fist Weapons Skill"], nil, 3, 0.01 },
+	{ "SKILL_GUNS", L["Guns Skill"], nil, 3, 0.01 },
+	{ "SKILL_MACES", L["Maces Skill"], nil, 3, 0.01 },
+	{ "SKILL_TWOHANDED_MACES", L["Two-Handed Maces Skill"], nil, 3, 0.01 },
+	{ "SKILL_POLEARMS", L["Polearms Skill"], nil, 3, 0.01 },
+	{ "SKILL_STAVES", L["Staves Skill"], nil, 3, 0.01 },
+	{ "SKILL_SWORDS", L["Swords Skill"], nil, 3, 0.01 },
+	{ "SKILL_TWOHANDED_SWORDS", L["Two-Handed Swords Skill"], nil, 3, 0.01 },
+	{ "SKILL_THROWN", L["Thrown Skill"], nil, 3, 0.01 },
+	{ "SKILL_WANDS", L["Wands Skill"], nil, 3, 0.01 },
+	{ "SKILL_DUAL_WIELD", L["Dual Wield Skill"], nil, 3, 0.01 },
+	{ "AP_VS_BEAST", L["Attack Power vs Beasts"], nil, 2, 0.01 },
+	{ "AP_VS_DEMON", L["Attack Power vs Demons"], nil, 2, 0.01 },
+	{ "AP_VS_DRAGONKIN", L["Attack Power vs Dragonkin"], nil, 2, 0.01 },
+	{ "AP_VS_ELEMENTAL", L["Attack Power vs Elementals"], nil, 2, 0.01 },
+	{ "AP_VS_GIANT", L["Attack Power vs Giants"], nil, 2, 0.01 },
+	{ "AP_VS_HUMANOID", L["Attack Power vs Humanoids"], nil, 2, 0.01 },
+	{ "AP_VS_MECHANICAL", L["Attack Power vs Mechanical"], nil, 2, 0.01 },
+	{ "AP_VS_UNDEAD", L["Attack Power vs Undead"], nil, 2, 0.01 },
+	{ "SPELL_VS_BEAST", L["Spell Damage vs Beasts"], nil, 3, 0.01 },
+	{ "SPELL_VS_DEMON", L["Spell Damage vs Demons"], nil, 3, 0.01 },
+	{ "SPELL_VS_DRAGONKIN", L["Spell Damage vs Dragonkin"], nil, 3, 0.01 },
+	{ "SPELL_VS_ELEMENTAL", L["Spell Damage vs Elementals"], nil, 3, 0.01 },
+	{ "SPELL_VS_GIANT", L["Spell Damage vs Giants"], nil, 3, 0.01 },
+	{ "SPELL_VS_HUMANOID", L["Spell Damage vs Humanoids"], nil, 3, 0.01 },
+	{ "SPELL_VS_MECHANICAL", L["Spell Damage vs Mechanical"], nil, 3, 0.01 },
+	{ "SPELL_VS_UNDEAD", L["Spell Damage vs Undead"], nil, 3, 0.01 },
+	{ "PROF_ALCHEMY", L["Alchemy Skill"], nil, 3, 0.01 },
+	{ "PROF_BLACKSMITHING", L["Blacksmithing Skill"], nil, 3, 0.01 },
+	{ "PROF_COOKING", L["Cooking Skill"], nil, 3, 0.01 },
+	{ "PROF_ENCHANTING", L["Enchanting Skill"], nil, 3, 0.01 },
+	{ "PROF_ENGINEERING", L["Engineering Skill"], nil, 3, 0.01 },
+	{ "PROF_FIRST_AID", L["First Aid Skill"], nil, 3, 0.01 },
+	{ "PROF_FISHING", L["Fishing Skill"], nil, 3, 0.01 },
+	{ "PROF_HERBALISM", L["Herbalism Skill"], nil, 3, 0.01 },
+	{ "PROF_JEWELCRAFTING", L["Jewelcrafting Skill"], nil, 3, 0.01 },
+	{ "PROF_LEATHERWORKING", L["Leatherworking Skill"], nil, 3, 0.01 },
+	{ "PROF_MINING", L["Mining Skill"], nil, 3, 0.01 },
+	{ "PROF_SKINNING", L["Skinning Skill"], nil, 3, 0.01 },
+	{ "PROF_TAILORING", L["Tailoring Skill"], nil, 3, 0.01 },
 }
 MyWeights.LIST = LIST
+
+-- The headings the grid lists the stats under, in this order (the most used first: a controller
+-- walks the boxes top to bottom). Every LIST stat is in exactly one (test_core.lua checks).
+local GROUPS = {
+	{ L["Attributes"], "STR AGI STA INT SPI HEALTH MANA" },
+	{ L["Physical"], "AP RAP FERAL_AP HIT CRIT HASTE EXPERTISE ARMOR_PEN PHYS_DMG" },
+	{ L["Spells"], "SPELL_DMG HEAL SPELL_DMG_ARCANE SPELL_DMG_FIRE SPELL_DMG_FROST SPELL_DMG_HOLY SPELL_DMG_NATURE"
+		.. " SPELL_DMG_SHADOW SPELL_HIT SPELL_CRIT SPELL_PEN PEN_ARCANE PEN_FIRE PEN_FROST PEN_NATURE PEN_SHADOW" },
+	{ L["Regeneration"], "MP5 HP5" },
+	{ L["Weapons"], "MH_DPS OH_DPS RANGED_DPS MH_SPEED OH_SPEED" },
+	{ L["Defense"], "ARMOR BONUS_ARMOR DEFENSE DODGE PARRY BLOCK BLOCK_VALUE" },
+	{ L["Resistances"], "RES_FIRE RES_NATURE RES_FROST RES_SHADOW RES_ARCANE RES_HOLY" },
+	{ L["Weapon Skills"], "SKILL_AXES SKILL_TWOHANDED_AXES SKILL_BOWS SKILL_CROSSBOWS SKILL_DAGGERS SKILL_FIST_WEAPONS"
+		.. " SKILL_GUNS SKILL_MACES SKILL_TWOHANDED_MACES SKILL_POLEARMS SKILL_STAVES SKILL_SWORDS SKILL_TWOHANDED_SWORDS"
+		.. " SKILL_THROWN SKILL_WANDS SKILL_DUAL_WIELD" },
+	{ L["Creature Bonuses"], "AP_VS_BEAST AP_VS_DEMON AP_VS_DRAGONKIN AP_VS_ELEMENTAL AP_VS_GIANT AP_VS_HUMANOID"
+		.. " AP_VS_MECHANICAL AP_VS_UNDEAD SPELL_VS_BEAST SPELL_VS_DEMON SPELL_VS_DRAGONKIN SPELL_VS_ELEMENTAL"
+		.. " SPELL_VS_GIANT SPELL_VS_HUMANOID SPELL_VS_MECHANICAL SPELL_VS_UNDEAD" },
+	{ L["Professions"], "PROF_ALCHEMY PROF_BLACKSMITHING PROF_COOKING PROF_ENCHANTING PROF_ENGINEERING PROF_FIRST_AID"
+		.. " PROF_FISHING PROF_HERBALISM PROF_JEWELCRAFTING PROF_LEATHERWORKING PROF_MINING PROF_SKINNING PROF_TAILORING" },
+}
+for _, g in ipairs(GROUPS) do
+	local list = {}
+	for stat in g[2]:gmatch("%S+") do list[#list + 1] = stat end
+	g[2] = list
+end
+
+-- Only the stats this client's items have get a box (Data/ItemStats.lua, from the client's own
+-- ItemSparse: no item carries Jewelcrafting Skill, Armor Penetration or Attack Power in Forms in
+-- build 71309). MyWeights.ALL keeps every stat's name and unit for the Gear Advisor; a weight saved
+-- for a stat with no box stays saved and scores nothing, as no item carries it. Without the file
+-- every stat is listed.
+MyWeights.ALL = LIST
+local carried = ns.ItemStats
+if type(carried) == "table" then
+	local kept = {}
+	for _, s in ipairs(LIST) do
+		if carried[s[1]] then kept[#kept + 1] = s end
+	end
+	LIST = kept
+	MyWeights.LIST = LIST
+	local groups = {}
+	for _, g in ipairs(GROUPS) do
+		local list = {}
+		for _, stat in ipairs(g[2]) do
+			if carried[stat] then list[#list + 1] = stat end
+		end
+		if #list > 0 then
+			g[2] = list
+			groups[#groups + 1] = g
+		end
+	end
+	GROUPS = groups
+end
+MyWeights.GROUPS = GROUPS
 local SCALE = { [HUNDRED] = 100 }
 local NAME, BY = {}, {}
-for _, s in ipairs(LIST) do NAME[s[1]] = s[2]; BY[s[1]] = s end
+for _, s in ipairs(MyWeights.ALL) do NAME[s[1]] = s[2] end
+for _, s in ipairs(LIST) do BY[s[1]] = s end
 MyWeights.NAME = NAME
 
 -- ---------------------------------------------------------------------------------------------
@@ -125,19 +250,54 @@ local function finite(n)
 	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
 end
 
+local CUSTOM = Spec.CUSTOM
+
+-- Custom's saved record for a class (GloweyGearDB.custom[class]), or nil; make = true creates it.
+local function Profile(class, make)
+	local db = ns.DB and ns.DB()
+	if not db or type(class) ~= "string" then return nil end
+	if type(db.custom) ~= "table" then db.custom = {} end
+	local p = db.custom[class]
+	if type(p) ~= "table" then
+		if not make then return nil end
+		p = { base = Spec.BASE_AUTO, weights = {} }
+		db.custom[class] = p
+	end
+	if make and type(p.weights) ~= "table" then p.weights = {} end
+	return p
+end
+MyWeights.Profile = Profile
+Spec.GetProfile = function(class) return Profile(class) end
+
 function MyWeights.Get(class, spec)
+	if spec == CUSTOM then
+		local p = Profile(class)
+		local t = p and p.weights
+		return type(t) == "table" and next(t) ~= nil and t or nil
+	end
 	local all = All()
 	local c = all and type(class) == "string" and all[class]
 	local t = type(c) == "table" and c[spec]
 	return type(t) == "table" and t or nil
 end
-Spec.GetCustom = MyWeights.Get
+Spec.GetCustom = function(class, spec)
+	if spec == CUSTOM then return nil end
+	return MyWeights.Get(class, spec)
+end
+
+-- What Custom's untouched stats follow: "auto", "none" or a spec key of the class.
+function MyWeights.Base(class)
+	local p = Profile(class)
+	local base = p and p.base
+	if base == Spec.BASE_NONE or (type(base) == "string" and Spec.Info(class, base)) then return base end
+	return Spec.BASE_AUTO
+end
 
 function MyWeights.Count(class, spec)
 	local t, n = MyWeights.Get(class, spec), 0
 	if t then
 		for k, v in pairs(t) do
-			if ns.Stats.KEYS[k] and finite(v) and v >= 0 then n = n + 1 end
+			if BY[k] and finite(v) and v >= 0 then n = n + 1 end
 		end
 	end
 	return n
@@ -147,11 +307,18 @@ end
 -- them changes the picks with nothing new for sale.
 function MyWeights.Signature(class, spec)
 	local t = MyWeights.Get(class, spec)
-	if not t then return "" end
 	local parts = {}
-	for k, v in pairs(t) do parts[#parts + 1] = k .. "=" .. tostring(v) end
+	for k, v in pairs(t or {}) do parts[#parts + 1] = k .. "=" .. tostring(v) end
 	table.sort(parts)
-	return table.concat(parts, ",")
+	local sig = table.concat(parts, ",")
+	if spec == CUSTOM then
+		-- (What the rest follow, and that spec's own edits, change the picks too.)
+		-- (Auto's spec is the one the talents give now: a talent change changes the picks too.)
+		local base = MyWeights.Base(class)
+		local spec2 = Spec.CustomBase(class, ns.Game and ns.Game.Trees(), Spec.GetLast())
+		sig = "base=" .. base .. ":" .. tostring(spec2) .. ";" .. sig .. (spec2 and (";" .. MyWeights.Signature(class, spec2)) or "")
+	end
+	return sig
 end
 
 local function AnyAtAll()
@@ -194,6 +361,20 @@ local function Changed()
 end
 
 function MyWeights.Set(class, spec, stat, value)
+	if spec == CUSTOM then
+		if not ns.Stats.KEYS[stat] or not Spec.HasClass(class) then return false end
+		if value ~= nil and (not finite(value) or value < 0) then return false end
+		local p = Profile(class, value ~= nil)
+		if value ~= nil then
+			p.weights[stat] = tonumber(("%.6f"):format(value))
+		elseif not p or type(p.weights) ~= "table" or p.weights[stat] == nil then
+			return true
+		else
+			p.weights[stat] = nil
+		end
+		Changed()
+		return true
+	end
 	if not ns.Stats.KEYS[stat] or not Spec.Info(class, spec) then return false end
 	local all = All()
 	if not all then return false end
@@ -217,6 +398,13 @@ function MyWeights.Set(class, spec, stat, value)
 end
 
 function MyWeights.RevertSpec(class, spec)
+	if spec == CUSTOM then
+		local p = Profile(class)
+		if not p or type(p.weights) ~= "table" or next(p.weights) == nil then return end
+		p.weights = {}
+		Changed()
+		return
+	end
 	local all = All()
 	local c = all and all[class]
 	if type(c) ~= "table" or c[spec] == nil then return end
@@ -225,6 +413,18 @@ function MyWeights.RevertSpec(class, spec)
 	Changed()
 end
 
+-- What Custom's untouched stats follow (Based On).
+function MyWeights.SetBase(class, base)
+	if not Spec.HasClass(class) then return false end
+	if base ~= Spec.BASE_AUTO and base ~= Spec.BASE_NONE and not Spec.Info(class, base) then return false end
+	local p = Profile(class, true)
+	if p.base == base then return true end
+	p.base = base
+	Changed()
+	return true
+end
+
+-- Every spec of every class (Custom is left alone: Clear Custom is its own button).
 function MyWeights.RevertAll()
 	local db = ns.DB and ns.DB()
 	if not db then return end
@@ -235,9 +435,12 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- The spec being edited
 -- ---------------------------------------------------------------------------------------------
--- The one gear is scored for, until the player picks another in "Spec to Edit" (kept for the
--- session only: the editor opens on the spec in use next time).
+-- The one gear is scored for, until the player picks another in "Weights to Edit" (kept for the
+-- session only: the editor opens on the spec in use next time). Spec.CUSTOM is Custom.
 local editing
+
+-- The Spec choice changed: the editor opens on what gear is now scored with.
+function MyWeights.FollowChoice() editing = nil end
 
 local function Class() return ns.Game and ns.Game.Class() end
 local function Level()
@@ -248,7 +451,7 @@ end
 local function Edited()
 	local class = Class()
 	if not class or not Spec.HasClass(class) then return nil end
-	if editing and Spec.Info(class, editing) then return class, editing end
+	if editing and (editing == CUSTOM or Spec.Info(class, editing)) then return class, editing end
 	local who = ns.Who and ns.Who()
 	if who and who.class == class then return class, who.spec end
 	-- (No one scored yet, the first moments after login: the spec Auto or the player's pick gives.)
@@ -256,12 +459,26 @@ local function Edited()
 end
 MyWeights.Edited = Edited
 
+-- What a stat's box shows when the player set nothing: Glowey's recommendation for a spec; for
+-- Custom what Based On gives (that spec's weights, the player's edits of it included), or 0.
 local function Recommended(stat)
 	local class, spec = Edited()
 	if not class then return 0 end
+	-- (Bonus Armor not set follows Armor, the player's own Armor too: Spec.FollowArmor.)
+	if stat == "BONUS_ARMOR" then
+		local t = MyWeights.Get(class, spec)
+		local armor = t and t.ARMOR
+		if finite(armor) and armor >= 0 then return armor end
+	end
+	if spec == CUSTOM then
+		local base = Spec.CustomBase(class, ns.Game and ns.Game.Trees(), Spec.GetLast())
+		local w = base and Spec.Effective(class, base, Level())
+		return w and w[stat] or 0
+	end
 	local w = Spec.Weights(class, spec, Level())
 	return w and w[stat] or 0
 end
+MyWeights.Recommended = Recommended
 
 local function Own(stat)
 	local class, spec = Edited()
@@ -271,8 +488,8 @@ local function Own(stat)
 	return nil
 end
 
--- "Spec to Edit": the class's specs, by the names the Spec picker uses (Core.lua's ns.SpecValues;
--- real tables, filled again before they are read, as both option windows walk them with pairs).
+-- "Weights to Edit": the class's specs, then Custom, by the names the Spec picker uses (Core.lua's
+-- ns.SpecValues; real tables, filled again before they are read, as both option windows walk them with pairs).
 local editValues, editOrder = {}, {}
 local function FillSpecs()
 	local class = Class()
@@ -284,7 +501,32 @@ local function FillSpecs()
 		editOrder[#editOrder + 1] = key
 		editValues[key] = names[key] or key
 	end
+	editOrder[#editOrder + 1] = CUSTOM
+	editValues[CUSTOM] = L["Custom"]
 end
+
+-- "Based On" (Custom only): Auto, the class's specs, None.
+local baseValues, baseOrder = {}, {}
+local function FillBases()
+	local class = Class()
+	for k in pairs(baseValues) do baseValues[k] = nil end
+	for i = #baseOrder, 1, -1 do baseOrder[i] = nil end
+	baseOrder[1], baseValues[Spec.BASE_AUTO] = Spec.BASE_AUTO, L["Auto"]
+	if class then
+		local names = ns.SpecValues or {}
+		for _, key in ipairs(Spec.List(class)) do
+			baseOrder[#baseOrder + 1] = key
+			baseValues[key] = names[key] or key
+		end
+	end
+	baseOrder[#baseOrder + 1], baseValues[Spec.BASE_NONE] = Spec.BASE_NONE, L["None"]
+end
+
+local function EditingCustom()
+	local _, spec = Edited()
+	return spec == CUSTOM
+end
+MyWeights.EditingCustom = EditingCustom
 
 -- The stats the editor shows for the edited spec: those its recommendation names at any level,
 -- those the player set, and every stat with Show Every Stat on.
@@ -293,7 +535,7 @@ local named, namedFor = {}, nil
 local function Shown(stat)
 	local class, spec = Edited()
 	if not class then return false end
-	if showAll then return true end
+	if showAll or spec == CUSTOM then return BY[stat] ~= nil end
 	local id = class .. ":" .. tostring(spec)
 	if namedFor ~= id then
 		named, namedFor = Spec.Named(class, spec), id
@@ -305,6 +547,18 @@ end
 local function Status()
 	local class, spec = Edited()
 	if not class then return L["No stat weights for this class yet: no gear advice."] end
+	if spec == CUSTOM then
+		local n = MyWeights.Count(class, CUSTOM)
+		local base = Spec.CustomBase(class, ns.Game and ns.Game.Trees(), Spec.GetLast())
+		local function pop(text)
+			-- (A keyword in the look's accent: GloweyLib Guide.Pop; plain when it is not there.)
+			local ok, out = pcall(ns.Guide and ns.Guide.Pop or tostring, text)
+			return ok and out or tostring(text)
+		end
+		if not base then return L["Custom: %s set. The rest count 0."]:format(pop(n)) end
+		local name = (ns.SpecValues and ns.SpecValues[base]) or base
+		return L["Custom: %s set. The rest follow %s."]:format(pop(n), pop(name))
+	end
 	local name = editValues[spec] or (ns.SpecValues and ns.SpecValues[spec]) or spec
 	local t = MyWeights.Get(class, spec)
 	local mine = {}
@@ -394,7 +648,7 @@ end
 -- the gap between columns, a line of the grid (Daylight UI's own row height, Widgets.lua:15) and
 -- the inset from the card's edge (its W.PAD, Widgets.lua:17; none in Host.lua's window).
 local GRID = { BOX = 64, BOX_H = 22, ARROW = 16, ARROW_GAP = 4, LABEL_GAP = 8, LABEL_MIN = 80,
-	COL_GAP = 24, MAX_COLS = 3, LINE = 28, EDGE = 4, PAD = 14, MAX_LINES = 2 }
+	COL_GAP = 24, MAX_COLS = 3, LINE = 28, EDGE = 4, PAD = 14, MAX_LINES = 2, HEAD = 22 }
 MyWeights.GRID = GRID
 local CONTROLS = GRID.LABEL_GAP + GRID.ARROW + GRID.ARROW_GAP + GRID.BOX
 -- Daylight UI's undo arrow is its own art; this is the game's (common-icon-undo, as its Cooldown
@@ -435,8 +689,11 @@ end
 local function Tip(cell, owner)
 	if not (ns.Host and ns.Host.Tip) then return end
 	local text, mine = MyWeights.Display(cell.stat)
-	local lines = { L["Glowey's recommendation: %s"]:format(RecommendedText(cell.stat)) }
+	local lines = { (EditingCustom() and L["Not set: %s"] or L["Glowey's recommendation: %s"]):format(RecommendedText(cell.stat)) }
 	if mine then lines[2] = L["Custom weight: %s"]:format(text) end
+	if cell.stat == "BONUS_ARMOR" then lines[#lines + 1] = L["Counted apart from Armor. Not set: same as Armor."] end
+	if cell.stat == "MH_SPEED" then lines[#lines + 1] = L["Percent of DPS worth per 1 sec slower than usual for its type."] end
+	if cell.stat == "OH_SPEED" then lines[#lines + 1] = L["Percent of DPS worth per 1 sec faster than usual for its type."] end
 	ns.Host.Tip(owner or cell.box, cell.name, lines,
 		L["0 or more, up to 4 decimals; Enter saves. Escape cancels; Tab: next box."])
 end
@@ -551,8 +808,12 @@ local function Arrow(cell, e)
 	r:SetScript("OnEnter", function(self)
 		self.icon:SetAlpha(1)
 		if ns.Host and ns.Host.Tip then
-			ns.Host.Tip(self, L["Revert to Glowey's Recommendation"],
-				L["Glowey's recommendation: %s"]:format(RecommendedText(cell.stat)))
+			if EditingCustom() then
+				ns.Host.Tip(self, L["Clear This Weight"], L["Not set: %s"]:format(RecommendedText(cell.stat)))
+			else
+				ns.Host.Tip(self, L["Revert to Glowey's Recommendation"],
+					L["Glowey's recommendation: %s"]:format(RecommendedText(cell.stat)))
+			end
 		end
 	end)
 	r:SetScript("OnLeave", function(self)
@@ -640,13 +901,26 @@ function MyWeights.Columns(inner, count, linesAt, lineH)
 	return best or 1
 end
 
--- Lays the shown boxes out across the row; returns the row's height.
+-- Lays the shown boxes out across the row, group by group under its heading (a group with no box
+-- shown has no heading); returns the row's height.
 local function Layout(row)
 	local pad = ns.standalone and 0 or GRID.PAD
 	local inner = math.max(GRID.LABEL_MIN + CONTROLS, RowWidth(row) - 2 * pad)
-	local shown = {}
-	for _, cell in ipairs(row.cells) do
-		if Shown(cell.stat) then shown[#shown + 1] = cell else cell:Hide() end
+	local shown, parts = {}, {}
+	for g, group in ipairs(GROUPS) do
+		local list = {}
+		for _, stat in ipairs(group[2]) do
+			local cell = row.byStat[stat]
+			if cell then
+				if Shown(stat) then
+					list[#list + 1] = cell
+					shown[#shown + 1] = cell
+				else
+					cell:Hide()
+				end
+			end
+		end
+		parts[g] = list
 	end
 	row.order = shown
 	if not row.lineH then Lines(row, row.probe) end   -- (a line's height, measured once)
@@ -657,21 +931,33 @@ local function Layout(row)
 	local colW = math.floor((inner - (n - 1) * GRID.COL_GAP) / n)
 	local labelW = math.max(1, colW - CONTROLS)
 	local y = GRID.EDGE
-	for first = 1, #shown, n do
-		local last, most = math.min(first + n - 1, #shown), 1
-		for i = first, last do
-			shown[i].label:SetWidth(labelW)
-			most = math.max(most, Lines(row, shown[i].label))
+	for g, list in ipairs(parts) do
+		local head = row.heads[g]
+		if #list == 0 then
+			head:Hide()
+		else
+			head:ClearAllPoints()
+			head:SetPoint("TOPLEFT", row, "TOPLEFT", pad, -(y + 4))
+			head:SetWidth(inner)
+			head:Show()
+			y = y + GRID.HEAD
 		end
-		local h = math.max(GRID.LINE, math.ceil(most * (row.lineH or 14)) + 10)
-		for i = first, last do
-			local cell = shown[i]
-			cell:ClearAllPoints()
-			cell:SetPoint("TOPLEFT", row, "TOPLEFT", pad + (i - first) * (colW + GRID.COL_GAP), -y)
-			cell:SetSize(colW, h)
-			cell:Show()
+		for first = 1, #list, n do
+			local last, most = math.min(first + n - 1, #list), 1
+			for i = first, last do
+				list[i].label:SetWidth(labelW)
+				most = math.max(most, Lines(row, list[i].label))
+			end
+			local h = math.max(GRID.LINE, math.ceil(most * (row.lineH or 14)) + 10)
+			for i = first, last do
+				local cell = list[i]
+				cell:ClearAllPoints()
+				cell:SetPoint("TOPLEFT", row, "TOPLEFT", pad + (i - first) * (colW + GRID.COL_GAP), -y)
+				cell:SetSize(colW, h)
+				cell:Show()
+			end
+			y = y + h
 		end
-		y = y + h
 	end
 	row.columns = n
 	return y + GRID.EDGE
@@ -685,8 +971,19 @@ local function GridItem()
 			local ok, err = pcall(function()
 				row.probe = ns.API.Text(row, "body", "LEFT")
 				row.probe:Hide()
-				row.cells = {}
-				for _, s in ipairs(LIST) do row.cells[#row.cells + 1] = MakeCell(row, s) end
+				row.cells, row.byStat, row.heads = {}, {}, {}
+				for _, s in ipairs(LIST) do
+					local cell = MakeCell(row, s)
+					row.cells[#row.cells + 1] = cell
+					row.byStat[s[1]] = cell
+				end
+				for g, group in ipairs(GROUPS) do
+					local head = ns.API.Text(row, "small", "LEFT")
+					head:SetText(group[1])
+					if ns.Host and ns.Host.Ink then ns.Host.Ink(head, "LABEL") end
+					head:Hide()
+					row.heads[g] = head
+				end
 			end)
 			if not ok then
 				-- (The sliders come back in its place at the next redraw.)
@@ -751,8 +1048,8 @@ MyWeights.CanGrid = CanGrid
 function MyWeights.Page()
 	gridOn = CanGrid()
 	local items = {
-		{ type = "dropdown", label = L["Spec to Edit"], values = editValues, order = editOrder,
-		  desc = L["Starts on the spec gear is scored for."],
+		{ type = "dropdown", label = L["Weights to Edit"], values = editValues, order = editOrder,
+		  desc = L["Starts on the weights gear is scored with. Custom lists every stat."],
 		  hidden = function()
 			FillSpecs()
 			return NoData()
@@ -764,15 +1061,46 @@ function MyWeights.Page()
 		  end,
 		  set = function(value)
 			local class = Class()
-			if not class or not Spec.Info(class, value) then return false end
+			if not class or not (value == CUSTOM or Spec.Info(class, value)) then return false end
 			editing = value
 			RefreshPanel()
 			return true
 		  end },
+		{ type = "dropdown", label = L["Based On"], values = baseValues, order = baseOrder,
+		  desc = L["What Custom stats left unset follow. None: 0."],
+		  hidden = function()
+			FillBases()
+			return NoData() or not EditingCustom()
+		  end,
+		  get = function()
+			FillBases()
+			return MyWeights.Base(Class())
+		  end,
+		  set = function(value)
+			if not MyWeights.SetBase(Class(), value) then return false end
+			RefreshPanel()
+			Redraw()
+			return true
+		  end,
+		  default = function() return Spec.BASE_AUTO end },
+		-- (Clearing Custom returns its stats to Based On, so it sits with Custom, not under
+		-- Glowey's Recommendation.)
+		{ type = "button", label = L["Clear Custom"], text = L["Clear"], confirm = true,
+		  desc = L["Drops every Custom weight set; Based On stays."],
+		  hidden = function() return NoData() or not EditingCustom() end,
+		  disabled = function()
+			local class = Class()
+			return not class or MyWeights.Get(class, CUSTOM) == nil
+		  end,
+		  func = function()
+			local class = Class()
+			if class then MyWeights.RevertSpec(class, CUSTOM) end
+			Redraw()
+		  end },
 		{ type = "text", label = Status },
 		{ type = "toggle", label = L["Show Every Stat"],
 		  desc = L["Also lists stats the recommendation weighs at 0."],
-		  hidden = NoData,
+		  hidden = function() return NoData() or EditingCustom() end,
 		  get = function() return showAll end,
 		  set = function(value)
 			showAll = value == true
@@ -787,11 +1115,12 @@ function MyWeights.Page()
 	  desc = L["Set custom stat weights, or keep Glowey's recommendation."],
 	  groups = {
 		{ label = L["Custom Stat Weights"],
-		  desc = L["Each stat's worth to the spec; main stat near 1. Custom weights apply at every level; the rest follow Glowey's recommendation for the level."],
+		  desc = L["Each stat's worth; main stat near 1. Weights set apply at every level. Unset: Glowey's recommendation for the level; on Custom, Based On."],
 		  items = items },
 		{ label = L["Glowey's Recommendation"], items = {
 			{ type = "button", label = L["Revert This Spec"], text = L["Revert"], confirm = true,
 			  desc = L["Resets this spec to Glowey's recommendation."],
+			  hidden = EditingCustom,
 			  disabled = function()
 				local class, spec = Edited()
 				return not class or MyWeights.Get(class, spec) == nil

@@ -122,6 +122,34 @@ T.case("a whole scan: every page, the cheapest of each item, saved as our own li
 	T.eq(Market.CanScan(), true, "and it can be run again at once: no 15-minute limit")
 end)
 
+T.case("a category of more pages than tries: every page read (the audit of 2026-12-08)", function()
+	-- (The tries were counted over a whole category: page 4 gave it up. 1500 of 2,482 cloth
+	-- cloaks were saved on the real house, 3 pages of 500.)
+	fresh()
+	local plain = {}
+	for i = 1, 13 do plain[i] = sale(nil, PLATE_CHEST, 1000 + i * 10) end   -- page size 3: five pages
+	T.eq(Market.Scan(), true, "starts")
+	T.check(finish(), "ends")
+	local found = 0
+	for i = 1, 13 do if priceOf(tostring(plain[i].itemID)) then found = found + 1 end end
+	T.eq(found, 13, "all five pages read")
+	T.eq(ah.calls.more, 4, "pages 2 to 5 asked for once each")
+	T.eq(Sweep.Progress(), nil, "done")
+	-- (A page that never comes is still given up: its category is not asked for forever.)
+	fresh()
+	for i = 1, 13 do sale(nil, PLATE_CHEST, 1000 + i * 10) end
+	local more = A.RequestMoreBrowseResults
+	A.RequestMoreBrowseResults = function()
+		if ah.cur and ah.cur.at >= 6 then ah.calls.more = ah.calls.more + 1; return end   -- page 3: silence
+		return more()
+	end
+	T.eq(Market.Scan(), true, "starts")
+	T.check(finish(Sweep.TUNE.WAIT * (Sweep.TUNE.TRIES + 2) * 3 + 300), "ends, the silent page given up")
+	A.RequestMoreBrowseResults = more
+	T.check(ah.calls.browse <= #Sweep.Categories() + Sweep.TUNE.TRIES, "the category sent again at most its tries: " .. ah.calls.browse)
+	T.eq(#Market.Saved().items, 6, "the two pages that came are kept")
+end)
+
 T.case("rolled items without a sample link: searched, learned, and learned once for all", function()
 	fresh()
 	local _, a = sale({ roll = 12756 }, SWORD, 100, { suffix = 501 })
@@ -379,6 +407,26 @@ T.case("one claim list with the other copies' claim code: the flag goes only whe
 	old(false)
 	T.eq(flag(), nil, "and it clears its own")
 	rawset(_G, "AuctionDB", nil)
+	rawset(_G, "GloweyAHBusy", nil)
+end)
+
+T.case("another addon's scan holds the Auction House: ours waits for it (the audit of 2026-12-08)", function()
+	rawset(_G, "GloweyAHBusy", nil)
+	fresh()
+	sale({}, PLATE_CHEST, 1000)
+	T.eq(Market.CanScan(), true, "nobody else: ours can scan")
+	NS.AH.Claim("DaylightRecipes:scan", true)
+	local ok, why = Market.CanScan()
+	T.eq(ok, false, "Recipes' full scan runs: not ours"); T.eq(why, "claimed", "and says why")
+	T.eq(Market.Scan(), false, "the button does not start one")
+	T.eq(Sweep.Running(), false, "nothing runs"); T.eq(ah.calls.browse, 0, "and nothing is sent")
+	NS.AH.Claim("DaylightRecipes:scan", false)
+	T.eq(Market.Scan(), true, "Recipes done: ours starts")
+	-- (Our own claim never stops ours: a paused scan goes on.)
+	Sweep.Pause()
+	T.eq(Market.CanScan(), true, "our paused scan holds no claim")
+	T.eq(Market.Scan(), true, "and goes on")
+	T.check(finish(), "finished")
 	rawset(_G, "GloweyAHBusy", nil)
 end)
 

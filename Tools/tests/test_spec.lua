@@ -261,4 +261,132 @@ T.case("the player's own weights lie over the recommendation, stat by stat", fun
 	Spec.Touched()
 end)
 
+T.case("Custom: the player's own full table, picked like a spec", function()
+	T.reset()
+	local d = data()
+	d.WARRIOR.specs.FURY.weights.OH_DPS = 1
+	T.eq(#Spec.Load(d), 0, "loads")
+	-- a data spec may never be named CUSTOM
+	local bad = data()
+	bad.WARRIOR.order[#bad.WARRIOR.order + 1] = "CUSTOM"
+	bad.WARRIOR.specs.CUSTOM = spec(1)
+	local problems = Spec.Load(bad)
+	T.eq(#problems, 1, "a spec keyed CUSTOM is refused"); T.check(problems[1]:find("CUSTOM", 1, true), problems[1] or "")
+	Spec.Load(d)
+	T.eq(Spec.CUSTOM, "CUSTOM", "the key")
+	T.eq(select(1, Spec.Resolve("WARRIOR", "CUSTOM", trees(31, 0, 0))), "CUSTOM", "Resolve takes the choice")
+	T.eq(select(2, Spec.Resolve("WARRIOR", "CUSTOM", trees(31, 0, 0))), "chosen", "as chosen")
+	T.eq(Spec.Resolve("MAGE", "CUSTOM"), nil, "not for a class with no weights")
+	local named = Spec.Named("WARRIOR", "CUSTOM")
+	for key in pairs(NS.Stats.KEYS) do T.check(named[key], "Custom names " .. key) end
+	T.eq(Spec.Label("WARRIOR", "CUSTOM"), "Custom", "its name"); T.eq(select(2, Spec.Label("WARRIOR", "CUSTOM")), true, "ours, translated")
+
+	local profile
+	Spec.GetProfile = function(class) if class == "WARRIOR" then return profile end end
+	Spec.GetChoice = function() return "CUSTOM" end
+	Spec.GetLast = function() return nil end
+	Spec.SetLast = function() end
+	WORLD.class, WORLD.level, WORLD.trees = "WARRIOR", 60, trees(31, 0, 0)
+	-- never saved: follows the spec Auto finds (Arms by its talents), so picking Custom changes nothing yet
+	local who = Spec.Current()
+	T.eq(who.spec, "CUSTOM", "scored with Custom"); T.eq(who.base, "ARMS", "unset stats follow Auto's spec")
+	T.eq(who.custom, 0, "nothing set"); T.eq(who.weights.HIT, 10, "Arms' hit"); T.eq(who.weights.STR, 1, "and strength")
+	-- numbers set: used as set; the rest follow the base, and slide with the level
+	profile = { base = "auto", weights = { HIT = 3, SKILL_SWORDS = 2, RES_HOLY = 0.5, BONUS_ARMOR = 0.01 } }
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.custom, 4, "four set"); T.eq(who.weights.HIT, 3, "the player's hit")
+	T.eq(who.weights.SKILL_SWORDS, 2, "a stat no spec weighs"); T.eq(who.weights.RES_HOLY, 0.5, "holy resistance")
+	T.eq(who.weights.STR, 1, "the rest: Arms")
+	WORLD.level = 10
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.weights.HIT, 3, "set by hand: the same at level 10"); T.near(who.weights.STA, 0.8, "the rest slide with Arms' brackets")
+	WORLD.level = 60
+	-- Based On a spec, and None
+	profile.base = "PROTECTION"
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.base, "PROTECTION", "Based On Protection"); T.eq(who.weights.ARMOR, 0.05, "its armor"); T.eq(who.weights.STR, nil, "no strength")
+	profile.base = "none"
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.base, nil, "Based On None")
+	local count = 0
+	for _ in pairs(who.weights) do count = count + 1 end
+	T.eq(count, 4, "only the four set"); T.eq(who.weights.STR, nil, "nothing else")
+	profile.base = "NOT_A_SPEC"
+	Spec.Touched()
+	T.eq(Spec.Current().base, "ARMS", "an unknown base is Auto")
+	-- bad saved numbers are never scored
+	profile = { base = "none", weights = { STR = -1, AGI = 0 / 0, STA = "x", NOPE = 2, INT = 0 } }
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.custom, 1, "only the 0 counts"); T.eq(who.weights.INT, 0, "a 0 is a weight"); T.eq(who.weights.STR, nil, "negative left out")
+	-- the off hand: the base spec's OH_DPS is scaled for the talent; one the player set is not
+	WORLD.talents = { [Spec.OFFHAND.WARRIOR.spell] = { 3, 5, "Dual Wield Specialization" } }
+	profile = { base = "FURY", weights = {} }
+	Spec.Touched()
+	who = Spec.Current()
+	T.near(who.weights.OH_DPS, 1 * 1.15 / 1.25, "Based On Fury, 3 of 5: Fury's off-hand weight, scaled")
+	T.check(who.offHand and who.offHand.rank == 3, "and the Gear Advisor hears of the talent")
+	profile.weights.OH_DPS = 2
+	Spec.Touched()
+	who = Spec.Current()
+	T.eq(who.weights.OH_DPS, 2, "set by hand: used as set"); T.eq(who.offHand, nil, "no talent note")
+	WORLD.talents = nil
+	Spec.GetProfile = function() return nil end
+	Spec.GetChoice = function() return "auto" end
+	Spec.Touched()
+end)
+
+-- Bonus Armor follows Armor (2026-12-08). The record now files an item's Bonus Armor apart from its
+-- armor (Stats.SplitArmor), where before both were one ARMOR figure: a table that weighs Armor and
+-- does not name Bonus Armor weighs it as Armor, so a tank's score of Green Iron Hauberk 3844 (238 +
+-- 120) is what it was; a number set for Bonus Armor changes the score.
+T.case("Bonus Armor follows Armor unless it is set", function()
+	local raw = data()
+	raw.WARRIOR.specs.PROTECTION = spec(3, { STA = 1, ARMOR = 0.05 }, { role = "tank", brackets = {
+		{ upTo = 19, weights = { ARMOR = 0.2 } },
+		{ upTo = 39, weights = { STA = 0.5 } },
+	} })
+	Spec.Load(raw)
+	T.eq(raw.WARRIOR.specs.PROTECTION.weights.BONUS_ARMOR, nil, "the data table itself is not changed")
+	T.eq(Spec.Weights("WARRIOR", "PROTECTION", 60).BONUS_ARMOR, 0.05, "level 60: Armor's 0.05")
+	T.eq(Spec.Weights("WARRIOR", "PROTECTION", 10).BONUS_ARMOR, 0.2, "the first bracket: its own Armor, 0.2")
+	local w30 = Spec.Weights("WARRIOR", "PROTECTION", 30)
+	T.near(w30.BONUS_ARMOR, w30.ARMOR, "between brackets: the same slide as Armor")
+	T.eq(Spec.Weights("WARRIOR", "ARMS", 60).BONUS_ARMOR, nil, "a spec that doesn't weigh Armor: nothing")
+	T.check(Spec.Named("WARRIOR", "PROTECTION").BONUS_ARMOR, "its Stat Weights list shows Bonus Armor")
+	local hauberk = { STR = 7, STA = 11, ARMOR = 238, BONUS_ARMOR = 120 }
+	local before = 11 * 1 + 358 * 0.05   -- (ARMOR 358, as the record had it)
+	T.near(NS.Score.Value(hauberk, Spec.Weights("WARRIOR", "PROTECTION", 60)), before, "Protection scores it as before")
+	-- the player's own numbers for the spec
+	local own = { ARMOR = 0.1 }
+	Spec.GetCustom = function(class, key) if class == "WARRIOR" and key == "PROTECTION" then return own end end
+	Spec.Touched()
+	local w = Spec.Effective("WARRIOR", "PROTECTION", 60)
+	T.eq(w.BONUS_ARMOR, 0.1, "Armor set by hand: Bonus Armor follows it")
+	own = { ARMOR = 0.1, BONUS_ARMOR = 0.5 }
+	Spec.Touched()
+	w = Spec.Effective("WARRIOR", "PROTECTION", 60)
+	T.eq(w.BONUS_ARMOR, 0.5, "Bonus Armor set: its own"); T.eq(w.ARMOR, 0.1, "Armor as set")
+	T.near(NS.Score.Value(hauberk, w), 11 + 238 * 0.1 + 120 * 0.5, "and the score moves with it")
+	Spec.GetCustom = function() return nil end
+	-- Custom, Based On None: Armor alone set
+	local profile = { base = "none", weights = { ARMOR = 0.02 } }
+	Spec.GetProfile = function(class) if class == "WARRIOR" then return profile end end
+	Spec.Touched()
+	w = Spec.CustomWeights("WARRIOR", 60)
+	T.eq(w.BONUS_ARMOR, 0.02, "Custom: Bonus Armor follows the Armor set")
+	profile.weights.BONUS_ARMOR = 0
+	Spec.Touched()
+	w = Spec.CustomWeights("WARRIOR", 60)
+	T.eq(w.BONUS_ARMOR, 0, "Custom: a 0 set for Bonus Armor is kept")
+	T.near(NS.Score.Value(hauberk, w), 238 * 0.02, "Bonus Armor then adds nothing")
+	Spec.GetProfile = function() return nil end
+	Spec.Touched()
+	Spec.Load(data())
+end)
+
 return T.done()

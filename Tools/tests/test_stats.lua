@@ -31,7 +31,9 @@ T.case("every stat name the client has is either scored or known and left out", 
 		norm({ [row[1]] = 1 }, "INVTYPE_WEAPON")
 	end
 	T.eq(next(Stats.unknown), nil, "none of the client's names is tallied as unknown")
-	T.check(scored >= 80 and ignored >= 100 and weapon == 1, ("%d scored, %d left out, %d weapon"):format(scored, ignored, weapon))
+	-- (Since Custom, every family an item of this client carries is scored: 70 more names than
+	-- before; what is left out is only what no item carries, plus the sockets.)
+	T.check(scored >= 170 and ignored >= 80 and weapon == 1, ("%d scored, %d left out, %d weapon"):format(scored, ignored, weapon))
 end)
 
 T.case("a stat answers under both of its names, with and without _SHORT", function()
@@ -150,7 +152,7 @@ T.case("regeneration, resistances and piercing", function()
 	T.eq(s.MP5, 5, "MP5"); T.eq(s.HP5, 5, "HP5")
 	T.eq(s.RES_FIRE, 10, "fire"); T.eq(s.RES_NATURE, 11, "nature"); T.eq(s.RES_FROST, 12, "frost")
 	T.eq(s.RES_SHADOW, 13, "shadow"); T.eq(s.RES_ARCANE, 5, "arcane")
-	T.eq(s.SPELL_PEN, 9, "SPELL_PEN"); T.eq(s.BLOCK_VALUE, 23, "BLOCK_VALUE")
+	T.eq(s.SPELL_PEN, 9, "SPELL_PEN"); T.eq(s.BLOCK_VALUE, 23, "BLOCK_VALUE"); T.eq(s.RES_HOLY, 99, "holy (Custom)")
 	s = norm({ ITEM_MOD_SPELL_RESISTANCE_ALL_SCHOOLS_SHORT = 4, RESISTANCE2_NAME = 1 }, "INVTYPE_NECK")
 	T.eq(s.RES_FIRE, 5, "all-schools resistance adds to each"); T.eq(s.RES_ARCANE, 4, "each of the five")
 	T.eq(norm({ ITEM_MOD_POWER_REGEN3_SHORT = 5 }, "INVTYPE_NECK").MP5, nil, "another power's regeneration is not mana")
@@ -178,13 +180,14 @@ T.case("names in neither list, and odd values", function()
 	T.eq(Stats.unknown.ITEM_MOD_SOMETHING_NEW_SHORT, 1, "an ITEM_MOD_ name the client's list lacks is tallied")
 	T.eq(Stats.unknown.BRAND_NEW_THING, 1, "so is a name of another family")
 	T.eq(Stats.unknown.EMPTY_SOCKET_RED, nil, "a socket is known and left out, not unknown")
-	T.eq(Stats.unknown.ITEM_MOD_SWORDS_SHORT, nil, "a weapon skill is known and left out")
+	T.eq(Stats.unknown.ITEM_MOD_SWORDS_SHORT, nil, "a weapon skill is known"); T.eq(s.SKILL_SWORDS, 4, "and read, for Custom")
 	T.eq(Stats.unknown.ITEM_MOD_CR_SPEED_SHORT, nil, "so are the stats this game's rules do not have")
 	local count = 0
 	for _ in pairs(Stats.unknown) do count = count + 1 end
 	T.eq(count, 2, "exactly the two")
 	T.eq(Stats.Classify("ITEM_MOD_SOMETHING_NEW_SHORT"), nil, "Classify says 'never seen'")
-	T.eq(Stats.Classify("ITEM_MOD_EXTRA_ARMOR_SHORT"), "ignored", "bonus armor is known and left out")
+	T.eq(Stats.Classify("ITEM_MOD_EXTRA_ARMOR_SHORT"), "scored", "bonus armor is read (its own key, for Custom)")
+	T.eq(Stats.Classify("ITEM_MOD_MASTERY_RATING_SHORT"), "ignored", "a stat no item of this client has is known and left out")
 	T.eq(Stats.Classify(nil), nil, "nil in")
 	T.eq(next(norm(nil, "INVTYPE_HEAD")), nil, "nil gives an empty table")
 	norm({ ITEM_MOD_SOMETHING_NEW_SHORT = 5 }, "INVTYPE_HEAD")
@@ -352,13 +355,21 @@ T.case("an item with no stats is a real record", function()
 	T.check(r ~= nil, "a record"); T.eq(next(r.stats), nil, "with no stats"); T.eq(r.counted, 0, "and no bonuses")
 end)
 
-T.case("speed, when a later stage supplies it", function()
+T.case("speed, from the client's item table (Game.ItemSpeed)", function()
 	T.reset()
 	local link = T.item({ id = 960, equipLoc = "INVTYPE_2HWEAPON", classID = 2, subclassID = 1,
 		raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 50 } })
 	WORLD.speed["960:"] = 3.6
 	local r = Stats.Of(link)
 	T.eq(r.speed, 3.6, "speed"); T.eq(r.stats.MH_SPEED, 3.6, "filed with the hand")
+	T.eq(r.stats.MH_SLOW, nil, "a two-hander has no usual speed to be slower than")
+	-- one-handers: how much slower than usual for the type (Game.ItemSpeed's second answer)
+	WORLD.usual[7] = 2.1
+	local main = T.item({ id = 961, equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 7, raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 40 } })
+	local off = T.item({ id = 962, equipLoc = "INVTYPE_WEAPONOFFHAND", classID = 2, subclassID = 7, raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } })
+	WORLD.speed["961:"], WORLD.speed["962:"] = 2.6, 1.5
+	T.near(Stats.Of(main).stats.MH_SLOW, 0.5, "0.5 s slower than usual"); T.eq(Stats.Of(main).stats.MH_SPEED, 2.6, "speed")
+	T.near(Stats.Of(off).stats.OH_SLOW, -0.6, "an off-hand-only sword 0.6 s faster"); T.eq(Stats.Of(off).stats.OH_SPEED, 1.5, "speed")
 end)
 
 T.case("effects the score leaves out are counted from the tooltip's line types (the audit's M1)", function()
@@ -377,7 +388,14 @@ T.case("effects the score leaves out are counted from the tooltip's line types (
 	T.eq(Stats.Uncounted(item({ ITEM_MOD_STAMINA_SHORT = 9 }, { proc = 1 })), 1, "a chance-on-hit effect")
 	T.eq(Stats.Uncounted(item({ ITEM_MOD_CRIT_RATING_SHORT = 14 }, { equip = 1, use = 1, proc = 1 })), 2, "use and proc beside a counted equip line")
 	-- a bonus that is known and left out is still a line the tooltip shows: not "missing"
-	T.eq(Stats.Uncounted(item({ ITEM_MOD_SWORDS_SHORT = 5 }, { equip = 1 })), 0, "a left-out stat accounts for its own line")
+	T.eq(Stats.Uncounted(item({ ITEM_MOD_SWORDS_SHORT = 5 }, { equip = 1 })), 0, "a weapon-skill line accounts for its own line")
+	T.eq(Stats.Uncounted(item({ ITEM_MOD_CR_SPEED_SHORT = 5 }, { equip = 1 })), 0, "so does a left-out stat")
+	-- a resistance is a plain "+10 Fire Resistance" line (GlobalStrings ITEM_RESIST_SINGLE), not an
+	-- effect: an Equip spell beside it is still one effect left out
+	local res = item({ ITEM_MOD_FIRE_RESISTANCE_SHORT = 10 }, { equip = 1 })
+	T.eq(res.counted, 0, "a resistance is no bonus line"); T.eq(Stats.Uncounted(res), 1, "a resistance and an Equip spell: one effect")
+	T.eq(item({ ITEM_MOD_HOLY_RESISTANCE_SHORT = 5, ITEM_MOD_SHADOW_RESISTANCE_SHORT = 5 }, nil).counted, 0, "holy and shadow too")
+	T.eq(item({ ITEM_MOD_SPELL_RESISTANCE_ALL_SCHOOLS_SHORT = 5 }, nil).counted, 0, "all resistances: a plain line (ITEM_RESIST_ALL)")
 	-- more bonuses than lines (this client may type only spell effects): never negative
 	T.eq(Stats.Uncounted(item({ ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_HIT_RATING_SHORT = 10 }, { equip = 0 })), 0, "no lines, two bonuses")
 	-- the game cannot say: nothing is claimed, and it is asked again
@@ -412,7 +430,8 @@ T.case("names the stat call answers that are not in the client's readable list (
 	T.eq(s2.RES_FROST, 12, "frost"); T.eq(s2.RES_SHADOW, 13, "shadow"); T.eq(s2.RES_ARCANE, 14, "arcane")
 	T.eq(next(Stats.unknown), nil, "none of them is unknown any more, holy included")
 	T.eq(Stats.Classify("ITEM_MOD_FIRE_RESISTANCE_SHORT"), "scored", "classified"); T.eq(Stats.Classify("ITEM_MOD_FIRE_RESISTANCE"), "scored", "under both spellings")
-	T.eq(Stats.Classify("ITEM_MOD_HOLY_RESISTANCE_SHORT"), "ignored", "holy resistance is known and left out")
+	T.eq(Stats.Classify("ITEM_MOD_HOLY_RESISTANCE_SHORT"), "scored", "holy resistance is read (Custom can weigh it)")
+	T.eq(s2.RES_HOLY, 15, "into its own key")
 	local rows = 0
 	for _, row in ipairs(fixture("client_stat_keys.txt")) do
 		rows = rows + 1
@@ -433,6 +452,81 @@ T.case("a record can be read without being kept", function()
 	T.eq(Stats.Cached(), 1, "kept when asked"); T.check(Stats.Read(link) == rec and Stats.Of(link) == rec, "and found from then on")
 	Stats.Keep(rec); T.eq(Stats.Cached(), 1, "keeping twice counts once")
 	T.check(Stats.Of(T.item({ equipLoc = "INVTYPE_HEAD" })) ~= nil and Stats.Cached() == 2, "Stats.Of reads and keeps")
+end)
+
+T.case("every bonus family items of this client carry is read into a key of its own (Custom)", function()
+	T.reset()
+	-- One name per family, as the client's list spells it (ItemSparse 71309 carries each family).
+	local want = {
+		ITEM_MOD_EXTRA_ARMOR_SHORT = "BONUS_ARMOR", ITEM_MOD_PHYSICAL_DAMAGE_DONE_SHORT = "PHYS_DMG",
+		ITEM_MOD_HOLY_RESISTANCE_SHORT = "RES_HOLY", RESISTANCE1_NAME = "RES_HOLY",
+		ITEM_MOD_ARCANE_PENETRATION_SHORT = "PEN_ARCANE", ITEM_MOD_FIRE_PENETRATION = "PEN_FIRE",
+		ITEM_MOD_FROST_PENETRATION_SHORT = "PEN_FROST", ITEM_MOD_NATURE_PENETRATION_SHORT = "PEN_NATURE",
+		ITEM_MOD_SHADOW_PENETRATION_SHORT = "PEN_SHADOW",
+	}
+	for _, c in ipairs(Stats.CREATURES) do
+		want["ITEM_MOD_ATTACK_POWER_VS_" .. c .. "_SHORT"] = "AP_VS_" .. c
+		want["ITEM_MOD_SPELL_DAMAGE_VS_" .. c .. "_SHORT"] = "SPELL_VS_" .. c
+	end
+	for _, w in ipairs(Stats.WEAPON_SKILLS) do want["ITEM_MOD_" .. w .. "_SHORT"] = "SKILL_" .. w end
+	for _, p in ipairs(Stats.PROFESSIONS) do want["ITEM_MOD_" .. p] = "PROF_" .. p end
+	local client = {}
+	for _, row in ipairs(fixture("client_stat_keys.txt")) do client[row[1]] = true end
+	local n = 0
+	for name, key in pairs(want) do
+		n = n + 1
+		-- (ITEM_MOD_<SCHOOL>_RESISTANCE is answered in play but not in the readable list: the case above.)
+		T.check(client[name] or name:find("_RESISTANCE_SHORT$"), name .. " is a name of the client's list")
+		T.eq(Stats.Classify(name), "scored", name .. " is read")
+		T.check(Stats.KEYS[key], key .. " is a key a weights table may name")
+		local s = norm({ [name] = 7 }, "INVTYPE_WEAPON")
+		T.eq(s[key], 7, name .. " -> " .. key .. ", in points")
+		T.eq(NS.Score.Value(s, { [key] = 0.5 }), 3.5, key .. " scores by its weight")
+		T.eq(NS.Score.Value(s, { STR = 1 }), 0, key .. " adds nothing to a table that does not weigh it")
+	end
+	T.eq(n, 2 + 2 + 5 + 16 + 16 + 13, "every one of them")
+	T.eq(next(Stats.unknown), nil, "none is unknown")
+	-- (A client that names Bonus Armor itself: it stays apart, never added to the armor figure.)
+	local s = norm({ RESISTANCE0_NAME = 120, ITEM_MOD_EXTRA_ARMOR_SHORT = 40 }, "INVTYPE_CHEST")
+	T.eq(s.ARMOR, 120, "armor stays the armor figure"); T.eq(s.BONUS_ARMOR, 40, "bonus armor on its own")
+	-- an item with one of them and an equip line: the line is accounted for, not an effect left out
+	local rec = Stats.Of(T.item({ equipLoc = "INVTYPE_HAND", raw = { ITEM_MOD_HERBALISM_SHORT = 5 }, effects = { equip = 1 } }))
+	T.eq(rec.stats.PROF_HERBALISM, 5, "Herbalist's Gloves: +5 herbalism read"); T.eq(Stats.Uncounted(rec), 0, "its line is counted")
+end)
+
+-- Bonus Armor (item stat 50). The game's stat call never names it: it adds it into the armor figure
+-- (verified in game 2026-12-08: C_Item.GetItemStats("item:3844") = { ITEM_MOD_STRENGTH_SHORT = 7,
+-- ITEM_MOD_STAMINA_SHORT = 11, RESISTANCE0_NAME = 358 }). The client's item table says 238 of that
+-- is base armor and 120 Bonus Armor; Data/BonusArmor.lua (the real file) gives the 120 and Stats.Read
+-- files it apart. Before 2026-12-08 the record had ARMOR 358 and no BONUS_ARMOR.
+local function loadBonusArmor()
+	local f = assert(io.open(ADDON_ROOT .. "/Data/BonusArmor.lua", "r"))
+	assert(loadstring(f:read("*a"), "@BonusArmor.lua"))("GloweyGear", NS)
+	f:close()
+end
+T.case("Bonus Armor is taken out of the armor figure, by the client's own amounts", function()
+	T.reset()
+	loadBonusArmor()
+	local hauberk = Stats.Of(T.item({ id = 3844, name = "Green Iron Hauberk", quality = 3, equipLoc = "INVTYPE_CHEST",
+		classID = 4, subclassID = 3, raw = { ITEM_MOD_STRENGTH_SHORT = 7, ITEM_MOD_STAMINA_SHORT = 11, RESISTANCE0_NAME = 358 } }))
+	T.eq(hauberk.stats.ARMOR, 238, "Green Iron Hauberk: Armor 238"); T.eq(hauberk.stats.BONUS_ARMOR, 120, "and Bonus Armor 120")
+	T.eq(hauberk.stats.STR, 7, "Strength as given"); T.eq(hauberk.stats.STA, 11, "Stamina as given")
+	T.eq(NS.Score.Value(hauberk.stats, { ARMOR = 0.01 }), 2.38, "a table that weighs Armor only: the base armor")
+	T.eq(NS.Score.Value(hauberk.stats, { ARMOR = 0.01, BONUS_ARMOR = 0.05 }), 2.38 + 6, "Bonus Armor at its own weight")
+	-- a weapon: no base armor, so its whole armor figure is Bonus Armor
+	local axe = Stats.Of(T.item({ id = 5459, name = "Defender Axe", equipLoc = "INVTYPE_WEAPONMAINHAND", classID = 2,
+		subclassID = 0, raw = { RESISTANCE0_NAME = 10, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 7 } }))
+	T.eq(axe.stats.ARMOR, nil, "Defender Axe: no Armor"); T.eq(axe.stats.BONUS_ARMOR, 10, "Bonus Armor 10")
+	T.eq(axe.stats.MH_DPS, 7, "its DPS as given")
+	-- an item the table doesn't know keeps all of its armor in Armor
+	local plain = Stats.Of(T.item({ id = 3845, raw = { RESISTANCE0_NAME = 300 } }))
+	T.eq(plain.stats.ARMOR, 300, "no Bonus Armor: Armor as given"); T.eq(plain.stats.BONUS_ARMOR, nil, "and no Bonus Armor")
+	-- never more than the figure holds, and nothing when the call named Bonus Armor itself
+	T.eq(Stats.SplitArmor({ ARMOR = 50 }, 120).BONUS_ARMOR, 50, "capped at the armor figure")
+	local named = Stats.SplitArmor({ ARMOR = 238, BONUS_ARMOR = 120 }, 120)
+	T.eq(named.ARMOR, 238, "already apart: Armor left alone"); T.eq(named.BONUS_ARMOR, 120, "Bonus Armor left alone")
+	T.eq(Stats.SplitArmor({ STA = 5 }, 120).BONUS_ARMOR, nil, "no armor figure: nothing to take")
+	NS.BonusArmor = nil
 end)
 
 return T.done()

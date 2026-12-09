@@ -356,12 +356,15 @@ T.case("M5: another addon's switch is taken only while ours really shows there",
 	GloweyGearDB.overlap = nil
 	theirs["gear.tooltip"] = nil
 	Overlap.Changed()
+	w.advance(10)   -- (the login's own looks: done before the fight)
 	local before = sets.n
 	WORLD.combat = true
 	Overlap.Choose("tips", false)
 	T.eq(sets.n, before, "L10: nothing of another addon's is switched in a fight")
 	WORLD.combat = false
-	w.advance(4)
+	w.advance(10)
+	T.eq(theirs["gear.tooltip"], nil, "no timer looks again while waiting (the audit of 2026-12-08)")
+	w.fire("PLAYER_REGEN_ENABLED")
 	T.eq(theirs["gear.tooltip"], false, "it is done when the fight is over")
 	rawset(_G, "Polestar", false)
 end)
@@ -583,6 +586,27 @@ T.case("L12: Check Prices asks about both items of a pair; a pair's item with an
 	table.sort(ids)
 	T.eq(table.concat(ids, ","), "1001,1002", "both items of the closed pair row are checked")
 	Window.S.model = {}
+end)
+
+T.case("the login question waits out a fight on its end, not on a timer (the audit of 2026-12-08)", function()
+	fresh()
+	addons = { Pawn = true }
+	Overlap.Changed()
+	w.advance(30)
+	T.check(#Overlap.Unasked() > 0, "a question to ask")
+	local realShow, shown = Overlap.Show, 0
+	Overlap.Show = function() shown = shown + 1 return true end
+	WORLD.combat = true
+	w.dui("Login")
+	w.advance(30)
+	T.eq(shown, 0, "never in a fight")
+	WORLD.combat = false
+	w.advance(60)
+	T.eq(shown, 0, "nothing looks again until the fight's end is heard")
+	w.fire("PLAYER_REGEN_ENABLED")
+	w.advance(30)
+	T.eq(shown, 1, "asked once the fight is over and the screen has been free a moment")
+	Overlap.Show = realShow
 end)
 
 T.case("the overlap window is built from Daylight UI's widgets and filled", function()

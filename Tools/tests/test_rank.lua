@@ -118,6 +118,46 @@ T.case("max spend for all slots: the most gain for the gold, slot by slot", func
 		HEAD = { row("Cheap", "HEAD", 10, 1 * GOLD), row("Middle", "HEAD", 12, 50 * GOLD) } } }
 	b = Rank.Budget(view, 60 * GOLD)
 	T.eq(b.groups.HEAD[1].name, "Middle", "the gold left buys the bigger gain")
+	-- "Raise it to %s": the cheapest row of a slot left out, not its best (the audit of 2026-12-08)
+	view = { over = {}, listed = 2, groups = {
+		HEAD = { row("Best", "HEAD", 100, 10 * GOLD), row("Small", "HEAD", 5, 1 * GOLD) } } }
+	b = Rank.Budget(view, 50 * GOLD / 100)
+	T.eq(b.spend.cut.HEAD.name, "Best", "the slot's best row kept as before")
+	T.eq(b.spend.cutLow.HEAD.name, "Small", "and its cheapest")
+	b = Rank.Budget(view, 1 * GOLD)
+	T.eq(b.groups.HEAD and b.groups.HEAD[1].name, "Small", "a max spend of that cheapest price lists a row")
+end)
+
+T.case("max spend for all slots sees every row, not only the shown list (Biggest Gain)", function()
+	-- (The audit of 2026-12-08: twelve dear head rows and one cheap one; the shown list keeps the
+	-- best 11 by gain, so the cheap one was cut before Rank.Budget looked.)
+	local function row(key, gain, price) return { key = key, name = key, group = "HEAD", gain = gain, price = price, pct = 100 } end
+	local rows = {}
+	for i = 1, 12 do rows[#rows + 1] = row(("Dear%02d"):format(i), 10 + i, 10 * GOLD + i) end
+	rows[#rows + 1] = row("Cheap", 1, 500)
+	local opts = { level = 60, mode = "biggest", alternatives = 10 }
+	local view = Rank.Arrange(rows, opts)
+	T.eq(#view.groups.HEAD, 11, "the shown list is cut to 11")
+	T.check(not names(view.groups.HEAD):find("Cheap"), "the cheap row is not in it")
+	local b = Rank.Budget(view, 10 * 100)
+	T.eq(b.groups.HEAD and b.groups.HEAD[1].name, "Cheap", "10s: the 5s upgrade is picked")
+	T.eq(b.spend.nCut, 0, "no slot left out")
+	T.eq(#b.groups.HEAD, 11, "the list keeps its length")
+	b = Rank.Budget(view, 100)
+	T.eq(b.spend.cutLow.HEAD.name, "Cheap", "1s: Raise it to names the cheapest row, 5s")
+	-- The live view (rows as they come) gives the same answer, in any order.
+	local live = Rank.Live(opts)
+	for i = #rows, 1, -1 do live:Offer(rows[i]) end
+	b = Rank.Budget(live:View(rows), 10 * 100)
+	T.eq(b.groups.HEAD and b.groups.HEAD[1].name, "Cheap", "live: the 5s upgrade is picked")
+	live = Rank.Live(opts)
+	for i = 1, #rows do live:Offer(rows[i]) end
+	live:Touch("HEAD")
+	b = Rank.Budget(live:View(rows), 100)
+	T.eq(b.spend.cutLow.HEAD.name, "Cheap", "live, after a slot is made again: the cheapest row")
+	-- Most per Gold already listed it: unchanged.
+	b = Rank.Budget(Rank.Arrange(rows, { level = 60, mode = "perGold", alternatives = 10 }), 10 * 100)
+	T.eq(b.groups.HEAD[1].name, "Cheap", "per gold: the cheap row")
 end)
 
 T.case("max price is a hard ceiling", function()
@@ -130,6 +170,10 @@ T.case("max price is a hard ceiling", function()
 	local view = Rank.Arrange(job.rows, { level = 60, maxPrice = 50 * GOLD })
 	T.eq(names(view.groups.HEAD), "Cheap,AtLimit", "a price equal to the limit is allowed, a copper more is not")
 	T.eq(view.over.HEAD.name, "Dearest", "the biggest upgrade the limit hides is remembered")
+	T.eq(view.overLow.HEAD.name, "Dear", "and the cheapest one, for the max price that shows one")
+	local live = Rank.Live({ level = 60, maxPrice = 50 * GOLD })
+	for _, r in ipairs(job.rows) do live:Offer(r) end
+	T.eq(live:View().overLow.HEAD.name, "Dear", "the live view keeps it too")
 	view = Rank.Arrange(job.rows, { level = 60, maxPrice = 50 * GOLD, mode = "biggest" })
 	T.eq(names(view.groups.HEAD), "AtLimit,Cheap", "biggest improvement within my max price")
 	view = Rank.Arrange(job.rows, { level = 60, maxPrice = 0 })
@@ -799,6 +843,32 @@ T.case("M1 and M3 for pairs: an identical pair is no upgrade; a pair that starts
 	local set = Rank.Set(job, OPTS, job.live:View(job.rows))
 	T.check(set ~= nil, "a pair")
 	T.near(set and set.gain or 0, 30 + 14 + 4 * 10 * Compare.DUAL_SHARE - 40, "M3: dual wielding, the 4% past 8 counts again at the dual share")
+end)
+
+-- Premier Field Marshal's Beasthide Helmet (272760): ItemSparse.AllowableClass 1024 = Druid only
+-- (the real Data/Limits.lua). Leather a warrior could otherwise wear; never offered to one.
+T.case("an item for another class is never offered for sale", function()
+	local function limits()
+		local f = assert(io.open(ADDON_ROOT .. "/Data/Limits.lua", "r"))
+		assert(loadstring(f:read("*a"), "@Limits.lua"))("GloweyGear", NS)
+		f:close()
+	end
+	local ctx = world(60)
+	limits()
+	local job = Rank.Job(ctx)
+	job:Add(piece("INVTYPE_HEAD", 99, { id = 272760, subclassID = 2, minLevel = 60, name = "Beasthide" }), GOLD)
+	job:Add("item:272760", GOLD, 4, 2, "INVTYPE_HEAD", 60)
+	job:Run()
+	T.eq(#job.rows, 0, "a warrior: not offered, with or without saved facts")
+	T.eq(job.filtered.class, 1, "the saved facts are dropped before any game call")
+	T.eq(job.later, 0, "and not counted as wearable later")
+	T.reset()
+	limits()
+	ctx = Compare.Context({ class = "DRUID", level = 60, weights = W }, { [1] = piece("INVTYPE_HEAD", 10, { subclassID = 2 }) }, {})
+	job = Rank.Job(ctx)
+	job:Add(piece("INVTYPE_HEAD", 99, { id = 272760, subclassID = 2, minLevel = 60, name = "Beasthide" }), GOLD)
+	job:Run()
+	T.eq(names(job.rows), "Beasthide", "a druid: offered")
 end)
 
 return T.done()

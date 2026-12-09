@@ -62,6 +62,7 @@ T.libs(into, "early")
 run("Locales/Locales.lua", NS)
 T.libs(into, "late")
 run("Data/Weights.lua", NS)
+run("Data/ItemStats.lua", NS)
 run("MyWeights.lua", NS)
 run("Core.lua", NS)
 
@@ -156,7 +157,7 @@ T.case("login, the spec picker and the saved choice", function()
 	dui("Login")
 	local who = NS.Who()
 	T.eq(who.class, "DRUID", "class"); T.eq(who.spec, "FERAL_CAT", "the tree with the points"); T.eq(who.level, 30, "level")
-	T.eq(GloweyGearDB.v, 2, "the saved table has its version"); T.eq(type(GloweyGearDB.houses), "table", "and its parts")
+	T.eq(GloweyGearDB.v, 3, "the saved table has its version"); T.eq(type(GloweyGearDB.houses), "table", "and its parts")
 	local mine = GloweyGearDB.chars[WORLD.guid]
 	T.check(mine ~= nil, "this character's record is kept under its GUID"); T.eq(mine.name, "Tester", "with its name, for a person reading the file")
 	T.eq(GloweyGearDB.chars["Test Realm-Tester"], nil, "and not under realm and name")
@@ -407,7 +408,7 @@ T.case("characters are kept by GUID, whatever the realm is called", function()
 	-- an older saved table is brought to today's version
 	GloweyGearDB = { v = 1, chars = { ["Test Realm-Tester"] = { spec = "ARMS" } } }
 	WORLD.realm = "Test Realm"
-	T.eq(NS.DB().v, 2, "version 1 becomes 2"); T.eq(NS.Char().spec, "ARMS", "and the character's choice comes along")
+	T.eq(NS.DB().v, 3, "version 1 becomes today's"); T.eq(NS.Char().spec, "ARMS", "and the character's choice comes along")
 	for _ = 1, 8 do tick() end
 end)
 
@@ -650,8 +651,12 @@ T.case("the Stat Weights page has only rows Daylight UI and Host.lua draw", func
 	T.eq(sliders, #NS.MyWeights.LIST, "one slider for every stat the editor knows")
 	for _, s in ipairs(NS.MyWeights.LIST) do
 		T.check(NS.Stats.KEYS[s[1]], s[1] .. " is a stat the scorer reads")
-		T.check(not s[1]:find("_SPEED$"), "speeds are left out: nothing reads them yet")
+		T.check(s[1] ~= "RANGED_SPEED", "a ranged weapon's speed is left out: it counts for nothing")
 	end
+	local listed = {}
+	for _, s in ipairs(NS.MyWeights.LIST) do listed[s[1]] = s[2] end
+	T.eq(listed.MH_SPEED, "Main Hand Speed", "the main hand's speed preference has a box")
+	T.eq(listed.OH_SPEED, "Off Hand Speed", "and the off hand's")
 end)
 
 T.case("own weights: set, scored, shown, reverted", function()
@@ -719,9 +724,10 @@ T.case("own weights: set, scored, shown, reverted", function()
 	T.eq(by["Revert One Stat"], nil, "no Revert One Stat dropdown: each box has its own revert arrow")
 
 	-- another spec
-	local edit = by["Spec to Edit"]
+	local edit = by["Weights to Edit"]
 	T.eq(edit.get(), "ARMS", "the editor opens on the spec being scored")
 	T.check(edit.values.FURY ~= nil and edit.values.auto == nil, "it lists the class's specs, not Auto")
+	T.eq(edit.values.CUSTOM, "Custom", "and Custom")
 	edit.set("FURY")
 	T.near(hit.get(), NS.Spec.Weights("WARRIOR", "FURY", 60).HIT, "the sliders show Fury's")
 	hit.set(3)
@@ -799,7 +805,9 @@ T.case("Stat Weights as a grid of boxes: what a box takes, saves and shows", fun
 	for _ = 1, 8 do tick() end
 	T.eq(grid.hidden(), false, "the grid shows")
 	for _, s in ipairs(sliders) do T.eq(s.hidden(), true, s.label .. ": its slider is put away") end
-	T.check(not page.groups[1].items[4].label:find("Revert One"), "no Revert One Stat row")
+	for _, item in ipairs(page.groups[1].items) do
+		T.check(not (type(item.label) == "string" and item.label:find("Revert One")), "no Revert One Stat row")
+	end
 	-- a host without custom rows (Daylight UI before 2.2.5): no grid, the sliders
 	NS.Host = { CustomRows = function() return false end }
 	local plain = MW.Page()
@@ -849,6 +857,203 @@ T.case("/gear says when the player's own weights are in use", function()
 	NS.MyWeights.RevertAll()
 	tick()
 	NS.OpenWindow = open
+end)
+
+T.case("Custom: every stat, picked in Spec, scored everywhere", function()
+	local MW = NS.MyWeights
+	-- every stat the scorer reads has a box, under exactly one heading (weapon speeds: no call reads them)
+	local listed, grouped = {}, {}
+	for _, s in ipairs(MW.LIST) do listed[s[1]] = true end
+	-- (A box only for a stat some item of the client carries: Data/ItemStats.lua, the real file.)
+	for key in pairs(NS.Stats.KEYS) do
+		if not key:find("_SPEED$") then
+			T.eq(listed[key] == true, NS.ItemStats[key] ~= nil, key .. ": a box exactly when an item of the client carries it")
+		end
+	end
+	for _, gone in ipairs({ "PROF_JEWELCRAFTING", "PROF_ENCHANTING", "ARMOR_PEN", "FERAL_AP", "SKILL_GUNS", "PEN_SHADOW" }) do
+		T.eq(listed[gone], nil, gone .. " has no box: no item of the client carries it")
+	end
+	-- (Only on items no player can have: 21101/21516 and 21102/21518 "Spell Penetration ... (TEST)",
+	-- 6673 "Test HP Ring", 6674 "Test MP Ring", 10555 "Resist Test Item" (ItemSparse, build 71309).)
+	for _, gone in ipairs({ "PEN_FIRE", "PEN_FROST", "HEALTH", "MANA", "RES_HOLY" }) do
+		T.eq(listed[gone], nil, gone .. " has no box: only test items carry it")
+	end
+	T.eq(#MW.LIST, 69, "69 boxes of 97")
+	T.eq(MW.NAME.PROF_JEWELCRAFTING, "Jewelcrafting Skill", "its name is still known (the Gear Advisor)")
+	for _, g in ipairs(MW.GROUPS) do
+		T.check(type(g[1]) == "string" and g[1] ~= "", "a heading")
+		for _, stat in ipairs(g[2]) do
+			T.eq(grouped[stat], nil, stat .. " under one heading only"); grouped[stat] = g[1]
+			T.check(listed[stat], stat .. " under a heading is a listed stat")
+		end
+	end
+	for stat in pairs(listed) do T.check(grouped[stat], stat .. " is under a heading") end
+
+	T.reset()
+	GloweyGearDB = nil
+	WORLD.class, WORLD.level = "WARRIOR", 60
+	WORLD.trees = { { name = "Arms", spent = 31 }, { name = "Fury", spent = 20 }, { name = "Protection", spent = 0 } }
+	dui("Login")
+	for _ = 1, 8 do tick() end
+	-- the Spec picker: Custom, last
+	local picker
+	for _, group in ipairs(registered.module.def.options.pages[1].groups) do
+		for _, item in ipairs(group.items) do
+			if item.type == "dropdown" and item.label == "Spec" then picker = item end
+		end
+	end
+	T.eq(picker.order[#picker.order], "CUSTOM", "Custom is the picker's last choice")
+	T.eq(picker.values.CUSTOM, "Custom", "and reads Custom")
+	T.check(picker.desc:find("Custom: Stat Weights page.", 1, true), "its description says where Custom is set")
+	T.eq(picker.set("NOT_A_SPEC"), false, "a choice the picker does not list is refused")
+	T.eq(GloweyGearDB.chars[WORLD.guid].spec, "auto", "and not saved")
+	local rec = NS.Spec.Weights("WARRIOR", "ARMS", 60)
+	picker.set("CUSTOM")
+	T.eq(GloweyGearDB.chars[WORLD.guid].spec, "CUSTOM", "Custom is the character's choice")
+	local who = NS.Who()
+	T.eq(who.spec, "CUSTOM", "scored with Custom"); T.eq(who.how, "chosen", "as a choice")
+	T.eq(who.weights.STR, rec.STR, "nothing set yet: Based On Auto, so it scores as Arms")
+
+	-- the Stat Weights page opens on Custom, and lists EVERY stat
+	local _, rows, by = weightRows()
+	local status
+	for _, item in ipairs(rows) do if item.type == "text" then status = item end end
+	local edit = by["Weights to Edit"]
+	T.eq(edit.get(), "CUSTOM", "the editor opens on Custom, the weights in use")
+	T.eq(edit.order[#edit.order], "CUSTOM", "Custom is the last choice"); T.eq(edit.values.CUSTOM, "Custom", "named Custom")
+	T.eq(by["Show Every Stat"].hidden(), true, "no Show Every Stat: Custom lists them all")
+	T.eq(by["Based On"].hidden(), false, "Based On shows"); T.eq(by["Based On"].get(), "auto", "on Auto")
+	T.eq(by["Clear Custom"].hidden(), false, "Clear Custom shows"); T.check(by["Clear Custom"].disabled(), "nothing to clear yet")
+	-- (Clear Custom returns stats to Based On: it sits in the Custom card, not under Glowey's
+	-- Recommendation; the card says unset stats follow Based On on Custom. Audit of 2026-12-08.)
+	local page = weightRows()
+	local where
+	for _, group in ipairs(page.groups) do
+		for _, item in ipairs(group.items) do if item == by["Clear Custom"] then where = group end end
+	end
+	T.eq(where and where.label, "Custom Stat Weights", "Clear Custom is in the Custom Stat Weights card")
+	T.check(type(where.desc) == "string" and where.desc:find("on Custom, Based On", 1, true), "its text names Based On: " .. tostring(where.desc))
+	T.check(#where.desc <= 140, "and it is short: " .. #where.desc)
+	T.eq(by["Revert This Spec"].hidden(), true, "Revert This Spec is put away")
+	local shown = 0
+	for _, item in ipairs(rows) do
+		if item.type == "slider" then
+			T.eq(item.hidden(), false, item.label .. " is listed for Custom")
+			shown = shown + 1
+		end
+	end
+	T.eq(shown, #MW.LIST, "one row for every stat")
+	T.check(status.label():find("Custom: 0 set. The rest follow Arms.", 1, true), "the status line: " .. status.label())
+
+	-- a stat no spec weighs: set it, and it is scored
+	local swords, nature, bonus = by["Swords Skill"], by["Nature Resistance"], by["Bonus Armor, per 100"]
+	T.check(swords and nature and bonus, "rows for Swords Skill, Nature Resistance and Bonus Armor")
+	T.near(swords.get(), 0, "Swords Skill shows 0 (Arms does not weigh it)")
+	swords.set(2)
+	T.eq(GloweyGearDB.custom.WARRIOR.weights.SKILL_SWORDS, 2, "saved in Custom, for the class")
+	T.eq(GloweyGearDB.weights.WARRIOR, nil, "no spec's edits are touched")
+	-- (A weight saved before for a stat that now has no box: kept, not counted as set, no error.)
+	GloweyGearDB.custom.WARRIOR.weights.PROF_JEWELCRAFTING = 5
+	T.eq(MW.Count("WARRIOR", "CUSTOM"), 1, "a saved Jewelcrafting weight is not counted")
+	T.eq(GloweyGearDB.custom.WARRIOR.weights.PROF_JEWELCRAFTING, 5, "and is left as saved")
+	GloweyGearDB.custom.WARRIOR.weights.PROF_JEWELCRAFTING = nil
+	who = NS.Who()
+	T.eq(who.weights.SKILL_SWORDS, 2, "scored at once"); T.eq(who.custom, 1, "one set")
+	T.check(status.label():find("Custom: 1 set.", 1, true), "the status line counts it: " .. status.label())
+	T.check(not by["Clear Custom"].disabled(), "now there is something to clear")
+	bonus.set(1)
+	T.near(GloweyGearDB.custom.WARRIOR.weights.BONUS_ARMOR, 0.01, "Bonus Armor saved per point, shown per 100")
+
+	-- a verdict: a ring with Swords Skill only is an upgrade under Custom, nothing to Arms
+	local plain = T.item({ equipLoc = "INVTYPE_FINGER", raw = { ITEM_MOD_STAMINA_SHORT = 1 } })
+	local skill = T.item({ equipLoc = "INVTYPE_FINGER", raw = { ITEM_MOD_STAMINA_SHORT = 1, ITEM_MOD_SWORDS_SHORT = 5 } })
+	WORLD.worn = { [11] = plain, [12] = plain }
+	WORLD.bags = {}
+	fire("PLAYER_EQUIPMENT_CHANGED"); tick()
+	local v = NS.Verdict(skill)
+	T.check(v and v.gain > 9.99 and v.gain < 10.01, "Custom: +5 Swords Skill at 2 a point is 10 points: " .. tostring(v and v.gain))
+	picker.set("auto")
+	v = NS.Verdict(skill)
+	T.check(v and math.abs(v.gain) < 1e-9, "Arms: worth nothing")
+	picker.set("CUSTOM")
+
+	-- the words that name what gear is scored with
+	DEFAULT_CHAT_FRAME.lines = {}
+	local open = NS.OpenWindow
+	NS.OpenWindow = nil
+	commands.gear.fn("")
+	T.eq(DEFAULT_CHAT_FRAME.lines[1]:match("Scoring.*"), "Scoring gear with Custom weights, level 60.", "/gear names Custom")
+	local printed = {}
+	local oldPrint = print
+	print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+	DEFAULT_CHAT_FRAME.lines = {}
+	commands.gear.fn("debug")
+	print = oldPrint
+	local all = table.concat(printed, "\n") .. "\n" .. table.concat(DEFAULT_CHAT_FRAME.lines, "\n")
+	T.check(all:find("Custom weights set: BONUS_ARMOR 0.01, SKILL_SWORDS 2", 1, true), "/gear debug lists Custom: " .. all:sub(1, 300))
+	T.check(all:find("unset stats follow: ARMS (auto)", 1, true), "and what the rest follow")
+
+	-- Based On None: only what is set counts; a Custom with nothing set says so
+	by["Based On"].set("none")
+	T.eq(GloweyGearDB.custom.WARRIOR.base, "none", "saved")
+	who = NS.Who()
+	T.eq(who.weights.STR, nil, "Arms' strength is gone"); T.eq(who.weights.SKILL_SWORDS, 2, "what is set stays")
+	T.check(status.label():find("Custom: 2 set. The rest count 0.", 1, true), "the status line: " .. status.label())
+	T.near(by["Strength"].get(), 0, "a box left alone shows 0")
+	by["Clear Custom"].func()
+	T.eq(next(GloweyGearDB.custom.WARRIOR.weights), nil, "Clear Custom drops every number"); T.eq(GloweyGearDB.custom.WARRIOR.base, "none", "Based On stays")
+	DEFAULT_CHAT_FRAME.lines = {}
+	commands.gear.fn("")
+	T.check(DEFAULT_CHAT_FRAME.lines[1]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("Custom weights are all 0: set them on the Stat Weights page.", 1, true),
+		"an empty Custom says where to set it: " .. tostring(DEFAULT_CHAT_FRAME.lines[1]))
+	NS.OpenWindow = open
+	by["Based On"].set("FURY")
+	T.eq(NS.Who().weights.CRIT, NS.Spec.Weights("WARRIOR", "FURY", 60).CRIT, "Based On Fury: Fury's weights")
+	T.eq(by["Based On"].set("NOT_A_SPEC"), false, "an unknown base is refused")
+
+	-- the chat alert hears a Custom change as a change of the picks, not as news
+	local sig = MW.Signature("WARRIOR", "CUSTOM")
+	MW.Set("WARRIOR", "CUSTOM", "SKILL_AXES", 1)
+	T.check(MW.Signature("WARRIOR", "CUSTOM") ~= sig, "a Custom weight changes the alert's signature")
+	sig = MW.Signature("WARRIOR", "CUSTOM")
+	MW.SetBase("WARRIOR", "auto")
+	T.check(MW.Signature("WARRIOR", "CUSTOM") ~= sig, "and so does Based On")
+
+	-- editing a spec still works beside Custom
+	edit.set("ARMS")
+	T.eq(by["Show Every Stat"].hidden(), false, "a spec: Show Every Stat is back"); T.eq(by["Based On"].hidden(), true, "Based On is put away")
+	T.eq(by["Swords Skill"].hidden(), true, "a stat Arms does not weigh is not listed")
+	by["Hit, per 1%"].set(5)
+	T.eq(GloweyGearDB.weights.WARRIOR.ARMS.HIT, 5, "Arms' own edit")
+	T.eq(NS.Who().spec, "CUSTOM", "still scoring with Custom")
+	T.eq(NS.Who().weights.HIT, 5, "which follows Arms (Auto), its edits included")
+	MW.RevertAll()
+	T.eq(GloweyGearDB.custom.WARRIOR.weights.SKILL_AXES, 1, "Revert Every Spec leaves Custom alone")
+	picker.set("auto")
+	edit.set("CUSTOM"); edit.set("ARMS")
+	GloweyGearDB.custom = {}
+	NS.WeightsChanged(); tick()
+end)
+
+T.case("saved data: version 2 becomes 3, and a class with spec edits gets a Custom that scores the same", function()
+	GloweyGearDB = { v = 2, chars = {}, houses = {},
+		weights = { WARRIOR = { ARMS = { HIT = 4 }, FURY = { HIT = 3, CRIT = 9 } }, MAGE = { FROST = { INT = 2 } },
+			ROGUE = {} } }
+	local db = NS.DB()
+	T.eq(db.v, 3, "today's version")
+	T.eq(db.custom.WARRIOR.base, "FURY", "Based On the spec with the most edits")
+	T.eq(next(db.custom.WARRIOR.weights), nil, "with nothing of its own: it scores as Fury, edits included")
+	T.eq(db.custom.ROGUE, nil, "a class with no edits gets none")
+	T.eq(db.weights.WARRIOR.ARMS.HIT, 4, "every spec keeps its edits")
+	db.custom.WARRIOR.weights.STR = 1
+	db.v = 3
+	GloweyGearDB = db
+	T.eq(NS.DB().custom.WARRIOR.weights.STR, 1, "a second run changes nothing")
+	-- a tie: the first in the data's order
+	GloweyGearDB = { v = 2, weights = { WARRIOR = { PROTECTION = { STA = 1 }, ARMS = { HIT = 4 } } } }
+	T.eq(NS.DB().custom.WARRIOR.base, "ARMS", "a tie goes to the first spec in the data's order")
+	GloweyGearDB = nil
+	NS.DB()
 end)
 
 return T.done()

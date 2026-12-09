@@ -6,15 +6,16 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.6.0
-- **Three Advisor Looks:** Trading Cards, Stat Chips and Classic RPG; pick one with **Advisor Look** or the Look button.
-- **Stats for Nerds:** every number for a pick, with Back to the look.
-- **Character Sheet Table:** Health, Mana, Attack Power, crit and Armor, now and with the item.
-- **Dual Wield Talents** decide between a Two-Hand weapon and two One-Hand weapons.
-- **Why? and Search** on every Upgrades for Sale row.
-- **Gold, Silver and Copper** in Max Price per Item and Max Spend for All Slots.
-- **Fixed:** a stack overflow on the options page with Daylight UI.
-- **What's New Tour:** after the update, **Start Tour** shows what's new.
+## New in 1.7.0
+- **Custom Weights:** pick **Custom** in Spec; one set of weights per class on the Stat Weights page, a box for every stat the game's items carry, used everywhere gear is scored.
+- **Based On:** unset Custom weights follow Auto, a spec, or None (0).
+- **Bonus Armor** counts apart from Armor, with the game's own amounts.
+- **Weapon Speed:** a small preference for dual-wield rogues and Fury warriors (Main Hand Speed, Off Hand Speed); DPS decides.
+- **Gear Advisor Page:** without Daylight UI, the character window's side tab opens the Gear Advisor as the window's own page.
+- **Class, Race and Profession Limits:** from the game's own data; gear the character can't use is never offered.
+- **Upgrades for Sale:** docks flush with the Auction House, never over the quest tracker, minimap, info panel, meter or bags; folds to a tab with no room.
+- **Scan the Auction House** reads every page of a category, and waits while Glowey's Recipes' Full Scan runs.
+- **Arrow in Glowey's Recipes:** its own switch under Shows On.
 
 ---
 
@@ -36,8 +37,8 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 - Gear your class can't wear gets no row, and neither does what you already have on.
 
 ### Gear Advisor
-- **A tab on the character window** showing why each upgrade is one, stat by stat, with the spec's weights.
-- **Three looks (new in 1.6.0):** Trading Cards (the two items face to face), Stat Chips (each change as a chip) and Classic RPG (a Status panel and a Stat Graph). Pick one with **Advisor Look** or the Look button.
+- **A tab on the character window** showing why each upgrade is one, stat by stat, with the spec's weights. Without Daylight UI it opens as the character window's own page, as Reputation or Skills do.
+- **Three looks:** Trading Cards (the two items face to face), Stat Chips (each change as a chip) and Classic RPG (a Status panel and a Stat Graph). Pick one with **Advisor Look** or the Look button.
 - **Stats for Nerds** on each pick: every number, the stat table, the **Character Sheet** table (Health, Mana, Attack Power, crit, Armor, now and with the item) and **How It's Worked Out**.
 - On a controller: X Stats for Nerds, Y Search Auction House, LB / RB the other choices for the slot.
 
@@ -46,6 +47,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ### Your spec
 - **Your own stat weights:** the Stat Weights page has a box for each stat; only the ones you change are yours, the rest keep following Glowey's recommendation.
+- **Custom weights:** pick **Custom** in Spec for one full set of weights per class, with a box for every stat the game's items carry (Bonus Armor, weapon skills, creature bonuses, professions). **Based On** sets what unset stats follow.
 - **Found from your talents:** the tree with the most points. Before your first talent point a Leveling profile is used. Or pick a spec yourself.
 - **Upgrades are measured against the best you own** for that slot, worn or in your bags, so it never suggests buying something worse than what you already carry.
 - **Smallest Gain to Show** (3% to start) leaves out upgrades too small to care about; **Only My Best Armor Type** leaves out armor lighter than the heaviest your class wears.
@@ -72,9 +74,8 @@ Stat weights are **a starting point, not a final answer**, and can be wrong for 
 
 ## What it does not do yet
 
-- **Weapon speed** counts for nothing yet.
+- **Weapon speed** counts only as a small preference for dual-wield rogues and Fury warriors; DPS decides.
 - **Talents (besides Dual Wield), procs, Use effects, some Equip effects, set bonuses, enchants and gems** are not counted: an item is the sum of its plain stats. An item with an effect that is not counted says so on its tooltip, and has a * in the list.
-- **Class-restricted and profession-only gear** can be suggested wrongly.
 - **Your bank and your other characters** do not count as owned: only what you wear and carry.
 - No second spec to follow.
 - **No mark on quest reward tiles:** the best reward is named in chat and on its tooltip.

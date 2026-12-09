@@ -1,5 +1,6 @@
 """Glowey's Gear against Daylight UI's REAL code (the What's New tour's steps on its real options
-window and its real character window), never on a fake. Tools/tests/run.py runs these after its own.
+window and its real character window; Upgrades for Sale docked to its real Auction House window), never
+on a fake. Tools/tests/run.py runs these after its own.
 The loader is Glowey's Essentials' Tools/tests/run.py (and stand_in.lua, copied from there).
 
     python -I Tools/tests/dui/run.py                every Tools/tests/dui/test_*.lua
@@ -57,9 +58,15 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
     src = text(test_path)
     m = re.match(r"--\s*mods:\s*([\w,]+)", src)
     mods = tuple(m.group(1).split(",")) if m else MODS
+    # (A test's "-- addons: A,B" line: our own other addons loaded after this one, from E:/daylight/<A>;
+    # "-- geometry: real": the harness works out where frames stand from their anchors, REAL_GEOMETRY.)
+    a = re.search(r"^--\s*addons:\s*([\w,]+)", src, re.M)
+    extra = tuple(a.group(1).split(",")) if a else ()
     L = l51.LuaRuntime(unpack_returned_tuples=True)
     comp = L.eval("function(src, n) local f, e = loadstring(src, n) if not f then error(e, 0) end return f end")
     g = L.globals()
+    if re.search(r"^--\s*geometry:\s*real", src, re.M):
+        L.execute("REAL_GEOMETRY = true")
     comp(text(os.path.join(HARNESS, "wow.lua")), "@wow.lua")()
     comp(text(os.path.join(HERE, "stand_in.lua")), "@stand_in.lua")()
     files = []
@@ -83,6 +90,8 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
     for mod in mods:
         addon(os.path.join(ADDONS, "DaylightUI_" + mod), "DaylightUI_" + mod)
     addon(ess_root, ADDON)
+    for name in extra:
+        addon(os.path.join(os.path.dirname(ROOT), name), name)
     loaderr = list(g.LOADERR.values())
     if loaderr:
         raise RuntimeError("files failed to load: " + "; ".join(loaderr))

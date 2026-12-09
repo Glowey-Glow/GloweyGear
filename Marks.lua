@@ -411,6 +411,9 @@ end
 --                                                            not arrived): ask again after Watch
 --   GloweyGearAPI.Watch(fn)        fn() runs whenever the answers may have changed (gear put on,
 --                                  a level, a setting, item data arriving). Keep it cheap.
+--   GloweyGearAPI.ShowArrow() -> true | false   (version 3) whether Glowey's Recipes draws the
+--                                  upgrade arrow on its recipe list: the "Arrow in Glowey's
+--                                  Recipes" setting (and Gear Advice on)
 --
 --   GloweyGearAPI.Compare(tooltip, link) -> true when shown   (version 2) beside `tooltip`, which
 --                                  already shows the item, Gear's comparison: the piece it would
@@ -447,7 +450,10 @@ local function PublicCompare(tooltip, link)
 	return true
 end
 rawset(_G, "GloweyGearAPI", {
-	version = 2,
+	version = 3,
+	ShowArrow = function()
+		return ns.Get("enabled") ~= false and ns.Get("recipeArrow") ~= false
+	end,
 	Upgrade = function(link)
 		local ok, up, text, color = pcall(PublicUpgrade, link)
 		if not ok then return false end
@@ -521,7 +527,7 @@ local function WhoChanged()
 end
 
 local MINE = { enabled = true, minGain = true, bestArmor = true, tooltips = true, bagMarks = true, bagCorner = true,
-	yieldBags = true, yieldTips = true }
+	yieldBags = true, yieldTips = true, recipeArrow = true }
 local function Setting(path)
 	if path ~= nil and not MINE[path] then return end
 	lastSig = nil

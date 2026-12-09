@@ -275,16 +275,22 @@ end
 -- only while its feature is a rival that shows, the question for it was answered "ours", and
 -- ours is on screen on that surface. In every other case what this character took is put
 -- back (never more than that: a feature the player switched off stays off). Never in a fight
--- (done a moment after it).
-local applySoon = false
+-- (done when it ends: PLAYER_REGEN_ENABLED, listened to only while something waits for it).
+local applySoon, askSoon = false, nil
+local afterFight = CreateFrame("Frame")
+afterFight:SetScript("OnEvent", function(self, event)
+	pcall(self.UnregisterEvent, self, event)
+	local apply, ask = applySoon, askSoon
+	applySoon, askSoon = false, nil
+	if apply then Overlap.Apply() end
+	if ask then ask() end
+end)
+local function AfterFight() pcall(afterFight.RegisterEvent, afterFight, "PLAYER_REGEN_ENABLED") end
 function Overlap.Apply()
 	if InCombatLockdown() then
 		if not applySoon then
 			applySoon = true
-			C_Timer.After(3, function()
-				applySoon = false
-				Overlap.Apply()
-			end)
+			AfterFight()
 		end
 		return
 	end
@@ -600,8 +606,11 @@ end
 
 -- At login: the other addons' switches follow the settings; then the question, once the
 -- screen is free (Daylight UI's own first-login windows and the other Daylight plugins'
--- guides go first, and the screen must have been free for a moment).
-local FIRST, AGAIN, QUIET, LOOKS = 8, 3, 6, 200
+-- guides go first, and the screen must have been free for a moment). A fight is waited out on
+-- its end (PLAYER_REGEN_ENABLED), Daylight UI's setup guide on its SetupClosed; the plugins'
+-- guides have no event, so those are looked at again a few times (LOOKS, a minute in all),
+-- then the question waits for the next login.
+local FIRST, AGAIN, QUIET, LOOKS = 8, 3, 6, 20
 if ns.me and type(ns.me.On) == "function" then
 	ns.me.On("Login", function()
 		-- (Twice: some addons read their settings a little after login, and Daylight UI's bags
@@ -609,8 +618,8 @@ if ns.me and type(ns.me.On) == "function" then
 		C_Timer.After(1, function() Overlap.Changed() Overlap.Apply() Overlap.Relabel() end)
 		C_Timer.After(6, function() Overlap.Changed() Overlap.Apply() Overlap.Relabel() end)
 		Overlap.loggedIn = true
-		-- (The waiting has an end: after LOOKS looks, about ten minutes, it is asked at the
-		-- next login instead; no timer runs for the whole session.)
+		-- (The waiting has an end: after LOOKS looks it is asked at the next login instead, or
+		-- when Daylight UI's setup guide closes; no timer runs for the whole session.)
 		local waited, freeSince, looks = nil, nil, 0
 		local ask
 		local function later()
@@ -621,7 +630,12 @@ if ns.me and type(ns.me.On) == "function" then
 			if frame and frame:IsShown() then return end
 			Overlap.Changed()
 			if #Overlap.Unasked() == 0 then return end
-			if InCombatLockdown() or DaylightBusy() then
+			if InCombatLockdown() then
+				waited, freeSince = true, nil
+				askSoon = ask
+				return AfterFight()
+			end
+			if DaylightBusy() then
 				waited, freeSince = true, nil
 				return later()
 			end
@@ -633,6 +647,14 @@ if ns.me and type(ns.me.On) == "function" then
 			Overlap.Show(false)
 		end
 		C_Timer.After(FIRST, ask)
+		-- (Daylight UI's setup guide closed: a fresh few looks.)
+		if type(ns.me.On) == "function" then
+			pcall(ns.me.On, "SetupClosed", function()
+				if looks < LOOKS then return end   -- (the looks still going will see it)
+				looks = 0
+				C_Timer.After(AGAIN, ask)
+			end)
+		end
 	end)
 end
 

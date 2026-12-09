@@ -186,7 +186,7 @@ The order is the stage 2 audit's (`design\audit-stage2.md`), after its fix pass.
 | Are the talent trees readable at login, and in the classic left-to-right order? **Still open:** in the first run the spec had been picked by hand ("chosen"). Set Spec to Auto on the options page before step 1. | 1 |
 | Does `GetItemStats` answer names the client's list lacks? Does healing arrive under the bare name? | 2 |
 | Which bonuses does `GetItemStats` leave out, and does the game type effect lines (44, 45, 46)? Do they carry any field beyond text? | 2 |
-| Is one hit or crit rating reported once (general) or split? Is "damage and healing" one stat beside a damage-only one? Is bonus armor inside the armor figure? Which name does a feral weapon's bonus use? | 2 |
+| Is one hit or crit rating reported once (general) or split? Is "damage and healing" one stat beside a damage-only one? Is bonus armor inside the armor figure (yes: answered 2026-12-08, item 3844)? Which name does a feral weapon's bonus use? | 2 |
 | Does the stat call apply a roll for a full link? | 3 |
 | Are the floor and the "far better" cap of the percent sensible in play? Is the off-hand rule right? | 4 |
 | ~~Do replicate links carry the roll as bonus IDs?~~ **Settled: yes** (13,472 of 16,159 items; field 13 the count, field 14 the ID). Do they also carry a context or modifiers? | 5 |

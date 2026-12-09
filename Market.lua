@@ -8,7 +8,8 @@
 --   Market.CanScan()  -> ok, why     why: "other" (DaylightMogul runs the house and scans it
 --                        itself, or another installed addon does full scans: see
 --                        Market.Others), "dui" (Daylight UI's Auction House is the one in
---                        use: its Full Scan is the way), "noapi", "closed", "busy" (ours runs)
+--                        use: its Full Scan is the way), "noapi", "closed", "busy" (ours runs),
+--                        "claimed" (another addon's scan holds the Auction House: ns.AH.Busy)
 --   Market.Scan()     -> ok, why   our own scan of the weapons and armor (Sweep.lua; our own
 --                        button only, never by itself)
 --   Market.Store(items, rows, startedAt, lost)   puts a finished scan of ours in place
@@ -59,10 +60,11 @@
 --     list, the read goes on only if the game still answers with the same list (size and probe
 --     rows unchanged; any blank row after that ends it); otherwise it stops and the saved list
 --     stays as it was. /gear debug says which of the two this client does.
---   * Our own ask (Market.Scan) exists only while Daylight UI's Auction House is not the one in
---     use, and at most once in 15 minutes per house (the wiki's figure; Daylight UI assumes the
---     same 900 s and calls it a guess, Scan.lua:26; Auctionator uses 15 minutes too; the client
---     documents none).
+--   * Our own scan (Market.Scan) is Sweep.lua's browse of the weapon and armor categories, not a
+--     whole-house ask (the game answers ReplicateItems once in 15 minutes for every addon
+--     together: Sweep.lua's header). Offered only while Daylight UI's Auction House is not the
+--     one in use, no addon with a full scan of its own is loaded, and no other addon's scan
+--     holds the Auction House (Market.CanScan); no time limit of its own.
 --
 -- luacheck: read globals C_AuctionHouse CreateFrame C_Timer UnitName
 -- luacheck: read globals GetServerTime issecretvalue geterrorhandler time C_AddOns UnitGUID IsLoggedIn
@@ -174,7 +176,7 @@ local function Copy(v)
 	return out
 end
 
-local HOUSE_FIELDS = { "at", "rows", "by", "readAt", "lost", "lostRows" }
+local HOUSE_FIELDS = { "at", "rows", "by", "readAt", "lost", "lostRows", "lostV" }
 
 -- One house entry made of two (neither is changed): see above.
 function Market.MergeHouse(a, b)
@@ -291,6 +293,14 @@ end
 --   "unasked"  the wait ended before the item had even been asked for
 -- Such a row is not thrown away: its index goes on the job's tail list, and after the list is
 -- saved the tail keeps asking for it for as long as the Auction House stays open (see Tail).
+-- A row with no link (yet) still has a buyout: the lowest per item is kept, for the plain item's
+-- price (see finish). A row that gives its link later is read as any other: kept here too, it
+-- changes nothing, as the plain price is the lowest of both and a rolled link stops its use.
+local function loose(j, itemID, buyout)
+	local was = j.loose[itemID]
+	if type(buyout) == "number" and buyout > 0 and (not was or buyout < was) then j.loose[itemID] = buyout end
+end
+
 local function lose(j, itemID, index, why)
 	local run = j.run
 	run.lost[why] = (run.lost[why] or 0) + 1
@@ -353,11 +363,28 @@ local function Entry(make)
 	return e, key
 end
 
+-- THE UNREAD-LISTINGS COUNT'S FORMAT. lostRows is trusted only from a list saved with lostV =
+-- LOST_V (save and Market.Store write it). Before 2026-12-08 every row given up counted, a plain
+-- item's further listings too (the owner's saves said 14438, 20619 and 3910 listings with 0 items
+-- lost): such a count is dropped as the list is first looked at, never worked out again from it.
+-- The window then says nothing about listings until the next read. Raise LOST_V whenever what
+-- lostRows counts changes.
+local LOST_V = 2
+Market.LOST_V = LOST_V
+
+-- A saved house's unread listings: its lostRows when saved in today's format, else 0.
+function Market.LostRows(e)
+	if type(e) ~= "table" or e.lostV ~= LOST_V then return 0 end
+	return tonumber(e.lostRows) or 0
+end
+
 -- The saved list of this house, as it is kept: { at, rows, by, items = { string, ... }, lost,
--- lostRows } or nil. Costs nothing: nothing is taken apart.
+-- lostRows, lostV } or nil. Costs nothing: nothing is taken apart.
 function Market.Saved()
 	local e = Entry()
 	if not e or type(e.items) ~= "table" or type(e.at) ~= "number" then return nil end
+	-- (An older save's count: dropped, see LOST_V.)
+	if e.lostRows ~= nil and e.lostV ~= LOST_V then e.lostRows = nil end
 	return e
 end
 
@@ -511,16 +538,6 @@ function Market.KeysOf(itemID)
 	local idx = Market.Index()
 	if not idx then return nil end
 	return idx.byItem[itemID] or {}
-end
-
--- The list's own price for a key (not a correction's), or nil; nil too while the index is made.
-function Market.ListPrice(key)
-	local idx = Market.Index()
-	local e = Market.Saved()
-	local at = idx and idx.pos[key]
-	if not at then return nil end
-	local _, copper = Parse(e.items[at])
-	return copper
 end
 
 -- A row read after the list was saved (the tail): put in the list when it is a new item or a
@@ -704,6 +721,7 @@ local function newJob(by)
 		blank = {}, blanks = 0,
 		kind = {},                                -- itemID -> true (gear) | false
 		best = {}, named = {},                    -- key -> lowest buyout; key -> checked for a roll in the name only
+		loose = {}, rolled = {},                  -- itemID -> lowest buyout of its rows with no link; itemID -> a rolled link seen
 		order = {},                               -- the keys, in the order they were first kept
 		probes = {},
 	}
@@ -795,6 +813,7 @@ local function read(j, index, again)
 	-- third of the gear rows of a real house: 27,689 of 85,406.)
 	local link = Link(index)
 	if not link then
+		loose(j, itemID, buyout)
 		if hasAllInfo then return skipped(run, "no link") end
 		if j.failed and j.failed[itemID] then return lose(j, itemID, index, "refused") end
 		return wait(j, itemID, index)
@@ -808,6 +827,7 @@ local function read(j, index, again)
 	end
 	run.gear = run.gear + 1
 	j.got[itemID] = true
+	if key ~= tostring(itemID) then j.rolled[itemID] = true end
 	local was = j.best[key]
 	if not was then
 		run.kept = run.kept + 1
@@ -852,6 +872,19 @@ local function finish(j)
 		lastPrint = { total = 0, probes = {} }
 		return abort(j, "the list stayed empty")
 	end
+	-- Rows that gave no link are left out of the list, but not out of the price: an item seen
+	-- only plain (no rolled link of it read) is priced at its cheapest row, linked or not. Daylight
+	-- UI's list of the same house priced 475 of 2,854 plain items lower than ours (US-PvP, the
+	-- audit of 2026-12-08) while 20,619 rows had no link. An item with a rolled link may have
+	-- rolled rows among the unlinked ones, whose price is not the plain item's: left as it is.
+	for itemID, low in pairs(j.loose) do
+		local key = tostring(itemID)
+		local best = j.best[key]
+		if best and not j.rolled[itemID] and low < best then
+			j.best[key] = low
+			j.run.unlinkedPrice = (j.run.unlinkedPrice or 0) + 1
+		end
+	end
 	-- The strings are made over the next frames (save, below): a house of 16,159 items is too
 	-- much string work for one. Until then the job stays, and State() says "reading".
 	j.saving = { at = 0, items = {} }
@@ -888,8 +921,22 @@ local function save(j, t0)
 	end
 	local e = Entry(true)
 	e.at, e.rows, e.by, e.items = Now(), j.total, j.by, items
-	-- (How many gear items for sale could not be read, so the window can say so.)
-	e.lost, e.lostRows = lost, j.run.skip["item never loaded"] or 0
+	-- (How many gear items for sale could not be read, so the window can say so. A row given up
+	-- counts when no row of its item was read (its item is in `lost` too) or when its item has
+	-- rolls ("of the Bear"): the row may be a roll the list lacks. A row of a plain item that was
+	-- read from another row is no loss: the item is in the list at its cheapest row (loose). The
+	-- owner's US-PvP house of 2026-12-08 said "14438 listings could not be read." with every item
+	-- in the list: 0 items lost, the rows were plain items' further listings.)
+	local lostRows = 0
+	j.rowCounted = {}
+	for n = 1, #j.tailIDs do
+		local id = j.tailIDs[n]
+		if not j.got[id] or j.rolled[id] then
+			lostRows = lostRows + 1
+			j.rowCounted[n] = true
+		end
+	end
+	e.lost, e.lostRows, e.lostV = lost, lostRows, LOST_V
 	-- When the read BEGAN: a price corrected by a search after that moment is newer than what
 	-- this list says and is kept; one corrected before it is older and goes (Market.Fix).
 	e.readAt = j.startedAt
@@ -1121,7 +1168,7 @@ local function tailStep()
 			if link and Stats.ItemID(link) == itemID then
 				rows[i] = false
 				t.done, t.got = t.done + 1, t.got + 1
-				e.lostRows = math.max(0, (e.lostRows or 0) - 1)
+				if t.rowCounted[i] then e.lostRows = math.max(0, (e.lostRows or 0) - 1) end
 				if not t.seen[itemID] then
 					t.seen[itemID] = true
 					t.gotItems = t.gotItems + 1
@@ -1173,7 +1220,7 @@ function Market.StartTail(j)
 	local e = Market.Saved()
 	if not e then return end
 	tail = { rows = j.tailRows, ids = j.tailIDs, n = #j.tailRows, at = 1, done = 0, got = 0, gotItems = 0, gotPass = 0,
-		pass = 0, idle = 0, seen = {}, askedPass = {}, counted = j.counted or {}, items = e.items, print = { total = j.total, probes = j.probes },
+		pass = 0, idle = 0, seen = {}, askedPass = {}, counted = j.counted or {}, rowCounted = j.rowCounted or {}, items = e.items, print = { total = j.total, probes = j.probes },
 		scheduled = true, began = Now() }
 	dbg.tail = nil
 	C_Timer.After(TUNE.TAIL_PAUSE, tailStep)
@@ -1218,7 +1265,7 @@ local function onListEvent()
 end
 
 -- Whether a look at the list is due (an event came and has not been looked at yet).
-function Market.Looking() return looking end
+function Market.Looking() return looking end   -- (for the tests: Tools/tests/test_market.lua)
 
 itemArrived = function(itemID, success)
 	local j = job
@@ -1373,6 +1420,9 @@ function Market.CanScan()
 	if not S or not S.Possible() then return false, "noapi" end
 	if not open then return false, "closed" end
 	if S.Running() then return false, "busy" end
+	-- (Another addon's scan holds the Auction House: GloweyLib's claim list, AH.lua I.Busy. Recipes
+	-- steps aside for ours, Prices.lua:936-956; ours steps aside for it.)
+	if ns.AH.Busy and ns.AH.Busy("GloweyGear") then return false, "claimed" end
 	return true
 end
 
@@ -1402,7 +1452,7 @@ function Market.Store(items, rows, startedAt, lost)
 	local e = Entry(true)
 	if not e then return false end
 	e.at, e.rows, e.by, e.items = Now(), rows or #items, "own", items
-	e.lost, e.lostRows = lost or 0, 0
+	e.lost, e.lostRows, e.lostV = lost or 0, 0, LOST_V
 	e.readAt = startedAt or e.at
 	for key, at in pairs(type(e.fixT) == "table" and e.fixT or {}) do
 		if at <= e.readAt then e.fixT[key], e.fixP[key] = nil, nil end
@@ -1437,7 +1487,8 @@ function Market.Debug()
 	local why = {}
 	for reason, n in pairs(run.skip) do why[#why + 1] = reason .. " " .. n end
 	table.sort(why)
-	add("rows skipped: %s; rows with an owner %d", #why > 0 and table.concat(why, ", ") or "none", run.owners or 0)
+	add("rows skipped: %s; rows with an owner %d; plain items priced by a row with no link %d",
+		#why > 0 and table.concat(why, ", ") or "none", run.owners or 0, run.unlinkedPrice or 0)
 	-- Why gear rows gave no link in time, by cause (see `lose`), and what the tail did about them.
 	local lostBy = {}
 	for reason, n in pairs(run.lost or {}) do lostBy[#lostBy + 1] = reason .. " " .. n end
@@ -1477,13 +1528,13 @@ function Market.Debug()
 		end
 		add("saved for %s: %d items (%d with facts, %d KB) from %d rows, by %s, %d s ago; gear items that could not be read: %d (%d rows)",
 			tostring(key), #e.items, withFacts, math.floor(bytes / 1024 + 0.5), e.rows or 0,
-			tostring(e.by), math.max(0, Now() - (e.at or 0)), e.lost or 0, e.lostRows or 0)
+			tostring(e.by), math.max(0, Now() - (e.at or 0)), e.lost or 0, Market.LostRows(e))
 	else
 		add("nothing saved for this house")
 	end
 	add("other addons with a full scan: %s", #Market.Others() > 0 and table.concat(Market.Others(), ", ") or "none")
-	local ok, whyNot, left = Market.CanScan()
-	add("our own read: %s", ok and "available" or (tostring(whyNot) .. (left and (" (" .. math.ceil(left) .. " s)") or "")))
+	local ok, whyNot = Market.CanScan()
+	add("our own read: %s", ok and "available" or tostring(whyNot))
 	return out
 end
 

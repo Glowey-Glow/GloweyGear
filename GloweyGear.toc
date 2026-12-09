@@ -30,6 +30,10 @@ Libs\GloweyLib\Host.lua
 Libs\GloweyLib\Hub.lua
 Data\Weights.lua
 Data\Requirements.lua
+Data\Speeds.lua
+Data\BonusArmor.lua
+Data\Limits.lua
+Data\ItemStats.lua
 Game.lua
 Stats.lua
 Spec.lua
@@ -44,6 +48,7 @@ Libs\GloweyLib\AH.lua
 Libs\GloweyLib\Handover.lua
 Libs\GloweyLib\Notices.lua
 Libs\GloweyLib\Clash.lua
+Libs\GloweyLib\Dock.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua

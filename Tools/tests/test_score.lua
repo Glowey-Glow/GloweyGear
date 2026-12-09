@@ -104,7 +104,7 @@ T.case("weapon types by class", function()
 	T.eq(ok, false, "a warrior cannot use a wand"); T.eq(reason, "weapon", "reason")
 	T.eq(Score.Usable(weapon(SWORD2, "INVTYPE_2HWEAPON"), who("ROGUE")), false, "a rogue cannot use a two-hand sword")
 	T.eq(Score.Usable(weapon(BOW, "INVTYPE_RANGED"), who("ROGUE")), true, "a rogue can use a bow")
-	T.eq(Score.Usable(weapon(POLEARM, "INVTYPE_2HWEAPON"), who("DRUID")), false, "a druid cannot use a polearm")
+	T.eq(Score.Usable(weapon(POLEARM, "INVTYPE_2HWEAPON"), who("DRUID")), true, "a druid can use a polearm (client: Polearms 200, ClassMask 1031)")
 	T.eq(Score.Usable(weapon(STAFF, "INVTYPE_2HWEAPON"), who("DRUID")), true, "a druid can use a staff")
 	T.eq(Score.Usable(weapon(MACE), who("PRIEST")), true, "a priest can use a mace")
 	T.eq(Score.Usable(weapon(DAGGER), who("PALADIN")), false, "a paladin cannot use a dagger")
@@ -223,6 +223,68 @@ T.case("gear that asks for a profession", function()
 	T.eq(reason, "armor", "armor the class never wears stays that")
 	-- A record with no item number (the Auction House's first look) is not held back here.
 	T.eq(Score.Usable({ classID = 4, subclassID = CLOTH, equipLoc = "INVTYPE_HEAD", minLevel = 0 }, who("MAGE", 60)), true, "no id: later")
+end)
+
+-- The client's own lists (build 71309, the local export, read 2026-12-08): each weapon skill's spell
+-- in SkillLineAbility with its ClassMask (One-Handed Axes 196: 79, Two-Handed Axes 197: 71, Maces 198:
+-- 1115, Two-Handed Maces 199: 1091, Polearms 200: 1031, Swords 201: 399, Two-Handed Swords 202: 7,
+-- Staves 227: 1493, Bows 264: 13, Guns 266: 13, Daggers 1180: 1501, Thrown 2567: 13, Wands 5009: 400,
+-- Crossbows 5011: 13, Fist Weapons 15590: 1101), and ChrClasses.ArmorTypeMask. A class's bit is
+-- 2 ^ (class ID - 1): warrior 1, paladin 2, hunter 4, rogue 8, priest 16, shaman 64, mage 128,
+-- warlock 256, druid 1024. Before 2026-12-08 the table said rogues have no axes and druids no polearms.
+T.case("weapon and armor types by class are the client's", function()
+	T.reset()
+	local BIT = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
+	local MASK = { [0] = 79, [1] = 71, [4] = 1115, [5] = 1091, [6] = 1031, [7] = 399, [8] = 7, [10] = 1493, [2] = 13,
+		[3] = 13, [15] = 1501, [16] = 13, [19] = 400, [18] = 13, [13] = 1101 }
+	local function has(mask, bit) return math.floor(mask / bit) % 2 == 1 end
+	for class, bit in pairs(BIT) do
+		for sub, mask in pairs(MASK) do
+			local loc = (sub == 1 or sub == 5 or sub == 6 or sub == 8 or sub == 10) and "INVTYPE_2HWEAPON"
+				or (sub == 2 and "INVTYPE_RANGED") or ((sub == 3 or sub == 18 or sub == 19) and "INVTYPE_RANGEDRIGHT")
+				or (sub == 16 and "INVTYPE_THROWN") or "INVTYPE_WEAPON"
+			local ok, reason = Score.Usable(weapon(sub, loc), who(class, 60))
+			T.eq(ok or reason ~= "weapon", has(mask, bit), class .. " weapon subclass " .. sub)
+		end
+		local ARMOR_MASK = { WARRIOR = 127, PALADIN = 2303, HUNTER = 47, ROGUE = 39, PRIEST = 35, SHAMAN = 2671,
+			MAGE = 35, WARLOCK = 35, DRUID = 2343 }
+		for sub = 1, 9 do
+			if sub ~= 5 then
+				local loc = sub == 6 and "INVTYPE_SHIELD" or (sub >= 7 and "INVTYPE_RELIC") or "INVTYPE_CHEST"
+				T.eq(Score.Usable(armor(sub, loc), who(class, 60)), has(ARMOR_MASK[class], 2 ^ sub), class .. " armor subclass " .. sub)
+			end
+		end
+	end
+	-- (Polearms: SkillRaceClassInfo MinLevel 20 for every class that has them.)
+	local ok, reason, at = Score.Usable(weapon(6, "INVTYPE_2HWEAPON", 12), who("WARRIOR", 15))
+	T.eq(ok, false, "a level 15 warrior waits for a polearm"); T.eq(reason, "level", "reason"); T.eq(at, 20, "until 20")
+	T.eq(Score.Usable(weapon(6, "INVTYPE_2HWEAPON", 12), who("DRUID", 20)), true, "a level 20 druid takes it")
+	T.eq(Score.Usable(weapon(0), who("ROGUE", 10)), true, "a rogue can use a one-handed axe")
+end)
+
+-- The item's own class and race limits (the real Data/Limits.lua, from ItemSparse.AllowableClass
+-- and AllowableRace): Druid-only Premier Field Marshal's Beasthide Helmet 272760, and Goblin
+-- Smasher 4964 (AllowableRace 288 = Tauren 6, Goblin 9).
+T.case("an item for other classes or races", function()
+	T.reset()
+	local f = assert(io.open(ADDON_ROOT .. "/Data/Limits.lua", "r"))
+	assert(loadstring(f:read("*a"), "@Limits.lua"))("GloweyGear", NS)
+	f:close()
+	T.eq(NS.ItemClass[272760], 1024, "272760 is Druid only")
+	local helmet = rec({ id = 272760, equipLoc = "INVTYPE_HEAD", classID = 4, subclassID = 2, minLevel = 60 })
+	local ok, reason = Score.Usable(helmet, who("ROGUE", 50))
+	T.eq(ok, false, "a rogue cannot wear it"); T.eq(reason, "class", "the class limit is why, not the level")
+	ok, reason = Score.Usable(helmet, who("DRUID", 50))
+	T.eq(ok, false, "a level 50 druid: not yet"); T.eq(reason, "level", "the level is why")
+	T.eq(Score.Usable(helmet, who("DRUID", 60)), true, "a level 60 druid wears it")
+	T.eq(Score.Usable(rec({ id = 1, equipLoc = "INVTYPE_HEAD", classID = 4, subclassID = 2 }), who("ROGUE", 50)), true, "an item with no limit")
+	local smasher = rec({ id = 4964, equipLoc = "INVTYPE_2HWEAPON", classID = 2, subclassID = 5 })
+	T.eq(Score.Usable(smasher, who("WARRIOR", 60)), true, "race unknown: nothing held back")
+	WORLD.race = 1
+	ok, reason = Score.Usable(smasher, who("WARRIOR", 60))
+	T.eq(ok, false, "a human cannot"); T.eq(reason, "class", "the same reason")
+	WORLD.race = 6
+	T.eq(Score.Usable(smasher, who("WARRIOR", 60)), true, "a tauren can")
 end)
 
 return T.done()

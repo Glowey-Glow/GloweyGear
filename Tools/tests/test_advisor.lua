@@ -1,7 +1,7 @@
 -- Advisor.lua, the Gear Advisor: the explanation builder (stat deltas, each stat's weight and worth,
 -- empty slots, a two-hander against a pair, one hand and the other kept, rings and trinkets, the
 -- order of the lines and of the picks, the hit cap's share, the sentences), and its wiring: a tab
--- in a stand-in of Daylight UI's character window, a side tab and a docked window beside a stand-in
+-- in a stand-in of Daylight UI's character window, a side tab and the advisor's page in a stand-in
 -- of the game's CharacterFrame, the Upgrades for Sale window's Gear Advisor button and right-click,
 -- the option that hides the tab, and the list scored while only the advisor shows it.
 -- luacheck: read globals UISpecialFrames UIParent CreateFrame ToggleCharacter C_Timer
@@ -75,6 +75,8 @@ local function frame(parent)
 		end
 	end
 	function f:SetParent(p) self.parent = p end
+	function f:SetFrameLevel(level) self.level = level end
+	function f:GetFrameLevel() return self.level or 0 end
 	function f:IsVisible()
 		local at = self
 		while at do
@@ -98,7 +100,7 @@ local makeFrame = CreateFrame
 rawset(_G, "CreateFrame", function(kind, name, parent, template)
 	local f = makeFrame(kind, name, parent, template)
 	local real = frame(parent)
-	for k, v in pairs(real) do if f[k] == nil or k == "IsVisible" or k == "SetParent" or k == "HookScript" then f[k] = v end end
+	for k, v in pairs(real) do if f[k] == nil or k == "IsVisible" or k == "SetParent" or k == "HookScript" or k == "SetFrameLevel" or k == "GetFrameLevel" then f[k] = v end end
 	f.template = template
 	return f
 end)
@@ -156,6 +158,39 @@ T.case("stat deltas: what changes, each stat's weight and worth, biggest worth f
 	T.eq(#ex.added, 1, "the candidate goes on"); T.eq(ex.added[1].new, true, "and is the new piece")
 	T.near(ex.perGold, v.gain / 3, "points per gold: the gain over 3 gold")
 	T.eq(ex.empty, false, "not an empty slot")
+end)
+
+-- Weapon speed (Score.lua, WEAPON SPEED): Stats for Nerds shows the speed as its own row while the
+-- spec has a preference for that hand, worth what the verdict counted; never with none.
+T.case("weapon speed: a Main Hand Speed row in Stats for Nerds", function()
+	T.reset()
+	WORLD.usual[7] = 2.1
+	local function sword(dps, speed, loc)
+		local link = gear({ equipLoc = loc or "INVTYPE_WEAPON", classID = 2, subclassID = 7, raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps } })
+		WORLD.speed[T_ident(link)] = speed
+		return link
+	end
+	local RW = { AGI = 1, MH_DPS = 2, OH_DPS = 1.5, MH_SPEED = 10, OH_SPEED = 5 }
+	local c = ctx({ [16] = sword(40, 2.1), [17] = sword(40, 2.1) }, {}, "ROGUE", RW)
+	local ex, v = explain(sword(40, 2.7, "INVTYPE_WEAPONMAINHAND"), c)
+	local l = lineOf(ex, "MH_SPEED")
+	T.check(l ~= nil, "a Main Hand Speed line")
+	T.near(l.value, 40 * 2 * 0.10 * 0.6, "worth 10% of the DPS worth per second, 0.6 s")
+	T.near(ex.sum, v.gain, "the lines add up to the gain"); T.check(v.gain > 0, "an upgrade")
+	local cells = Advisor.StatRows(ex, "Combat", {})
+	local row
+	for _, r in ipairs(cells) do if r[1] == "Main Hand Speed" then row = r end end
+	T.check(row ~= nil, "Stats for Nerds names it Main Hand Speed")
+	T.eq(row and row[2], "2.1", "Equipped"); T.eq(row and row[3], "2.7", "New"); T.eq(row and row[4], "+0.6", "Change")
+	T.eq(row and row[6], "+4.8", "Adds: 40 x 2 x 10% x 0.6")
+	-- an off hand faster than usual
+	ex, v = explain(sword(40, 1.5, "INVTYPE_WEAPONOFFHAND"), c)
+	l = lineOf(ex, "OH_SPEED")
+	T.check(l ~= nil and l.value > 0, "an Off Hand Speed line that adds"); T.near(ex.sum, v.gain, "adds up")
+	-- a spec with no preference: no speed row at all
+	c = ctx({ [16] = sword(40, 2.1), [17] = sword(40, 2.1) }, {}, "ROGUE", { AGI = 1, MH_DPS = 2, OH_DPS = 1.5 })
+	ex = explain(sword(40, 2.7, "INVTYPE_WEAPONMAINHAND"), c)
+	T.eq(lineOf(ex, "MH_SPEED"), nil, "no preference: no speed row"); T.eq(#ex.lines, 0, "nothing changes that counts")
 end)
 
 T.case("an empty slot: everything is new, nothing comes off", function()
@@ -390,6 +425,10 @@ T.case("the sentences: highest contributor, total, replacing, how, price, level,
 	T.check(floored.percent and floored.percent:find("a typical item", 1, true), "the floor is said: " .. tostring(floored.percent))
 	T.eq(floored.score, "Total points: 9 for a 57% increase.", "and the total still has its percent")
 	ex.floored = false
+	-- Custom (the player's own weights, picked in Spec): the how-sentence names them, not a spec
+	for _, s in ipairs(Advisor.Words(ex, { spec = "Custom", custom = true })) do
+		if s.id == "how" then T.eq(s.text, "Each stat earns points by its Custom weight; they add up.", "Custom: its own sentence") end
+	end
 	-- no spec known: "helps you"
 	for _, s in ipairs(Advisor.Words(ex, {})) do
 		if s.id == "how" then T.eq(s.text, "Each stat earns points by its worth to the spec; they add up.", "no spec: you") end
@@ -441,6 +480,21 @@ T.case("the stat table: values to two figures, a stat of no use dim, Total only 
 	T.eq(int and int[6], "0", "and it adds nothing")
 	T.eq(cells[1].dim, false, "Strength is not dim"); T.eq(cells[1][5], "1", "its weight")
 	T.eq(#tail, 1, "Total is the same as Gain: Gain alone"); T.eq(tail[1][1], "Gain", "the gain")
+	-- On Custom a 0 is the player's own weight, never a spec's "no use" (the audit of 2026-12-08)
+	cells = Advisor.StatRows(ex, "Custom", C, true)
+	int = nil
+	for _, r in ipairs(cells) do
+		T.check(not tostring(r[5]):find("No use to", 1, true), "Custom: never 'No use to': " .. tostring(r[5]))
+		if r[1] == Advisor.StatName("INT") then int = r end
+	end
+	T.eq(int and int[5], "Custom weight 0", "Custom: Value Each says the weight is 0")
+	T.check(int and int.dim == true, "and it is still dim")
+	-- WordsFor tells the detail it is on Custom; the empty-table lines follow it
+	local realWho = NS.Who
+	NS.Who = function() return { class = "WARRIOR", spec = "CUSTOM", level = 60, weights = {} } end
+	local _, said = Advisor.WordsFor(ex)
+	T.eq(said.custom, true, "WordsFor: on Custom")
+	NS.Who = realWho
 end)
 
 T.case("points per gold use the real price, even under the pocket floor", function()
@@ -598,6 +652,61 @@ T.case("what it does for you: each row the character sheet's own sum, only rows 
 	sheet({ healthMod = 1.1 })
 	r = byLabel(Advisor.Effects(lines({ { "STA", 8 } })))
 	T.near(r.Health.change, 88, "80, 10% more")
+	restore()
+end)
+
+-- Bonus Armor (2026-12-08): the game's stat call gives Green Iron Hauberk 3844 an armor figure of 358
+-- with its 120 Bonus Armor inside (verified in game); the record files 238 Armor and 120 Bonus Armor
+-- (the real Data/BonusArmor.lua). Stats for Nerds shows the two apart, each at its weight; the
+-- Character Sheet's Armor row counts both, as the sheet's armor does. Before: one Armor row of 358.
+T.case("Bonus Armor: its own row in Stats for Nerds, both in the Character Sheet's Armor, its weight scores", function()
+	T.reset()
+	local f = assert(io.open(ADDON_ROOT .. "/Data/BonusArmor.lua", "r"))
+	assert(loadstring(f:read("*a"), "@BonusArmor.lua"))("GloweyGear", NS)
+	f:close()
+	local hauberk = gear({ id = 3844, name = "Green Iron Hauberk", quality = 3, subclassID = 3,
+		raw = { ITEM_MOD_STRENGTH_SHORT = 7, ITEM_MOD_STAMINA_SHORT = 11, RESISTANCE0_NAME = 358 } })
+	local weights = NS.Spec.FollowArmor({ STR = 1, STA = 0.5, ARMOR = 0.01 })
+	local ex, v = explain(hauberk, ctx({}, {}, nil, weights))
+	local C = { GOOD = { 0, 1, 0 }, BAD = { 1, 0, 0 }, OFF = { 0.5, 0.5, 0.5 }, VALUE = { 1, 1, 1 } }
+	local cells = Advisor.StatRows(ex, "Protection", C)
+	local row = {}
+	for _, r in ipairs(cells) do row[r[1]] = r end
+	T.check(row.Armor and row["Bonus Armor"], "Stats for Nerds: an Armor row and a Bonus Armor row")
+	T.eq(row.Armor and row.Armor[3], "238", "Armor, New: 238"); T.eq(row.Armor and row.Armor[4], "+238", "Change +238")
+	T.eq(row["Bonus Armor"] and row["Bonus Armor"][3], "120", "Bonus Armor, New: 120")
+	T.eq(row["Bonus Armor"] and row["Bonus Armor"][5], "1 per 100", "not set: Armor's weight")
+	T.near(v.gain, 7 + 5.5 + 3.58, "the gain: 358 armor at 0.01, as before")
+	-- a weight of its own for Bonus Armor changes the score
+	weights.BONUS_ARMOR = 0.05
+	local ex2, v2 = explain(hauberk, ctx({}, {}, nil, weights))
+	T.near(v2.gain, 7 + 5.5 + 2.38 + 6, "Bonus Armor at 5 per 100: 6 points")
+	local bonus
+	for _, r in ipairs(Advisor.StatRows(ex2, "Custom", C, true)) do if r[1] == "Bonus Armor" then bonus = r end end
+	T.eq(bonus and bonus[5], "5 per 100", "its own weight shows"); T.eq(bonus and bonus[6], "+6", "and what it adds")
+	-- the Character Sheet: Armor counts both
+	sheet()
+	local r = byLabel(Advisor.Effects(ex))
+	T.near(r.Armor and r.Armor.change, 358, "Armor +358: 238 base and 120 bonus")
+	T.near(r.Armor and r.Armor.with, 1050 + 358, "with it: the sheet's 1,050 and 358")
+	r = byLabel(Advisor.Effects(lines({ { "BONUS_ARMOR", 120, 0.01 } })))
+	T.near(r.Armor and r.Armor.change, 120, "Bonus Armor alone moves the Armor row")
+	restore()
+	NS.BonusArmor = nil
+end)
+
+T.case("what it does for you: a stat the spec weighs 0 still counts in a row another stat shows", function()
+	-- (Arms weighs Agility but not Armor, Dodge or Ranged Attack Power: the item's own armor, dodge
+	-- and ranged attack power belong in those rows all the same.)
+	sheet()
+	local r, order = byLabel(Advisor.Effects(lines({ { "AGI", 10, 0.6 }, { "ARMOR", -450, 0 }, { "DODGE", 1, 0 },
+		{ "RAP", 20, 0 } })))
+	T.eq(order, "Ranged Attack Power,Melee Crit Chance,Armor,Dodge Chance", "rows the weighed Agility moves")
+	T.near(r.Armor.change, -430, "-450 armor of the item, +20 from 10 Agility")
+	T.near(r["Ranged Attack Power"].change, 30, "10 from Agility, 20 of the item")
+	T.near(r["Dodge Chance"].change, 0.2 + 1, "0.2% from 10 Agility, 1% of the item")
+	-- (Only unweighed stats move: still no row.)
+	T.eq(#Advisor.Effects(lines({ { "ARMOR", -450, 0 }, { "DODGE", 1, 0 } })), 0, "nothing the spec uses: no rows")
 	restore()
 end)
 
@@ -887,6 +996,25 @@ T.case("a pair's detail is weighed afresh, and a hand that scores nothing is not
 	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
 	T.check(ids.score and ids.score:find("Total points: ", 1, true) and not ids.score:find("empty", 1, true),
 		"the total against what is worn: " .. tostring(ids.score))
+	-- scored with Custom (Spec picker): WordsFor says Custom's sentence
+	local realWho = NS.Who
+	NS.Who = function() return { class = "WARRIOR", spec = "CUSTOM", level = 60, weights = {} } end
+	ids = {}
+	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
+	T.eq(ids.how, "Each stat earns points by its Custom weight; they add up.", "WordsFor: Custom's how-sentence")
+	NS.Who = realWho
+	-- an old list says the price is from an old scan, unless a search confirmed both hands since
+	local realOutdated = Advisor.Outdated
+	Advisor.Outdated = function() return true end
+	ids = {}
+	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
+	T.check(ids.outdated ~= nil, "an old list: the old-scan sentence")
+	e.set.main.checkedAt, e.set.off.checkedAt = Market.Now() - 60, Market.Now() - 30
+	ids = {}
+	for _, s in ipairs(Advisor.WordsFor(ex)) do ids[s.id] = s.text end
+	T.eq(ids.outdated, nil, "both prices checked a minute ago: no old-scan sentence")
+	e.set.main.checkedAt, e.set.off.checkedAt = nil, nil
+	Advisor.Outdated = realOutdated
 	WORLD.worn = {}
 	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
 	ex = Advisor.Detail(e)
@@ -1144,27 +1272,86 @@ T.case("an older Daylight UI keeps the game's window out of sight: the advisor o
 	rawset(_G, "CharacterFrame", false); rawset(_G, "ToggleCharacter", false)
 end)
 
-T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor docked flush beside it", function()
-	T.reset()
-	w.DUI.Char = nil
-	Advisor.S.mode = nil
-	-- the game's window: plain frame, six mode tabs in a 64-wide column at its TOPRIGHT
+-- The owner, 2026-12-08, without Daylight UI: "the panel still moves aside instead of staying docked to
+-- the character window ... replace the character window with a full blizzard ui themed style for gear
+-- advisor", as the other side tabs do. The game's window here as Camelot\CharacterFrame.lua builds it:
+-- six mode tabs (each with its SelectedTexture), the title bar's TitleText, the collapse button at
+-- frame level 510, its pages (CHARACTERFRAME_SUBFRAMES) swapped by ToggleCharacter / ShowSubFrame.
+local function gameCharacterWindow()
 	local cf = frame(UIParent)
 	cf.shown = false
-	cf.height = 484
+	cf.width, cf.height = 631, 484
 	cf.ModeTabs = frame(cf)
 	cf.ModeTabs.width = 64
 	cf.ModeTabs.Tabs = {}
-	for i = 1, 6 do cf.ModeTabs.Tabs[i] = frame(cf.ModeTabs) end
+	local function alphaWidget(parent)
+		local t = w.widget(parent)
+		t.alpha = 1
+		t.SetAlpha = function(self, a) self.alpha = a end
+		return t
+	end
+	for i = 1, 6 do
+		local t = frame(cf.ModeTabs)
+		t.SelectedTexture = alphaWidget(t)
+		t.SelectedTexture.shown = i == 1
+		cf.ModeTabs.Tabs[i] = t
+	end
 	cf.ModeTabs.Tabs[5].shown = false   -- (no currency: its tab is hidden)
+	cf.TitleContainer = frame(cf)
+	cf.TitleContainer.TitleText = alphaWidget(cf.TitleContainer)
+	cf.TitleContainer.GetFrameLevel = function() return 510 end
+	cf.RightPaneToggleButton = frame(cf)
+	cf.RightPaneToggleButton.GetFrameLevel = function() return 510 end
+	cf.GetFrameLevel = function() return 1 end
+	local names = { "PaperDollFrame", "ReputationFrame", "SkillsFrame", "PVPRankFrame", "TokenFrame", "StatisticsFrame" }
+	rawset(_G, "CHARACTERFRAME_SUBFRAMES", names)
+	for i, n in ipairs(names) do
+		local sub = frame(cf)
+		sub.shown = i == 1
+		rawset(_G, n, sub)
+		cf.ModeTabs.Tabs[i].frameName = n
+	end
+	cf.activeSubframe = "PaperDollFrame"
+	-- (ShowSubFrame: every other page hidden, the asked one shown, CharacterFrame.lua:106-121.)
+	function cf:ShowSubFrame(name)
+		self.activeSubframe = name
+		for _, n in ipairs(names) do if n ~= name then _G[n]:Hide() end end
+		_G[name]:Show()
+		for _, t in ipairs(self.ModeTabs.Tabs) do t.SelectedTexture.shown = t.frameName == name end
+	end
+	return cf
+end
+
+T.case("the game's CharacterFrame: the Gear Advisor tab swaps the window's page, as its own tabs do", function()
+	T.reset()
+	w.DUI.Char = nil
+	Advisor.S.mode = nil
+	local cf = gameCharacterWindow()
+	-- (The game's own layout, CharacterFrame.lua:185-203: a hooksecurefunc on it would wrap it.)
 	local layouts = 0
-	cf.UpdateTabLayout = function() layouts = layouts + 1 end
+	local function UpdateTabLayout() layouts = layouts + 1 end
+	cf.UpdateTabLayout = UpdateTabLayout
+	local secureHooks = {}
+	local realHook = rawget(_G, "hooksecurefunc")
+	rawset(_G, "hooksecurefunc", function(t, name, fn)
+		secureHooks[#secureHooks + 1] = tostring(name)
+		return realHook(t, name, fn)
+	end)
 	rawset(_G, "CharacterFrame", cf)
 	local toggled = 0
-	rawset(_G, "ToggleCharacter", function(frameName)
+	-- (ToggleCharacter as the game's: the same page again shuts the window, CharacterFrame.lua:3-30.)
+	rawset(_G, "ToggleCharacter", function(frameName, onlyShow)
 		toggled = toggled + 1
-		T.eq(frameName, "PaperDollFrame", "opened on the paper doll")
-		cf:Show()
+		if cf:IsShown() then
+			if _G[frameName]:IsShown() then
+				if not onlyShow then cf:Hide() end
+			else
+				cf:ShowSubFrame(frameName)
+			end
+		else
+			cf:ShowSubFrame(frameName)
+			cf:Show()
+		end
 	end)
 	-- (The side tab: the game's template, its mouse-up handler kept.)
 	local handler
@@ -1180,7 +1367,7 @@ T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor d
 	end)
 	T.eq(Advisor.AttachGame(), true, "the side tab is made")
 	rawset(_G, "CreateFrame", make)
-	T.eq(Advisor.Mode(), "game", "the advisor goes beside the game's window")
+	T.eq(Advisor.Mode(), "game", "the advisor goes in the game's window")
 	cf:Show()
 	local side
 	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorSideTab" then side = f end end
@@ -1189,51 +1376,101 @@ T.case("the game's CharacterFrame: a side tab under its mode tabs, the advisor d
 	T.eq(side:IsShown(), true, "shown with the window")
 	T.eq(side.points[1][2], cf.ModeTabs.Tabs[6], "under the last shown mode tab"); T.eq(side.points[1][3], "BOTTOMLEFT", "below it")
 	T.eq(side.tooltipText, "Gear Advisor", "its tooltip")
-	cf.UpdateTabLayout()
-	T.eq(layouts, 1, "the game's layout still runs (a secure hook only follows it)")
+	-- the game's tab column changes (a tab shows or hides, as the Statistics and PvP tabs do): ours
+	-- goes under the last shown one at once, by that tab's own OnShow / OnHide
+	cf.ModeTabs.Tabs[6]:Hide()
+	T.eq(side.points[1][2], cf.ModeTabs.Tabs[4], "the last tab hidden: under the one now last shown (5 is hidden too)")
+	cf.ModeTabs.Tabs[6]:Show()
+	T.eq(side.points[1][2], cf.ModeTabs.Tabs[6], "and under the last again")
+	-- our tab clicked: the advisor's page in the window, the game's page under it out of sight
 	T.check(handler ~= nil, "clicking it is heard")
 	handler(side, "LeftButton", true)
-	local panel
-	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisor" then panel = f end end
-	T.check(panel ~= nil and panel:IsShown(), "the advisor opens")
-	T.eq(panel.points[1][1], "TOPLEFT", "its top left"); T.eq(panel.points[1][2], cf, "against the character window")
-	T.eq(panel.points[1][3], "TOPRIGHT", "at its top right"); T.eq(panel.points[1][4], 64, "past the 64-wide tab column")
-	T.eq(panel.points[1][5], 0, "tops level"); T.eq(panel.height, 484, "as tall as the window")
-	T.eq(side.checked, true, "the tab is lit"); T.eq(Advisor.Wants(), true, "on screen")
-	-- the window closes: so does the advisor, and it comes back with it
-	cf:Hide()
-	T.eq(panel:IsShown(), false, "closed with the window"); T.eq(side:IsShown(), false, "the tab too")
-	cf:Show()
-	T.eq(panel:IsShown(), true, "back when the window opens again")
+	local page, view, panel
+	for _, f in ipairs(w.frames_) do
+		if f.name == "GloweyGearAdvisorCharPage" then page = f end
+		if f.name == "GloweyGearAdvisorView" then view = f end
+		if f.name == "GloweyGearAdvisor" then panel = f end
+	end
+	T.check(page ~= nil and page:IsShown(), "the advisor's page shows")
+	T.eq(page:GetParent(), cf, "inside the character window"); T.eq(Advisor.S.mode, "game", "in the game's window")
+	T.eq(view:GetParent(), page, "the advisor on it"); T.eq(Advisor.Wants(), true, "on screen")
+	T.check(panel == nil or not panel:IsShown(), "no window beside it")
+	T.eq(page.points[1][1], "TOPLEFT", "from the top left"); T.eq(page.points[1][2], cf, "of the window")
+	T.check(page.points[1][5] <= -20, "under the title bar (" .. tostring(page.points[1][5]) .. ")")
+	T.eq(page.points[2][1], "BOTTOMRIGHT", "to its bottom right"); T.eq(page.points[2][2], cf, "of the window")
+	T.check((page.level or 0) > 510, "above the collapse button and the panes' divider (" .. tostring(page.level) .. ")")
+	T.eq(page.title.words, "Gear Advisor", "the title bar says Gear Advisor"); T.eq(page.title.shown, true, "shown")
+	T.eq(cf.TitleContainer.TitleText.alpha, 0, "the game's own title words hidden")
+	T.eq(cf.ModeTabs.Tabs[1].SelectedTexture.alpha, 0, "the game's lit tab unlit"); T.eq(side.checked, true, "ours lit")
+	T.eq(_G.PaperDollFrame:IsShown(), true, "the game's page is untouched (shown, under ours)")
+	-- (The client lays the page out from its anchors: the window's content area.)
+	page.width, page.height = 631 - 6, 484 - 25
+	Advisor.Dirty(true)
+	T.eq(Advisor.S.stacked, false, "631 wide: the list beside the detail")
+	-- clicking our tab again changes nothing, as with the game's tabs
 	handler(side, "LeftButton", true)
-	T.eq(panel:IsShown(), false, "a second click closes it")
-	-- opened from elsewhere with the window shut: the game's window first, out of a fight
+	T.eq(page:IsShown(), true, "still shown")
+	-- a game tab clicked: its page again, our tab unlit, the game's title and lit tab back
+	cf.ModeTabs.Tabs[2].scripts.OnMouseUp(cf.ModeTabs.Tabs[2], "LeftButton", true)
+	T.eq(page:IsShown(), false, "the game's tab: our page goes")
+	T.eq(cf.TitleContainer.TitleText.alpha, 1, "the game's title back"); T.eq(cf.ModeTabs.Tabs[1].SelectedTexture.alpha, 1, "its lit tab back")
+	T.eq(side.checked, false, "ours unlit"); T.eq(Advisor.Wants(), false, "the advisor off screen")
+	-- a right click on a game tab, or a press let go outside it: nothing
+	handler(side, "LeftButton", true)
+	cf.ModeTabs.Tabs[2].scripts.OnMouseUp(cf.ModeTabs.Tabs[2], "RightButton", true)
+	cf.ModeTabs.Tabs[2].scripts.OnMouseUp(cf.ModeTabs.Tabs[2], "LeftButton", false)
+	T.eq(page:IsShown(), true, "a right click or a press let go outside: still ours")
+	-- another page of the game's opened by its key binding: ours goes
+	ToggleCharacter("ReputationFrame")
+	T.eq(page:IsShown(), false, "the reputation key: the game's page"); T.eq(cf:IsShown(), true, "the window stays")
+	-- the window shuts: so does our page; opened again, it is the game's page asked for
+	handler(side, "LeftButton", true)
 	cf:Hide()
+	T.eq(page:IsShown(), false, "shut with the window"); T.eq(side:IsShown(), false, "the tab too")
+	T.eq(cf.TitleContainer.TitleText.alpha, 1, "the game's title given back")
+	ToggleCharacter("PaperDollFrame")
+	T.eq(page:IsShown(), false, "opened again on the game's page"); T.eq(side:IsShown(), true, "with our tab")
+	-- opened from elsewhere with the window shut: the game's window first, out of a fight, on our page
+	cf:Hide()
+	local n = toggled
 	T.eq(Advisor.Open(), true, "opens")
-	T.eq(toggled, 1, "through ToggleCharacter"); T.eq(cf:IsShown(), true, "the game's window")
-	T.eq(panel:IsShown(), true, "with the advisor beside it"); T.eq(Advisor.S.mode, "game", "docked")
-	Advisor.Close()
-	cf:Hide()
-	-- in a fight, or with the controller UI on, the game's window is not opened from here
+	T.eq(toggled, n + 1, "through ToggleCharacter"); T.eq(cf:IsShown(), true, "the game's window")
+	T.eq(page:IsShown(), true, "on the advisor's page"); T.eq(Advisor.S.mode, "game", "in it")
+	-- in a fight, the window open: our page (our frame, in a plain frame: allowed); shut: our own window
+	cf.ModeTabs.Tabs[1].scripts.OnMouseUp(cf.ModeTabs.Tabs[1], "LeftButton", true)
+	T.eq(page:IsShown(), false, "the game's page")
 	WORLD.combat = true
+	n = toggled
+	T.eq(Advisor.Open(), true, "opens in a fight")
+	T.eq(page:IsShown(), true, "on its page"); T.eq(toggled, n, "no ToggleCharacter")
+	cf:Hide()
 	Advisor.Open()
-	T.eq(toggled, 1, "not in a fight"); T.eq(Advisor.S.mode, "free", "the advisor on its own")
+	T.eq(toggled, n, "shut in a fight: not opened from here"); T.eq(Advisor.S.mode, "free", "the advisor on its own")
 	Advisor.Close()
 	WORLD.combat = false
 	rawset(_G, "InputUtil", { IsGamepadUIEnabled = function() return true end })
 	Advisor.Open()
-	T.eq(toggled, 1, "not with the controller UI on"); T.eq(Advisor.S.mode, "free", "on its own")
+	T.eq(toggled, n, "not with the controller UI on"); T.eq(Advisor.S.mode, "free", "on its own")
 	Advisor.Close()
 	rawset(_G, "InputUtil", false)
-	-- the option off: no side tab
-	cf:Show()
+	-- the window with its details folded (398 wide): the list above the detail
+	Advisor.Open()
+	page.width = 398 - 6
+	Advisor.Dirty(true)
+	T.eq(Advisor.S.stacked, true, "398 wide: the list above the detail")
+	-- the option off: no side tab, the page goes
 	w.set("advisorTab", false)
 	w.frames(2)
-	T.eq(side:IsShown(), false, "no tab with the option off")
+	T.eq(side:IsShown(), false, "no tab with the option off"); T.eq(page:IsShown(), false, "nor the page")
 	w.set("advisorTab", true)
 	w.frames(2)
 	T.eq(side:IsShown(), true, "back on")
+	T.eq(#secureHooks, 0, "no hooksecurefunc on the game's window or its globals: " .. table.concat(secureHooks, ","))
+	T.eq(cf.UpdateTabLayout, UpdateTabLayout, "the game's UpdateTabLayout is its own")
+	T.eq(layouts, 0, "and never called by us")
+	rawset(_G, "hooksecurefunc", realHook)
 	cf:Hide()
+	rawset(_G, "CHARACTERFRAME_SUBFRAMES", nil)
 end)
 
 T.case("the windows traded in a fight: the tab follows once Daylight UI trades them after it", function()
@@ -1277,48 +1514,6 @@ T.case("the windows traded in a fight: the tab follows once Daylight UI trades t
 	rawset(_G, "CharacterFrame", false)
 end)
 
-T.case("docked beside the game's window only where it fits: on the screen, no panel of the game's there", function()
-	T.reset()
-	Advisor.S.mode = nil
-	w.DUI.Char = nil
-	local cf = frame(UIParent)
-	cf.shown, cf.height = true, 484
-	cf.ModeTabs = frame(cf); cf.ModeTabs.width = 64; cf.ModeTabs.Tabs = {}
-	local right = 400
-	cf.GetRight = function() return right end
-	rawset(_G, "CharacterFrame", cf)
-	local center
-	rawset(_G, "GetUIPanel", function(key) if key == "center" then return center end end)
-	T.eq(Advisor.Open(), true, "opens")
-	T.eq(Advisor.S.mode, "game", "docked: 400 + 64 + 720 fits in 1920")
-	Advisor.Close()
-	right = 1300
-	Advisor.Open()
-	T.eq(Advisor.S.mode, "free", "its right edge past the screen's: a window of its own")
-	local panel
-	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisor" then panel = fr end end
-	T.eq(panel.points[1][1], "CENTER", "in the middle of the screen")
-	Advisor.Close()
-	right = 400
-	center = frame(UIParent)   -- (a panel the game put beside its window: the spellbook, say)
-	Advisor.Open()
-	T.eq(Advisor.S.mode, "free", "not over a panel of the game's")
-	Advisor.Close()
-	-- docked, then the game puts a panel beside it: UpdateUIPanelPositions, checked a frame later
-	center = nil
-	Advisor.Open()
-	T.eq(Advisor.S.mode, "game", "docked again")
-	center = frame(UIParent)
-	Advisor.Replaced()
-	w.frames(2)
-	T.eq(Advisor.S.mode, "free", "moved to a window of its own"); T.eq(panel.points[1][1], "CENTER", "out of the way")
-	T.eq(panel:IsShown(), true, "still open")
-	Advisor.Close()
-	cf:Hide()
-	rawset(_G, "GetUIPanel", nil)
-	rawset(_G, "CharacterFrame", false)
-end)
-
 T.case("secret numbers and strata on the game's window (this client): no error, plain fallbacks", function()
 	T.reset()
 	Advisor.S.mode = nil
@@ -1335,7 +1530,7 @@ T.case("secret numbers and strata on the game's window (this client): no error, 
 	end
 	rawset(_G, "CharacterFrame", cf)
 	T.eq(Advisor.Open(), true, "opens")
-	T.eq(Advisor.S.mode, "game", "its edge unreadable: docked as when it has none (DockFits)")
+	T.eq(Advisor.S.mode, "game", "its numbers unreadable: the page all the same")
 	Advisor.Close()
 	local side
 	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorSideTab" then side = f end end
@@ -1408,15 +1603,23 @@ T.case("the stat table fits the detail's width, however long the headings and ho
 	T.eq(Advisor.S.mode, "free", "on its own")
 	T.eq(Advisor.S.sel, "bags:" .. Stats.Key(cand), "the breastplate shown")
 	T.check(check("720 wide"), "the long headings wrap")
-	-- (Narrower than any window it is put in, 720 wide its narrowest: still nothing cut.)
-	local shapes = {}
-	for _, pw in ipairs({ 640, 600, 560, 540 }) do
+	-- (Narrower: still nothing cut. Below 560 the list goes above the detail (the game's character
+	-- window with its details folded is 398: characterframeconstants.lua:8), so the detail is the whole
+	-- width again and its table relaxes.)
+	local shapes, stackedAt = {}, {}
+	for _, pw in ipairs({ 640, 600, 560, 540, 398 }) do
 		panel.width = pw
 		Advisor.Paint()
 		check(pw .. " wide")
 		shapes[#shapes + 1] = (Advisor.tableShape.stacked and "stacked" or Advisor.tableShape.gap)
+		stackedAt[#stackedAt + 1] = tostring(Advisor.S.stacked)
 	end
-	T.eq(table.concat(shapes, ","), "12,6,stacked,stacked", "the gaps close up first, then the names go above their numbers")
+	T.eq(table.concat(shapes, ","), "12,6,stacked,12,12", "the gaps close up first, then the names go above their numbers; the view stacked, room again")
+	T.eq(table.concat(stackedAt, ","), "false,false,false,true,true", "the list above the detail below 560")
+	-- (398 wide, stacked: the list the whole width, a band at the top; the detail under it.)
+	T.eq(view.list.width, 398 - 28, "the list the whole width"); T.check(view.list.height >= 96 and view.list.height <= 200, "a band (" .. tostring(view.list.height) .. ")")
+	local lp, dp = view.list.points[1], view.detail.points[1]
+	T.check(dp[5] < lp[5] - view.list.height, "the detail under the list (" .. dp[5] .. " vs " .. lp[5] .. ")")
 	A.Text = make
 	for k in pairs(long) do rawset(NS.L, k, nil) end
 	Advisor.Close()
@@ -1524,6 +1727,87 @@ T.case("nothing runs while the advisor is not on screen", function()
 	NS.Fire("OwnedChanged")
 	T.check(#w.timers <= timers + 2, "no paint is queued (" .. (#w.timers - timers) .. " timers, Core's own)")
 	Advisor.S.stale = before
+end)
+
+-- The owner, without Daylight UI: "Advisor moves, but has interesting ways it docks, especially if
+-- the /gear window is open and/or more windows get opened" (and 2026-12-08: "the panel still moves
+-- aside"). With the game's character window it is now that window's own page: inside it, never beside
+-- it, whatever else is open. Our own window (no character window to hold it: here the Gear Advisor Tab
+-- switched off) goes to the first free spot (the middle, then beside an open window), never over one.
+T.case("the advisor never sits over Upgrades for Sale or another open window", function()
+	T.reset()
+	Advisor.S.mode, Advisor.S.moved = nil, nil
+	w.DUI.Char = nil
+	screen.width, screen.height = 1920, 1080
+	-- (A window with edges, in UIParent's units.)
+	local function placed(f, l, b, wd, ht)
+		f.width, f.height = wd, ht
+		f.GetLeft = function() return l end
+		f.GetBottom = function() return b end
+		f.GetRight = function() return l + wd end
+		f.GetTop = function() return b + ht end
+	end
+	local cf = frame(UIParent)
+	cf.shown = true
+	cf.ModeTabs = frame(cf); cf.ModeTabs.width = 64; cf.ModeTabs.Tabs = {}
+	placed(cf, 20, 500, 380, 484)       -- the character window, top left
+	rawset(_G, "CharacterFrame", cf)
+	local gearWin = rawget(_G, "GloweyGearWindow")
+	local own = gearWin == nil
+	if own then
+		gearWin = frame(UIParent)
+		gearWin.shown = false
+		rawset(_G, "GloweyGearWindow", gearWin)
+	end
+	-- Upgrades for Sale open where the old docked spot was: the page is in the character window
+	placed(gearWin, 700, 400, 340, 560)
+	gearWin:Show()
+	T.eq(Advisor.Open(), true, "opens")
+	T.eq(Advisor.S.mode, "game", "the character window's own page, whatever is open beside it")
+	local page
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisorCharPage" then page = fr end end
+	T.eq(page:GetParent(), cf, "inside it")
+	Advisor.Close()
+	-- the tab switched off: our own window, clear of Upgrades for Sale
+	w.set("advisorTab", false)
+	Advisor.Open()
+	T.eq(Advisor.S.mode, "free", "the tab off: a window of its own")
+	local panel
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisor" then panel = fr end end
+	local pt = panel.points[1]
+	T.check(pt[1] ~= "CENTER", "not the middle: the middle covers it too")
+	T.eq(pt[2], UIParent, "placed on the screen")
+	local left = pt[4]
+	T.check(left >= 1040 - 0.5 or left + 720 <= 700 + 0.5, "clear of Upgrades for Sale (" .. tostring(left) .. ")")
+	T.check(left >= 0 and left + 720 <= 1920, "on the screen")
+	Advisor.Close()
+	-- open in the middle, then Upgrades for Sale opens over it: it moves, a frame later
+	gearWin:Hide()
+	Advisor.Open()
+	T.eq(panel.points[1][1], "CENTER", "nothing open: the middle")
+	placed(panel, 600, 338, 720, 484)   -- (where the client puts the middle)
+	placed(gearWin, 700, 300, 340, 560)
+	gearWin:Show()
+	w.frames(2)
+	pt = panel.points[1]
+	T.check(pt[1] ~= "CENTER" and (pt[4] >= 1040 - 0.5 or pt[4] + 720 <= 700.5), "Upgrades for Sale opened over it: moved clear")
+	-- dragged by the player: stays where put
+	Advisor.Close()
+	for _, k in ipairs({ "GetLeft", "GetBottom", "GetRight", "GetTop" }) do panel[k] = nil end
+	panel.scripts.OnDragStart(panel)
+	panel.scripts.OnDragStop(panel)
+	gearWin:Hide()
+	local before = #panel.points
+	Advisor.Open()
+	T.eq(Advisor.S.mode, "free", "its own")
+	T.eq(#panel.points, before, "where the player dragged it: not moved")
+	Advisor.Close()
+	Advisor.S.moved = nil
+	w.set("advisorTab", true)
+	if own then rawset(_G, "GloweyGearWindow", nil) else gearWin:Hide() end
+	cf:Hide()
+	rawset(_G, "CharacterFrame", false)
+	screen.height = nil
 end)
 
 return T.done()

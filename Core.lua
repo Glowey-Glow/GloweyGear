@@ -141,6 +141,8 @@ local DEFAULTS = {
 	mode = "perGold",       -- "perGold" | "biggest"
 	tooltips = true,        -- (second half) a row on item tooltips
 	bagMarks = true,        -- (second half) a corner mark on bag slots
+	recipeArrow = true,     -- the upgrade arrow on Glowey's Recipes' list (GloweyGearAPI.ShowArrow); until
+	-- 2026-12-08 that arrow followed Recipes' "Mark the Route Step" (CarryArrow below)
 	bagCorner = "bottom_right", -- one of Daylight UI's four corner names. Its bags draw the bind tag top left, the
 	-- item level bottom left and the equipment-set mark top right (DaylightUI_Bags\Items.lua:499-500,
 	-- :686-696 in Daylight UI 2.1.2);
@@ -183,14 +185,43 @@ end
 -- ---------------------------------------------------------------------------------------------
 --   v            the shape's version, for Migrate
 --   updateCheck  Update.lua's switch (false = off)
---   chars        [<character GUID>] = { spec = "auto" | "<SPEC KEY>", last = "<SPEC KEY>", name = "Name" }
+--   arrowCarried true once Glowey's Recipes' old "Mark the Route Step" was carried over to the
+--                recipeArrow setting (CarryArrow)
+--   chars        [<character GUID>] = { spec = "auto" | "<SPEC KEY>" | "CUSTOM", last = "<SPEC KEY>", name = "Name" }
 --   houses       (Market.lua) one saved gear list per Auction House
 --   houseMoves   (Market.lua) [<old house key>] = { to = <rules key>, at = time }: an old house
 --                merged into the rules key (Market.MoveHouses), and when
 --   overlap      (Overlap.lua) { asked, hand = { [<character GUID>] = GloweyLib Handover's records } }
 --   weights      (MyWeights.lua) the player's own stat weights, only the stats they set:
 --                [<CLASS>][<SPEC KEY>] = { [<stat key>] = number }; account-wide
-local DB_VERSION = 2
+--   custom       (MyWeights.lua) Custom, the player's own full weights, one per class:
+--                [<CLASS>] = { base = "auto" | "none" | "<SPEC KEY>", weights = { [<stat key>] = number } }
+local DB_VERSION = 3
+
+-- v2 -> v3: Custom is new. A class with edits of a spec's weights gets a Custom that starts out
+-- scoring exactly as that spec does (Based On the spec with the most edits; the first in the
+-- data's order on a tie), so picking Custom keeps the advice the player tuned. Nothing else
+-- moves: every spec keeps its edits and every character its Spec choice.
+local function CustomFromEdits(db)
+	if type(db.custom) ~= "table" then db.custom = {} end
+	for class, specs in pairs(db.weights) do
+		if type(class) == "string" and type(specs) == "table" and db.custom[class] == nil then
+			local order = {}
+			for _, key in ipairs(ns.Spec.List(class)) do order[#order + 1] = key end
+			for key in pairs(specs) do
+				if type(key) == "string" and not ns.Spec.Info(class, key) then order[#order + 1] = key end
+			end
+			local best, most = nil, 0
+			for _, key in ipairs(order) do
+				local t = specs[key]
+				local n = 0
+				if type(t) == "table" then for _ in pairs(t) do n = n + 1 end end
+				if n > most and ns.Spec.Info(class, key) then best, most = key, n end
+			end
+			if best then db.custom[class] = { base = best, weights = {} } end
+		end
+	end
+end
 
 local function Migrate(db)
 	-- Steps run oldest first; each leaves db.v at its own number.
@@ -198,10 +229,17 @@ local function Migrate(db)
 	--   realm names on 2026-11-20, which turned every key into "-Name"). The old records stay
 	--   where they are; ns.Char() copies a character's own into its GUID record when it can
 	--   tell which one that is.
-	if type(db.v) ~= "number" or db.v > DB_VERSION or db.v < 2 then db.v = DB_VERSION end
+	--   v2 -> v3: CustomFromEdits.
+	if type(db.v) ~= "number" or db.v < 2 then db.v = 2 end
+	if db.v > DB_VERSION then db.v = DB_VERSION end
 	if type(db.chars) ~= "table" then db.chars = {} end
 	if type(db.houses) ~= "table" then db.houses = {} end
 	if type(db.weights) ~= "table" then db.weights = {} end
+	if db.v == 2 then
+		CustomFromEdits(db)
+		db.v = 3
+	end
+	if type(db.custom) ~= "table" then db.custom = {} end
 	return db
 end
 
@@ -443,10 +481,12 @@ function WaitFor(link)
 end
 
 -- The spec picker's words: the game's own tree names once it has them, ours for the specs that
--- are not simply a tree (Spec.VARIANTS; design/data-format.md, section 8).
+-- are not simply a tree (Spec.VARIANTS; design/data-format.md, section 8), and Custom last (the
+-- player's own weights: Spec.lua, "Custom").
 local VARIANT = { LEVELING = L["Leveling"], FERAL_BEAR = L["Bear"] }
-local specValues = { auto = L["Auto"] }
-local specOrder = { "auto" }   -- Auto first, then the data's own order (not by the alphabet)
+local CUSTOM = Spec.CUSTOM
+local specValues = { auto = L["Auto"], [CUSTOM] = L["Custom"] }
+local specOrder = { "auto", CUSTOM }   -- Auto first, then the data's own order (not by the alphabet), Custom
 local function SpecNames()
 	local class = ns.Game.Class()
 	if not class then return end
@@ -460,8 +500,35 @@ local function SpecNames()
 		-- (Before the game has tree names: the key as words, "BEAST_MASTERY" -> "Beast Mastery".)
 		specValues[key] = label or key:lower():gsub("_", " "):gsub("(%a)(%a*)", function(a, b) return a:upper() .. b end)
 	end
+	specOrder[#list + 2] = CUSTOM
 end
 ns.SpecValues = specValues
+
+-- The line that says what gear is scored with: the spec (and whether the player edited its
+-- weights), or Custom; for a Custom that weighs nothing, where to set it.
+function ns.ScoringLine(w)
+	if type(w) ~= "table" then return "" end
+	if w.spec == CUSTOM then
+		local any = false
+		for _, v in pairs(w.weights or {}) do
+			if v ~= 0 then any = true break end
+		end
+		if not any then
+			-- (The page name in the look's accent, text rule 6: GloweyLib Guide.Pop; plain without it.)
+			local G, page = ns.Guide, L["Stat Weights"]
+			if type(G) == "table" and type(G.Pop) == "function" then
+				local ok, out = pcall(G.Pop, page)
+				if ok and type(out) == "string" then page = out end
+			end
+			return L["Custom weights are all 0: set them on the %s page."]:format(page)
+		end
+		return L["Scoring gear with Custom weights, level %d."]:format(w.level)
+	end
+	if (w.custom or 0) > 0 then
+		return L["Scoring gear for %s, level %d (custom weights)."]:format(specValues[w.spec] or w.spec, w.level)
+	end
+	return L["Scoring gear for %s, level %d."]:format(specValues[w.spec] or w.spec, w.level)
+end
 
 -- WHEN THE TALENTS ARE READ. The trees come from the trait system (Game.Trees), and the game
 -- may not have them at login: the list of builds arrives with TRAIT_CONFIG_LIST_UPDATED. Until
@@ -559,8 +626,25 @@ end)
 -- ---------------------------------------------------------------------------------------------
 ns.dataProblems = Spec.Load(ns.WeightData)
 
+-- Until 2026-12-08 Glowey's Recipes' "Mark the Route Step" also switched this addon's arrow on its
+-- list. Now each addon has its own setting: a player who had that switch off finds the arrow off
+-- too, once (Recipes' API.RouteMarks; db.arrowCarried marks it done, so the arrow is the player's
+-- own from then on).
+local function CarryArrow()
+	local db = ns.DB()
+	if db.arrowCarried then return end
+	local R = rawget(_G, "DaylightRecipes")
+	local api = type(R) == "table" and R.API or nil
+	if type(api) ~= "table" or type(api.RouteMarks) ~= "function" then return end
+	db.arrowCarried = true
+	local ok, on = pcall(api.RouteMarks)
+	if ok and on == false then ns.SetSetting("recipeArrow", false) end
+end
+ns.CarryArrow = CarryArrow
+
 me.On("Login", function()
 	ns.DB()
+	CarryArrow()
 	SpecNames()
 	ns.ReadHitMod()
 	WhoChanged()
@@ -590,17 +674,22 @@ local function Status()
 		end
 		return
 	end
-	if (w.custom or 0) > 0 then
-		ns.Print(L["Scoring gear for %s, level %d (custom weights)."]:format(specValues[w.spec] or w.spec, w.level))
-	else
-		ns.Print(L["Scoring gear for %s, level %d."]:format(specValues[w.spec] or w.spec, w.level))
-	end
+	ns.Print(ns.ScoringLine(w))
 end
 
 local function Debug()
 	local w = ns.Who()
-	if w then
-		local info = Spec.Info(w.class, w.spec)
+	if w and w.spec == CUSTOM then
+		-- Custom (Spec.lua): what the stats left unset follow, then the numbers set.
+		ns.Print(("spec %s.CUSTOM (%s), level %d; Custom, unset stats follow: %s"):format(w.class, tostring(w.how), w.level,
+			w.base and (w.base .. " (" .. tostring(ns.MyWeights and ns.MyWeights.Base(w.class)) .. ")") or "none, 0"))
+		local own = ns.MyWeights and ns.MyWeights.Get(w.class, CUSTOM)
+		local list = {}
+		for key, value in pairs(own or {}) do list[#list + 1] = ("%s %.4g"):format(key, value) end
+		table.sort(list)
+		ns.Print("Custom weights set: " .. (#list > 0 and table.concat(list, ", ") or "none"))
+	elseif w then
+		local info = Spec.Info(w.class, w.spec) or {}
 		print(("spec %s.%s (%s), level %d; weights: %s, confidence %s%s"):format(w.class, w.spec, tostring(w.how), w.level,
 			tostring(info.source), tostring(info.confidence),
 			info.sourcePath and (", " .. info.sourcePath .. " @ " .. tostring(info.sourceCommit):sub(1, 10)) or ""))
@@ -722,6 +811,13 @@ ns.ModuleOff = ModuleOff
 local function NoTooltips() return ModuleOff("Tooltip") end
 local function NoBags() return ModuleOff("Bags") end
 local function NoDaylight() return ns.standalone == true end
+-- (Glowey's Recipes not loaded: the arrow has no list to go on, so its switch is dimmed.)
+local function NoRecipes()
+	local A = rawget(_G, "C_AddOns")
+	if type(A) ~= "table" or type(A.IsAddOnLoaded) ~= "function" then return true end
+	local ok, on = pcall(A.IsAddOnLoaded, "DaylightRecipes")
+	return not (ok and on == true)
+end
 
 local pages = {
 	{ id = "gear", label = L["Gear Advice"],
@@ -731,7 +827,7 @@ local pages = {
 			{ type = "toggle", key = "enabled", label = L["Show Gear Advice"],
 			  desc = L["Scores gear against what is equipped and in bags."] },
 			{ type = "dropdown", label = L["Spec"], values = specValues, order = specOrder,
-			  desc = L["Auto: the talent tree with the most points."],
+			  desc = L["Auto: the talent tree with the most points. Custom: Stat Weights page."],
 			  get = function()
 				local choice = Spec.GetChoice()
 				return specValues[choice] and choice or "auto"
@@ -739,7 +835,11 @@ local pages = {
 			  set = function(value)
 				local c = ns.Char()
 				if not c then return end
+				-- (Only a choice the picker lists: Auto, a spec of the class, Custom.)
+				local class = ns.Game.Class()
+				if value ~= "auto" and value ~= CUSTOM and not (class and Spec.Info(class, value)) then return false end
 				c.spec = value
+				if ns.MyWeights and ns.MyWeights.FollowChoice then ns.MyWeights.FollowChoice() end
 				WhoChanged()
 			  end,
 			  default = function() return "auto" end, disabled = Off },
@@ -789,6 +889,9 @@ local pages = {
 			  desc = L["Where the mark sits in the slot."],
 			  hidden = NoDaylight,
 			  disabled = function(get) return get("enabled") == false or get("bagMarks") == false or NoBags() end },
+			{ type = "toggle", key = "recipeArrow", label = L["Arrow in Glowey's Recipes"],
+			  desc = L["An arrow on recipes in Glowey's Recipes that make an upgrade."],
+			  disabled = function(get) return get("enabled") == false or NoRecipes() end },
 		} },
 		{ label = L["About the Numbers"], items = {
 			{ type = "text", label = L["Stat weights are a starting point. Many level 60 specs use WoWSims (wowsims.com) values; the rest, and all below level 60, are Glowey's."] },

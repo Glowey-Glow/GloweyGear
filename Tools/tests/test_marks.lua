@@ -618,7 +618,7 @@ T.case("the guide: the welcome, the tour and the Help card", function()
 	fire("ADDON_LOADED", "GloweyGear")
 	T.eq(Guide.Welcoming(), true, "a new player has the welcome waiting")
 	T.eq(type(GloweyGearDB.guide), "table", "the guide keeps its keys in GloweyGearDB")
-	T.eq(GloweyGearDB.v, 2, "which Core.lua still reads as its own")
+	T.eq(GloweyGearDB.v, 3, "which Core.lua still reads as its own")
 	T.eq(Guide.Running(), false, "no tour runs by itself")
 end)
 
@@ -756,7 +756,7 @@ end)
 T.case("GloweyGearAPI.Compare: Gear's comparison beside another addon's tooltip", function()
 	local M = boot({ shim = "own" })
 	local api = rawget(_G, "GloweyGearAPI")
-	T.eq(api.version, 2, "version 2")
+	T.eq(api.version, 3, "version 3")
 	T.check(type(api.Compare) == "function" and type(api.HideCompare) == "function", "Compare and HideCompare")
 	local shown, hidden = {}, 0
 	NS.CompareTip = { Show = function(tip, row) shown[#shown + 1] = { tip = tip, row = row } end,
@@ -782,6 +782,70 @@ T.case("GloweyGearAPI.Compare: Gear's comparison beside another addon's tooltip"
 	T.eq(api.Compare(tip, better), false, "without the file: nothing")
 	api.HideCompare()
 	T.check(M ~= nil, "booted")
+end)
+
+-- Premier Field Marshal's Beasthide Helmet (272760): ItemSparse.AllowableClass 1024 = Druid only,
+-- RequiredLevel 60, leather. Seen in game on a non-druid under 60 reading "Wearable at level 60".
+T.case("another class's item has no row; the druid's own reads its level", function()
+	boot({ shim = "own" })
+	run("Data/Limits.lua", NS)
+	WORLD.worn[1] = helm(10)
+	WORLD.level = 50
+	owned()
+	local beasthide = helm(30, { id = 272760, subclassID = 2, minLevel = 60, name = "Premier Field Marshal's Beasthide Helmet" })
+	T.eq(#tooltip(beasthide), 0, "a level 50 warrior: no Wearable row for a Druid-only helm")
+	WORLD.level = 60
+	fire("PLAYER_LEVEL_UP"); tick(); tick()
+	T.eq(#tooltip(beasthide), 0, "a level 60 warrior: no upgrade row either")
+	WORLD.class, WORLD.level = "DRUID", 50
+	WORLD.trees = { { name = "Balance", spent = 0 }, { name = "Feral Combat", spent = 31 }, { name = "Restoration", spent = 0 } }
+	fire("PLAYER_LEVEL_UP"); tick(); tick()
+	local rows = tooltip(beasthide)
+	T.eq(rows[1] and rows[1].value, "Wearable at level 60", "a level 50 druid: wearable at 60")
+end)
+
+T.case("Arrow in Glowey's Recipes: its own setting (ShowArrow); the old Mark the Route Step carried over once", function()
+	boot({ shim = "own" })
+	local api = rawget(_G, "GloweyGearAPI")
+	T.eq(api.version, 3, "version 3")
+	T.eq(api.ShowArrow(), true, "on by default")
+	settings.recipeArrow = false
+	dui("SettingChanged", "GloweyGear", "recipeArrow", false)
+	T.eq(api.ShowArrow(), false, "Arrow in Glowey's Recipes off: Recipes draws no arrow")
+	settings.recipeArrow, settings.enabled = nil, false
+	dui("SettingChanged", "GloweyGear", "enabled", false)
+	T.eq(api.ShowArrow(), false, "Gear Advice off: none either")
+	settings.enabled = nil
+	dui("SettingChanged", "GloweyGear", "enabled", true)
+	-- The carry: a player who had Recipes' Mark the Route Step off finds the arrow off, once.
+	local wrote = {}
+	DaylightUI.Set = function(_, scope, path, value)
+		if scope == "GloweyGear" then settings[path] = value; wrote[#wrote + 1] = path end
+		return true
+	end
+	_G.DaylightRecipes = { API = { RouteMarks = function() return false end } }
+	GloweyGearDB.arrowCarried = nil
+	NS.CarryArrow()
+	T.eq(settings.recipeArrow, false, "Mark the Route Step was off: the arrow is off too")
+	T.eq(GloweyGearDB.arrowCarried, true, "and the carry is marked done")
+	dui("SettingChanged", "GloweyGear", "recipeArrow", false)
+	T.eq(api.ShowArrow(), false, "Recipes is told: no arrow")
+	settings.recipeArrow = true
+	dui("SettingChanged", "GloweyGear", "recipeArrow", true)
+	NS.CarryArrow()
+	T.eq(settings.recipeArrow, true, "the player turned it back on: a later login leaves it")
+	T.eq(#wrote, 1, "one write in all")
+	-- Mark the Route Step on: nothing written.
+	GloweyGearDB.arrowCarried, wrote = nil, {}
+	_G.DaylightRecipes.API.RouteMarks = function() return true end
+	NS.CarryArrow()
+	T.eq(#wrote, 0, "Mark the Route Step on: the arrow's default stands")
+	-- No Recipes (or one without RouteMarks): nothing marked, so a later Recipes is still asked.
+	GloweyGearDB.arrowCarried = nil
+	_G.DaylightRecipes = nil
+	NS.CarryArrow()
+	T.eq(GloweyGearDB.arrowCarried, nil, "no Recipes: not marked done")
+	DaylightUI.Set = nil
 end)
 
 return T.done()

@@ -169,8 +169,14 @@ w.dui("Login")
 
 local Advisor, Guide = NS.Advisor, NS.Guide
 local NEWS = NS.GuideNews
-T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.6.0", "the newest news entry is 1.6.0")
-local entry = NEWS[1]
+T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.7.0", "the newest news entry is 1.7.0")
+T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 5, "1.7.0: five lines, no tour")
+for i, line in ipairs(NEWS[1].lines) do
+	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.7.0 line " .. i .. " is filled in")
+end
+local entry
+for _, n in ipairs(NEWS) do if n.version == "1.6.0" then entry = n end end
+T.check(entry ~= nil, "1.6.0's entry is still there")
 local steps = entry.tour and entry.tour.steps
 T.check(type(steps) == "table" and #steps >= 6, "with a tour of its steps")
 
@@ -407,6 +413,21 @@ T.case("the engine: the What's New note offers Start Tour, and the tour walks it
 		"Advisor Looks, Look Picker, Stats for Nerds, Why? and Search, Gold, Silver and Copper",
 		"each step with something to open opened it, in order (no options row with a pick)")
 	for st, real in pairs(wrapped) do st.open = real end
+end)
+
+T.case("the options path the guide names: Glowey's when the plugins fold there (the audit of 2026-12-08)", function()
+	T.eq(type(NS.GearSpecPath), "function", "the guide's path is there")
+	local realHub, realDui = NS.Hub, rawget(_G, "DaylightUI")
+	local dui = {}
+	rawset(_G, "DaylightUI", dui)
+	NS.Hub = { Active = function(d) return d == dui end }
+	T.eq(NS.GearSpecPath(), "Glowey's > Gear", "two or more of Glowey's plugins: under Glowey's")
+	NS.Hub = { Active = function() return false end }
+	T.eq(NS.GearSpecPath(), "Plugins > Gear", "Gear alone: under Plugins")
+	NS.Hub = nil
+	T.eq(NS.GearSpecPath(), "Plugins > Gear", "no hub: under Plugins")
+	NS.Hub = realHub
+	rawset(_G, "DaylightUI", realDui)
 end)
 
 T.case("every L[...] key in GearGuide.lua has a line in all six language files", function()

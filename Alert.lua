@@ -136,4 +136,4 @@ function Alert.Check(view, owned)
 	ns.Print(Alert.Line(news))
 end
 
-function Alert.Reset() last, held = nil, nil end
+function Alert.Reset() last, held = nil, nil end   -- (for the tests)

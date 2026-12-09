@@ -928,6 +928,15 @@ T.case("Prices Outdated: a line above the list in the warning ink, covering no r
 	w.set("advisorLook", nil)
 end)
 
+T.case("no stat that counts changes: the empty line says Custom weights on Custom, the spec otherwise", function()
+	local realWho = NS.Who
+	NS.Who = function() return { class = "WARRIOR", spec = "CUSTOM", level = 60, weights = {} } end
+	T.eq(NS.Looks.NoChange(), "No stat with a Custom weight changes.", "Custom: names Custom weights")
+	NS.Who = function() return { class = "WARRIOR", spec = "ARMS", level = 60, weights = {} } end
+	T.eq(NS.Looks.NoChange(), "No stat this spec uses changes.", "a spec: the spec's line")
+	NS.Who = realWho
+end)
+
 T.case("the setting: a saved Full Details reads as Trading Cards; an unknown look too", function()
 	w.set("advisorLook", "full")
 	open({ [3] = OLD_SHOULDERS }, NEW_SHOULDERS)

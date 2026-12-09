@@ -117,7 +117,14 @@ T.case("which sentence stands in for an empty list", function()
 	key = state({ who = false, whoWhy = "noweights" }); T.eq(key, "noweights", "no weights for the class")
 	key = state({ who = false, whoWhy = "nolevel" }); T.eq(key, "notready", "the character is not ready")
 	key = state({ market = "none", hasList = false }); T.eq(key, "nolist", "no list: run a Full Scan")
-	key = state({ market = "none", hasList = false, dui = false }); T.eq(key, "nolistown", "no list: our own read")
+	key, text = state({ market = "none", hasList = false, dui = false }); T.eq(key, "nolistown", "no list: our own read")
+	-- (The button's name in the look's accent, as the tours write it; never a fixed gold.)
+	T.check(not text:find("|cffffd100", 1, true), "not the fixed gold: " .. text)
+	local realGuide = NS.Guide
+	NS.Guide = { Pop = function(t) return "<accent>" .. t .. "</accent>" end }
+	local _, accented = state({ market = "none", hasList = false, dui = false })
+	T.check(accented:find("<accent>Scan the Auction House</accent>", 1, true), "through the guide's accent: " .. accented)
+	NS.Guide = realGuide
 	key, text = state({ market = "none", hasList = false, dui = false, other = "Auctionator" })
 	T.eq(key, "nolistother", "no list: another addon's full scan"); T.check(text:find("Auctionator", 1, true), "names it: " .. text)
 	key, text = state({ market = "reading", hasList = false, done = 1200, total = 30000 })
@@ -130,6 +137,11 @@ T.case("which sentence stands in for an empty list", function()
 	key = state({ fight = true }); T.eq(key, "fight", "a fight")
 	key, text = state({ over = 850000 }); T.eq(key, "over", "only the max price hides upgrades")
 	T.check(text:find("85g", 1, true), "and says what it would take: " .. text)
+	-- the price named is the cheapest hidden row, not the biggest gain (the audit of 2026-12-08)
+	key, text = state({ spend = { nCut = 1, cut = { HEAD = { price = 100000 } }, cutLow = { HEAD = { price = 10000 } } } })
+	T.eq(key, "spend", "only the max spend leaves slots out"); T.check(text:find(" 1g ", 1, true), "the cheapest row's price: " .. text)
+	T.eq(Window.Over({ over = { HEAD = { price = 100000 } }, overLow = { HEAD = { price = 20000 } } }), 20000,
+		"max price: the cheapest hidden row")
 	key = state({}); T.eq(key, "nothing", "nothing to buy")
 	for _, f in ipairs({ { enabled = false }, { who = false }, { market = "none", hasList = false }, { fight = true }, {} }) do
 		local _, sentence = state(f)
@@ -627,10 +639,30 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(f.outdated:IsShown(), "24 h old: the line shows"); T.eq(f.outdated:GetText(), "Prices Outdated", "and says so")
 	T.check(inked and inked[1] == 1 and inked[2] == 0.76, "in the warning ink")
 	T.check(not f.sub:GetText():find("Prices Outdated", 1, true), "said once, not again in the line above")
+	T.check(f.sub:GetText():find("^Scoring gear for "), "the line under the title names the spec: " .. f.sub:GetText())
+	-- scored with Custom (the Spec picker): the line says so; a Custom worth nothing says where to set it
+	local realWho = NS.Who
+	NS.Who = function() return { class = "WARRIOR", spec = "CUSTOM", level = 60, weights = { STR = 1 } } end
+	T.check(Window.SubText(Window.Facts()):find("^Scoring gear with Custom weights, level 60%."), "Custom: " .. Window.SubText(Window.Facts()))
+	NS.Who = function() return { class = "WARRIOR", spec = "CUSTOM", level = 60, weights = { STR = 0 } } end
+	T.check(Window.SubText(Window.Facts()):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Custom weights are all 0: set them on the Stat Weights page%."),
+		"an empty Custom: " .. Window.SubText(Window.Facts()))
+	NS.Who = realWho
 	-- (Laid over the list, its rows greyed out under it, 2026-11-28; the overlay takes no clicks.)
 	T.check(f.first and f.first.dimmed == true, "the rows are greyed out")
 	T.check(f.scroll.outdatedOver and f.scroll.outdatedOver:IsShown(), "the overlay is over the list")
 	T.check(not (f.scroll.outdatedOver.IsMouseEnabled and f.scroll.outdatedOver:IsMouseEnabled()), "and lets clicks through to the rows")
+	-- (A row whose price a search confirmed since is not outdated: in full color, the rest grey.)
+	local checkedRow = f.first.entry.row
+	checkedRow.checkedAt = Market.Now() - 60
+	Window.Rearrange()
+	w.frames(2)
+	T.check(f.first.entry.row == checkedRow and not f.first.dimmed, "a price checked a minute ago: in full color")
+	checkedRow.checkedAt = Market.Now() - 25 * 3600
+	Window.Rearrange()
+	w.frames(2)
+	T.check(f.first.dimmed == true, "checked over a day ago: outdated again")
+	checkedRow.checkedAt = nil
 	aged(30 * 3600)
 	T.check(f.outdated:IsShown() and Window.Facts().outdated == true, "older still: still outdated")
 	aged(0)
@@ -661,6 +693,23 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(not ct:IsShown(), "and the comparison with it")
 	chest:Click()
 	T.eq(Window.S.selected, nil, "a second click closes it"); T.eq(#Window.S.model, 2, "back to two rows")
+	-- (The owner's screenshot, 2026-12-08: a row with the ">" had its percent and price left of the
+	-- rows without one. One right edge for every row, arrow or not.)
+	local edges = {}
+	for _, child in ipairs(w.frames_) do
+		if child.entry and child.entry.kind == "slot" and child:IsShown() then
+			local p = child.gain.points and child.gain.points[1]
+			local q = child.price.points and child.price.points[1]
+			edges[#edges + 1] = { more = child.entry.more > 0, gainX = p and p[4], priceTo = q and q[2] }
+		end
+	end
+	local withArrow, without
+	for _, e in ipairs(edges) do
+		if e.more then withArrow = e else without = e end
+	end
+	T.check(withArrow ~= nil and without ~= nil, "a row with the arrow and one without")
+	T.eq(withArrow and withArrow.gainX, without and without.gainX, "the percent ends on the same right edge")
+	T.check(withArrow and withArrow.priceTo ~= nil, "the price hangs under the percent")
 
 	-- the controls write the same settings as the options page
 	w.set("maxPrice", 50)
@@ -767,12 +816,55 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(not f:IsShown(), "closed"); T.eq(Window.S.free, false, "and stays closed")
 
 	-- Daylight UI's Auction House window comes up: docked on its right, tops level
-	local host = w.widget()
+	-- (Its own scripts run, then any HookScript'ed after them, as the game runs them.)
+	local function hookable(fr)
+		function fr:HookScript(name, fn)
+			local old = self.scripts[name]
+			self.scripts[name] = function(...)
+				if old then old(...) end
+				fn(...)
+			end
+		end
+		return fr
+	end
+	-- (On screen: shown, and every parent up the chain too. Its opacity: its own times its
+	-- parents', as the game draws it.)
+	local function drawn(fr)
+		local up = fr
+		while up do
+			if up.shown == false then return false end
+			up = up.parent
+		end
+		return true
+	end
+	local function drawnAlpha(fr)
+		local alpha, up = 1, fr
+		while up do
+			alpha = alpha * (up.alpha or 1)
+			up = up.parent
+		end
+		return alpha
+	end
+	-- (No hooksecurefunc on anyone's frame: every call to it is kept, and the host's own methods
+	-- must stay its own.)
+	local secureHooks = {}
+	local realHook = rawget(_G, "hooksecurefunc")
+	rawset(_G, "hooksecurefunc", function(t, name, fn)
+		secureHooks[#secureHooks + 1] = tostring(name)
+		return realHook(t, name, fn)
+	end)
+	local host = hookable(w.widget())
 	host.rect = { 16, 976, 900 }
 	function host:GetLeft() return self.rect[1] end
 	function host:GetRight() return self.rect[2] end
 	function host:GetTop() return self.rect[3] end
+	function host:SetAlpha(alpha) self.alpha = alpha end
 	function host.GetEffectiveAlpha() return 1 end
+	local hostOwn = { SetPoint = host.SetPoint, SetAlpha = host.SetAlpha, SetScale = host.SetScale }
+	local uiOwn = { SetPoint = rawget(screen, "SetPoint"), SetAlpha = rawget(screen, "SetAlpha"), SetScale = rawget(screen, "SetScale") }
+	-- (Daylight UI's window room: Room.Lay lays its windows out again, through me.Hook.)
+	local room = { Lay = function() end }
+	w.DUI.Win = { Room = room }
 	rawset(_G, "DaylightUIAuctionHouse", host)
 	w.ahmod.ns.BuyPage = { Submit = function(text) host.searched = text return true end }
 	w.ahmod.ns.Window = { frame = { tab = "buy" } }
@@ -780,6 +872,21 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	w.fire("AUCTION_HOUSE_SHOW")
 	w.frames(1)
 	T.eq(Window.S.mode, "docked", "docked"); T.eq(Window.S.side, "right", "on the right")
+	-- (The owner's decision of 2026-12-08: nothing of the host is hooked; it is followed as its
+	-- child, by its own scripts and Daylight UI's API.)
+	T.eq(#secureHooks, 0, "no hooksecurefunc anywhere: " .. table.concat(secureHooks, ","))
+	for name, fn in pairs(hostOwn) do T.eq(rawget(host, name), fn, "the host's " .. name .. " is its own") end
+	for name, fn in pairs(uiOwn) do T.eq(rawget(screen, name), fn, "UIParent's " .. name .. " is its own") end
+	T.eq(f:GetParent(), host, "the window is the host's child: it moves, scales and hides with it")
+	T.eq(tab:GetParent(), host, "and so is its tab")
+	host:SetAlpha(0.4)
+	T.eq(drawnAlpha(f), 0.4, "the host fading: the window fades with it, in the same frame")
+	host:SetAlpha(1)
+	host.shown = false
+	T.eq(drawn(f), false, "the host hidden: the window is off the screen with it, at once")
+	T.eq(drawn(tab), false, "the tab too")
+	host.shown = true
+	T.check(drawn(f), "back with it")
 	T.check(f:IsShown() and tab:IsShown(), "window and tab shown")
 	T.check(f.points[1][1] == "TOPLEFT" and f.points[1][2] == host and f.points[1][3] == "TOPRIGHT" and f.points[1][4] == 0
 		and f.points[1][5] == 0, "flush against the host's right edge, tops level")
@@ -807,21 +914,59 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	tab:Click()
 	T.check(f:IsShown(), "the tab opens it again"); T.eq(GloweyGearDB.window.folded, nil, "remembered too")
 
-	-- the host moves: no room on the right, then on neither side
+	-- the host is dragged (Daylight UI's Win.Drag ends in its OnDragStop): no room on the right,
+	-- then on neither side
 	host.rect = { 900, 1860, 900 }
-	host:SetPoint("TOPLEFT")   -- (moved: Daylight UI places its window with SetPoint, hooked)
+	host.scripts.OnDragStop(host)
 	T.eq(Window.S.side, "left", "to the left when the right has no room")
 	T.check(f.points[1][1] == "TOPRIGHT" and f.points[1][3] == "TOPLEFT", "flush against the left edge")
 	T.check(tab.points[1][1] == "TOPRIGHT" and tab.points[1][2] == f, "the tab on the far side there")
 	host.rect = { 200, 1700, 900 }
-	host:SetPoint("TOPLEFT")
-	T.eq(Window.S.mode, "free", "no room on either side: where the player left it"); T.check(not tab:IsShown(), "with no tab")
+	host.scripts.OnDragStop(host)
+	-- (The owner's decision of 2026-12-08, GloweyLib's Dock: no room on either side, it folds to its
+	-- tab at the host's top corner; the tab pressed puts it out on its own.)
+	T.eq(Window.S.mode, "tab", "no room on either side: folded to its tab"); T.check(tab:IsShown() and not f:IsShown(), "only the tab")
+	T.check(tab.points[1][2] == host and tab.points[1][1] == "TOPLEFT" and tab.points[1][3] == "TOPRIGHT", "at the host's top right corner")
+	T.eq(GloweyGearDB.window.folded, nil, "the player's own fold is not touched")
+	tab:Click()
+	T.eq(Window.S.mode, "free", "its tab pressed: out on its own, where the player left it"); T.check(not tab:IsShown(), "with no tab")
 	T.check(f:IsShown() and f.points[1][2] == screen, "placed on the screen, not on the host")
+	T.eq(f:GetParent(), screen, "and no longer the host's child")
 	Window.Toggle()
 	T.check(not f:IsShown(), "/gear puts it away there"); Window.Toggle(); T.check(f:IsShown(), "and brings it back")
 	host.rect = { 16, 976, 900 }
-	host:SetPoint("TOPLEFT")
+	host.scripts.OnDragStop(host)
 	T.eq(Window.S.mode, "docked", "docked again once there is room")
+	T.eq(f:GetParent(), host, "the host's child again")
+	-- resized to the screen's right edge (its OnSizeChanged): to the left
+	host.rect = { 600, 1700, 900 }
+	host.scripts.OnSizeChanged(host)
+	T.eq(Window.S.side, "left", "grown to the right edge: the window goes left")
+	host.rect = { 16, 976, 900 }
+	host.scripts.OnSizeChanged(host)
+	T.eq(Window.S.side, "right", "back on the right")
+	-- another of Daylight UI's windows opens and its window room slides this one right: one look
+	-- once the slide is over (Room.Lay, heard through me.Hook), none before
+	host.rect = { 900, 1860, 900 }
+	room.Lay()
+	T.eq(Window.S.side, "right", "mid-slide: not yet looked at")
+	w.advance(0.3)
+	T.eq(Window.S.side, "left", "the slide over: on the side with room")
+	host.rect = { 16, 976, 900 }
+	room.Lay()
+	w.advance(0.3)
+	T.eq(Window.S.side, "right", "slid back: on the right again")
+	-- Daylight UI scales its window (Ctrl + wheel: its AuctionHouse scale setting): a look a frame
+	-- later; the window takes the scale as its child, never on its own
+	host.rect = { 900, 1860, 900 }
+	w.DUI:Set("AuctionHouse", "scale", 1.2)
+	w.frames(1)
+	T.eq(Window.S.side, "left", "scaled wider: looked at again")
+	T.eq(f:GetScale(), 1, "its own scale stays 1: the host's is its")
+	host.rect = { 16, 976, 900 }
+	w.DUI:Set("AuctionHouse", "scale", 1)
+	w.frames(1)
+	T.eq(Window.S.side, "right", "and back")
 
 	-- Escape belongs to the Auction House window while docked: Host.Window's close() leaves it be
 	hosted[f].close()
@@ -903,7 +1048,7 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(ah.calls.ask, 0, "the whole-house list is never asked for")
 
 	-- the game's own Auction House window, Daylight UI's not up: docked to it the same way
-	local game = w.widget()
+	local game = hookable(w.widget())
 	game.rect = { 16, 976, 900 }
 	function game:GetLeft() return self.rect[1] end
 	function game:GetRight() return self.rect[2] end
@@ -939,19 +1084,49 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(Window.Search({ name = "Onyx Ring" }), false, "a search bar that raises is caught")
 	T.check(w.chat[#w.chat]:find("Type Onyx Ring in", 1, true), "and the player is told what to type")
 	game.SearchBar = nil
-	-- parked at no opacity (Daylight UI's window standing in for it): not a host
+	T.eq(f:GetParent(), game, "the game's window's child")
+	-- parked at no opacity (Daylight UI's window standing in for it, Follow.lua: under its see-through
+	-- holder) as Daylight UI's own opens: its OnShow
 	game.alpha = 0
-	game:SetAlpha(0)   -- (parked with SetAlpha, hooked)
-	T.check(Window.S.mode ~= "docked", "a parked game window is not docked to")
-	-- both up: Daylight UI's comes first
+	host.shown = false
+	host:Show()
+	T.check(Window.S.mode == "docked" and f.points[1][2] == host, "Daylight UI's window as it opens")
+	T.eq(f:GetParent(), host, "its child now")
+	-- Daylight UI's opening fade starts at 0: still its host (the window fades in with it)
+	function host.GetEffectiveAlpha() return 0 end
+	host:Hide(); host:Show()
+	T.eq(f:GetParent(), host, "at the first frame of its fade in too")
+	function host.GetEffectiveAlpha() return 1 end
+	-- its swap icon: the game's window handed back (unparked), then Daylight UI's shuts: its OnHide
 	game.alpha = 1
-	host.shown = true
-	host:SetAlpha(1)   -- (Daylight UI fades its window in with SetAlpha, hooked)
-	T.check(Window.S.mode == "docked" and f.points[1][2] == host, "Daylight UI's window wins over the game's")
+	host:Hide()
+	T.check(Window.S.mode == "docked" and f.points[1][2] == game, "back on the game's window as Daylight UI's goes")
+	T.eq(f:GetParent(), game, "the game's child again")
+	-- parked again with Daylight UI's window shut (another addon's window over it): no host
+	game.alpha = 0
+	game.scripts.OnHide = game.scripts.OnHide or function() end
+	ah.open = false
+	w.fire("AUCTION_HOUSE_CLOSED")
+	w.frames(1)
+	T.check(Window.S.mode ~= "docked", "a parked game window is not docked to")
+	T.eq(#secureHooks, 0, "still no hooksecurefunc anywhere: " .. table.concat(secureHooks, ","))
+	rawset(_G, "hooksecurefunc", realHook)
 	host.shown = false
 	rawset(_G, "AuctionHouseFrame", nil)
 	w.settings.AuctionHouse.enabled = true
 	rawset(_G, "DaylightUIAuctionHouse", false)
+end)
+
+T.case("a price a search confirmed in the last day is not outdated (the audit of 2026-12-08)", function()
+	local now = 1700100000
+	T.eq(Window.Confirmed({ price = 5 }, now), false, "never checked")
+	T.eq(Window.Confirmed({ checkedAt = now - 30 }, now), true, "checked just now")
+	T.eq(Window.Confirmed({ checkedAt = now - 24 * 3600 }, now), false, "a day ago: no longer")
+	local set = { isSet = true, main = { checkedAt = now - 5 }, off = {} }
+	T.eq(Window.Confirmed(set, now), false, "a pair with one hand unchecked")
+	set.off.checkedAt = now - 9
+	T.eq(Window.Confirmed(set, now), true, "both hands checked")
+	T.eq(Window.Confirmed(nil, now), false, "nothing")
 end)
 
 T.case("a list 24 hours old or more is Prices Outdated; a fresher one is not", function()
@@ -1072,6 +1247,61 @@ T.case("in a fight the controller's settle waits for its end (Guide.lua's ns.Pad
 	NS.Pad = stub
 	w.DUI.Pad = nil
 	rawset(_G, "InCombatLockdown", nil)
+end)
+
+-- The owner's saves, 2026-12-08: "14438 listings could not be read." (account 75337581#1, US-PvP,
+-- also 20619 in an older house) and "3910 listings could not be read." (account 865818049#1, US-PvP,
+-- read 2026-12-01), each a list saved before the count was fixed (0 items lost: the rows were plain
+-- items' further listings). Such a count is dropped (Market.lua, LOST_V): no listings line until the
+-- next read. The real saved files are read when they are on this machine; the copies below are their
+-- house entries' own fields (and two of their items) for anywhere else.
+T.case("a list saved before the unread-listings fix says nothing about listings", function()
+	T.reset()
+	local copies = {
+		{ at = 1796759836, readAt = 1796759806, rows = 233080, by = "dui", lost = 0, lostRows = 14438,
+		  items = { "7945#24789#2.4.41.14", "821#670#4.2.8.4" } },
+		{ at = 1795932748, readAt = 1795932722, rows = 318865, by = "dui", lost = 0, lostRows = 20619,
+		  items = { "7945#24789#2.4.41.14" } },
+		{ at = 1796205315, readAt = 1796205290, rows = 249574, by = "dui", lost = 0, lostRows = 3910,
+		  items = { "10273::::::::::::1:12720#40999#4.3.59.7", "821#670#4.2.8.4" } },
+	}
+	local real = 0
+	local SV = "D:/World of Warcraft/_forever_/WTF/Account/%s/SavedVariables/GloweyGear.lua"
+	for _, account in ipairs({ "75337581#1", "865818049#1" }) do
+		local chunk = loadfile(SV:format(account))
+		if chunk then
+			local env = {}
+			setfenv(chunk, env)
+			if pcall(chunk) and type(env.GloweyGearDB) == "table" and type(env.GloweyGearDB.houses) == "table" then
+				for _, e in pairs(env.GloweyGearDB.houses) do
+					if type(e) == "table" and (tonumber(e.lostRows) or 0) > 0 and e.lostV == nil then
+						copies[#copies + 1] = e
+						real = real + 1
+					end
+				end
+			end
+		end
+	end
+	local house = Market.House()
+	T.check(house ~= nil, "a house")
+	for i, e in ipairs(copies) do
+		local was = e.lostRows
+		GloweyGearDB.houses[house] = e
+		local facts = Window.Facts()
+		T.eq(facts.unreadRows, 0, "save " .. i .. " (" .. was .. " listings, old format): no listings counted")
+		local note = Window.ListNote(facts) or ""
+		T.eq(note:find("could not be read", 1, true), nil, "save " .. i .. ": no 'could not be read' line: " .. note)
+		T.eq(e.lostRows, nil, "save " .. i .. ": the old count is dropped from the save")
+		T.eq(e.lost, 0, "save " .. i .. ": its item count kept")
+	end
+	print(("  (%d real saved house%s read)"):format(real, real == 1 and "" or "s"))
+	-- a list read today keeps its count, and the line shows
+	GloweyGearDB.houses[house] = { at = Market.Now(), readAt = Market.Now(), rows = 10, by = "own", lost = 0,
+		lostRows = 2, lostV = Market.LOST_V, items = { "821#670#4.2.8.4" } }
+	local facts = Window.Facts()
+	T.eq(facts.unreadRows, 2, "today's format: counted")
+	T.eq(Window.ListNote(facts), "2 listings could not be read.", "and said")
+	GloweyGearDB.houses[house] = nil
 end)
 
 return T.done()

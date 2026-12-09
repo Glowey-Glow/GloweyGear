@@ -96,7 +96,8 @@ One unit of each key is what the weight multiplies. "Percent" keys are in **poin
 | `MH_DPS` | 1 damage per second | DPS of a weapon held in the main hand (one-hand, main-hand-only and two-hand weapons) |
 | `OH_DPS` | 1 damage per second | DPS of a weapon held in the off hand |
 | `RANGED_DPS` | 1 damage per second | DPS of a bow, gun, crossbow, thrown weapon or wand |
-| `MH_SPEED` `OH_SPEED` `RANGED_SPEED` | 1 second | Swing time. **Reserved:** stage 1 has no language-free way to read speed (see 3.6), so these count as 0 until a later stage fills them. You may ship values now. |
+| `MH_SPEED` `OH_SPEED` | 1 percent per second | **A preference, not a per-second weight** (see 3.6): `MH_SPEED` adds that percent of the main hand's DPS worth (`MH_DPS` x its weight) for each second a one-hander is slower than usual for its weapon type; `OH_SPEED` the same for each second an off-hand one-hander is faster. Two-handers have none. Spec.lua adds Glowey's own values (`Spec.SPEED_PREF`) to specs that do not name them. |
+| `RANGED_SPEED` | - | Reserved: counts for nothing. |
 
 Anything else in a `weights` table fails rule 5. The machine-readable list is `ns.Stats.KEYS` in `Stats.lua`.
 
@@ -196,26 +197,33 @@ A caster's wand is `RANGED_DPS`. Spell casters usually want no `MH_DPS` (leave i
 
 Feral druids: on classic rules a form's damage ignores the weapon's DPS, and `FERAL_AP` carries a feral weapon's value. Whether this game version counts weapon DPS in forms, and whether a feral weapon's bonus arrives as `FERAL_ATTACK_POWER` or as `MELEE_ATTACK_POWER`, are game checks; the answers only change the weights of the two feral specs.
 
-### 3.5 Known and left out
+### 3.5 Read for Custom only, and known and left out
 
-Every other name on the client's list is deliberately not scored. No weights table can name them, and `/gear debug` does not report them:
+**Read for Custom only** (2026-12-08). Every family below is carried by equippable items of build 71309 (ItemSparse stat types: the audit `E:\daylight\gear-audit-2026-12-08\2-weights.md`), so each has a key of its own in `Stats.KEYS`, in points (the combat ratings table has no column for any of them). No shipped spec names these keys, so no spec's score changes; the player's Custom weights (Stat Weights page, `Spec.CustomWeights`) can value every one:
+
+| Family | Stems | Key |
+|---|---|---|
+| Bonus armor | `EXTRA_ARMOR` | `BONUS_ARMOR`. The stat call never names it: it is inside `RESISTANCE0_NAME` (verified in game 2026-12-08: item 3844 answers 358 = 238 base + 120 bonus). `Stats.Read` moves the item's own amount (`Game.ItemBonusArmor`, `Data/BonusArmor.lua` from `Tools/data/bonusarmor.py`) from `ARMOR` to `BONUS_ARMOR`; an item not in the file keeps it all in `ARMOR`. A weights table that does not name `BONUS_ARMOR` weighs it as `ARMOR` (`Spec.FollowArmor`). |
+| Physical damage | `PHYSICAL_DAMAGE_DONE` | `PHYS_DMG` |
+| Holy resistance | `HOLY_RESISTANCE`, `RESISTANCE1_NAME` | `RES_HOLY` |
+| School piercing | `ARCANE_PENETRATION` ... `SHADOW_PENETRATION` | `PEN_<SCHOOL>` |
+| Versus one creature type | `ATTACK_POWER_VS_<TYPE>`, `SPELL_DAMAGE_VS_<TYPE>` (8 types) | `AP_VS_<TYPE>`, `SPELL_VS_<TYPE>` |
+| Weapon skills | `AXES` ... `WANDS`, `TWOHANDED_*`, `DUAL_WIELD` (16) | `SKILL_<STEM>` |
+| Profession skills | `ALCHEMY` ... `TAILORING` (13) | `PROF_<STEM>` |
+
+**Known and left out.** Every other name on the client's list is deliberately not scored: no equippable item of the client carries it. No weights table can name them, and `/gear debug` does not report them:
 
 | Family | Stems | Why |
 |---|---|---|
-| Bonus armor | `EXTRA_ARMOR` | Taken to be inside the armor figure already (`RESISTANCE0_NAME` is all the item's armor); adding it would count it twice. Game check listed. |
-| Holy resistance | `RESISTANCE1_NAME` | No gear decision turns on it. |
-| School piercing, physical damage | `ARCANE_PENETRATION` ... `SHADOW_PENETRATION`, `PHYSICAL_DAMAGE_DONE` | Worth something only against one kind of target; no key. |
-| Other powers' regeneration | `POWER_REGEN1` to `POWER_REGEN6` | Not mana. |
-| Versus one creature type | `ATTACK_POWER_VS_*`, `SPELL_DAMAGE_VS_*` | Real under classic rules, but one number per spec cannot value them. |
-| Weapon skills | `SWORDS`, `AXES`, `TWOHANDED_SWORDS`, `DAGGERS`, `DUAL_WIELD` and the rest | Worth something only with that weapon; no key in stage 1. |
+| Other powers' regeneration | `POWER_REGEN1` to `POWER_REGEN6` | Not mana; no item. |
 | Taking fewer hits and crits, resilience | `HIT_TAKEN_*`, `CRIT_TAKEN_*`, `RESILIENCE_RATING`, `PVP_POWER`, `PVP_PRIMARY_STAT` | Not on this game's gear, or PvP only. |
 | Not in this game's rules | `MASTERY_*`, `VERSATILITY`, `CORRUPTION*`, every `CR_*`, the "either attribute" stems (`AGILITY_OR_STRENGTH` ...) | Later expansions' stats. |
-| Professions | `ALCHEMY` ... `TAILORING`, `FISHING`, `FIRST_AID`, `CRAFTING_SPEED`, `DEFTNESS`, `FINESSE`, `INGENUITY`, `INSPIRATION`, `MULTICRAFT`, `PERCEPTION`, `RESOURCEFULNESS`, `MODIFIED_CRAFTING_STAT_*` | Not combat stats. |
-| Sockets | every `EMPTY_SOCKET_*` | No gems under this game's rules. |
+| Crafting stats | `CRAFTING_SPEED`, `DEFTNESS`, `FINESSE`, `INGENUITY`, `INSPIRATION`, `MULTICRAFT`, `PERCEPTION`, `RESOURCEFULNESS`, `MODIFIED_CRAFTING_STAT_*` | Later expansions' professions. |
+| Sockets | every `EMPTY_SOCKET_*` | No gems under this game's rules; no item has a socket. |
 
 ### 3.6 Weapon speed
 
-Not available from any documented call that is free of language: `C_Item.GetItemStats` has no speed name on the client's list, `C_Item.GetItemInfo` has no speed return (`DOC:ItemDocumentation.lua:638-655`), and a search of `DOC:ItemDocumentation.lua` and `DOC:TooltipInfo*.lua` for "speed" and "delay" finds nothing. The only place is the item tooltip's text line. The engine does not read tooltip text, so the stat record's `speed` is nil and the three `*_SPEED` weights multiply 0. The reader has a slot for it (`Game.ItemSpeed(link)`), so a later stage can fill it without changing the data format.
+Not available from any documented call that is free of language: `C_Item.GetItemStats` has no speed name on the client's list, `C_Item.GetItemInfo` has no speed return (`DOC:ItemDocumentation.lua:638-655`), a search of `DOC:ItemDocumentation.lua` and `DOC:TooltipInfo*.lua` for "speed" and "delay" finds nothing, the tooltip data's line types (`Enum.TooltipDataLineType`, `DOC:TooltipInfoSharedDocumentation.lua:34-85`) have no damage or speed line, and `UnitAttackSpeed` answers only for what a unit wields now (re-checked 2026-12-08 on build 71309). The engine does not read tooltip text, so the speed comes from the client's own item table instead: `ItemSparse.ItemDelay` (milliseconds) for every weapon, shipped as `Data/Speeds.lua` (generated by `Tools/data/speeds.py` from the local export; 2,737 weapons, about 17 KB) with the median one-hand speed of each weapon type. `Game.ItemSpeed(link, subclassID)` answers the speed and that usual speed; the record has `speed`, the stats `MH_SPEED`/`OH_SPEED`/`RANGED_SPEED` (the swing time, by hand) and, for a one-hander, `MH_SLOW`/`OH_SLOW` (seconds slower than usual for its type). The score's speed term is in `Score.lua` (WEAPON SPEED); which specs prefer what, and what is derived from the client and what is a design choice, is in `Spec.lua` (`Spec.SPEED_PREF`). An item newer than the shipped file has no speed and scores on DPS alone.
 
 ### 3.7 Rolled items ("... of the Bear"), and what a link's identity is
 

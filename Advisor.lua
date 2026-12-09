@@ -58,20 +58,19 @@
 --   Window.PAGES is made again on a language change (DUI.WithLanguage): the entry is put back
 --   whenever it is missing.
 --   With the game's own character window (no Daylight UI, its Character module off, or the game's
---   picked with its swap icon): a side tab of the game's own kind (LargeSideTabButtonTemplate, the one
---   CharacterFrame's mode tabs inherit: Blizzard_UIPanels_Game\Camelot\CharacterFrame.xml:394-401,
---   :568-604; Blizzard_SharedXML\Mainline\SharedUIPanelTemplates.xml:1008-1066) under the game's last
---   shown mode tab, and the advisor in a window of our own docked flush against the right of that tab
---   column (ModeTabs: 64 wide at CharacterFrame's TOPRIGHT, CharacterFrame.xml:568-572), tops level.
---   Nothing of the game's is changed: the tab is our own frame (parent UIParent, anchored to theirs),
---   the game's ModeTabs.Tabs list, its UpdateTabLayout and its gamepad tab indicators never see it
---   (CharacterFrame.lua:154-230, :639-643); CharacterFrame is a plain frame (not protected), so our
---   anchoring and showing are allowed in a fight. Its OnShow / OnHide are hooked (HookScript), and
---   UpdateTabLayout with hooksecurefunc, to follow it. ToggleCharacter is called only out of a fight
---   and never with the controller UI on (it runs the game's gamepad focus code, which addon code
---   taints: Daylight UI's Follow.lua:119-123 says the same).
---   Neither (the tab switched off in the options, no character window to sit in, or a fight): the
---   same window of our own, on its own.
+--   picked with its swap icon): a tab of that window's own, in the game's style. A side tab of the
+--   game's kind (LargeSideTabButtonTemplate, the one CharacterFrame's mode tabs inherit:
+--   Blizzard_UIPanels_Game\Camelot\CharacterFrame.xml:394-401, :568-604) under its last shown mode
+--   tab swaps the window's content for the advisor's page, as the game's own tabs swap theirs, with
+--   "Gear Advisor" in its title bar; any other tab, another page of the game's, or the window shutting
+--   swaps it back (THE GEAR ADVISOR TAB OF THE GAME'S CHARACTER WINDOW, below). Nothing of the game's
+--   is called: our page and tab are our own frames, followed by scripts only (HookScript, never
+--   hooksecurefunc). ToggleCharacter (to open the window first) is called only out of a fight and
+--   never with the controller UI on (it runs the game's gamepad focus code, which addon code taints:
+--   Daylight UI's Follow.lua:119-123 says the same). The docked window beside the character window
+--   (1.6.x) is gone: the page replaces it.
+--   Neither (the tab switched off in the options, no character window to sit in, or a fight or the
+--   controller UI with the window shut): a window of our own, on its own.
 --
 -- HOW A PICK SHOWS (Advisor Look, the Gear Advice page, or the Look picker in the header): Trading
 -- Cards, Stat Chips or Classic RPG (Looks.lua), each with Stats for Nerds, which shows this file's own
@@ -88,7 +87,7 @@
 -- on screen (else it is marked stale and paints when it shows).
 --
 -- luacheck: read globals CreateFrame UIParent C_Timer C_Item GameTooltip ITEM_QUALITY_COLORS geterrorhandler
--- luacheck: read globals hooksecurefunc ToggleCharacter C_AddOns
+-- luacheck: read globals ToggleCharacter C_AddOns
 
 local _, ns = ...
 if ns.off or not ns.ok then return end
@@ -97,7 +96,9 @@ local L, API = ns.L, ns.API
 
 -- The game's own word for a worn piece ("Equipped"), in the player's language.
 local function EquippedWord() return rawget(_G, "EQUIPPED") or "Equipped" end
-local Game, Compare, Stats = ns.Game, ns.Compare, ns.Stats
+local Game, Compare, Stats, Score = ns.Game, ns.Compare, ns.Stats, ns.Score
+-- The speed lines of the stat table, by hand (Score.lua, weapon speed).
+local SPEED_HAND = { MH_SPEED = "MH", OH_SPEED = "OH" }
 
 local Advisor = {}
 ns.Advisor = Advisor
@@ -109,9 +110,10 @@ local ICON = "Interface\\AddOns\\GloweyGear\\Media\\icon.png"
 -- =============================================================================================
 -- Logic (pure: tested offline)
 -- =============================================================================================
--- The stats as the Stat Weights page lists them (MyWeights.LIST): their order, unit and name.
+-- The stats as the Stat Weights page lists them (MyWeights.ALL: every stat, box or not): their
+-- order, unit and name.
 local ORDER, UNIT, NAME = {}, {}, {}
-for i, s in ipairs(ns.MyWeights and ns.MyWeights.LIST or {}) do
+for i, s in ipairs(ns.MyWeights and (ns.MyWeights.ALL or ns.MyWeights.LIST) or {}) do
 	ORDER[s[1]], UNIT[s[1]], NAME[s[1]] = i, s[3], s[2]
 end
 Advisor.ORDER = ORDER
@@ -201,7 +203,7 @@ function Advisor.ByWorth(a, b)
 	return tostring(a.stat) < tostring(b.stat)
 end
 
-local OFF_KEY = { MH_DPS = "OH_DPS", MH_SPEED = "OH_SPEED" }
+local OFF_KEY = { MH_DPS = "OH_DPS", MH_SPEED = "OH_SPEED", MH_SLOW = "OH_SLOW" }
 local function into(sum, p)
 	local remap = p.off and p.rec.equipLoc == "INVTYPE_WEAPON"
 	for key, amount in pairs(p.rec.stats or {}) do
@@ -278,9 +280,20 @@ function Advisor.Explain(c)
 		local delta = (new[key] or 0) - (now[key] or 0)
 		if delta > -1e-9 and delta < 1e-9 then return end
 		local w = tonumber(weights[key]) or 0
-		-- (A stat nothing weighs and the Stat Weights page does not list: a weapon's speed.)
+		local value
+		local hand = SPEED_HAND[key]
+		if hand then
+			-- (A weapon's speed: its worth is the speed preference's, Score.SpeedWorth, and the line
+			-- shows only while the spec has a preference for that hand. Its "value each" is per
+			-- second of the change.)
+			if w == 0 then return end
+			value = Score.SpeedWorth(new, weights, hand) - Score.SpeedWorth(now, weights, hand)
+			if value > -1e-9 and value < 1e-9 then return end
+			w = value / delta
+		end
+		-- (A stat nothing weighs and the Stat Weights page does not list: a ranged weapon's speed.)
 		if w == 0 and not ORDER[key] then return end
-		local value = delta * w
+		value = value or delta * w
 		sum = sum + value
 		ex.lines[#ex.lines + 1] = { stat = key, now = now[key] or 0, new = new[key] or 0, delta = delta, weight = w, value = value }
 	end
@@ -431,7 +444,9 @@ function Advisor.Words(ex, w)
 	elseif new and takes and ex.gain <= 0 then
 		say("replace", L["Replacing %s with %s takes %s: not an upgrade."]:format(old, new, takes))
 	end
-	if w.spec and w.spec ~= "" then
+	if w.custom then
+		say("how", L["Each stat earns points by its Custom weight; they add up."])
+	elseif w.spec and w.spec ~= "" then
 		say("how", L["Each stat earns points by its worth to %s; they add up."]:format(w.spec))
 	else
 		say("how", L["Each stat earns points by its worth to the spec; they add up."])
@@ -479,14 +494,15 @@ end
 --                   GetRangedAttackPowerForStat for Agility, plus ranged attack power.
 --   Melee Crit      GetCritChanceFromStat for Agility (a fraction: x 100), plus the item's crit.
 --   Spell Crit      (a class with mana) GetSpellCritChanceFromStat for Intellect, plus spell crit.
---   Armor           the item's armor plus 2 for each Agility (the sheet's ARMOR_PER_AGILITY).
+--   Armor           the item's armor and Bonus Armor, plus 2 for each Agility (the sheet's ARMOR_PER_AGILITY).
 --   Dodge Chance    "about": the game gives only the dodge all of today's Agility makes
 --                   (GetDodgeChanceFromAttribute), so each point is that over today's Agility;
 --                   plus the item's dodge.
 --   Mana Every 5 Seconds  "about" the same way, from GetManaRegenFromSpirit over today's Spirit;
 --                   plus the item's mana every 5 seconds. Now: GetManaRegen's out-of-casting regen.
--- Now is the sheet's number as it is (buffs and all); With It is Now plus the change. Only a stat
--- the spec gives points to counts (one it has no use for is left out), only rows that change show,
+-- Now is the sheet's number as it is (buffs and all); With It is Now plus the change. A row shows
+-- only when a stat the spec gives points to moves it; its change then counts every stat that feeds
+-- it (the item's own armor in Armor, used or not). Only rows that change show,
 -- and a row whose numbers the game doesn't give (a call missing, or kept secret in a fight) is left
 -- out, never shown as 0. A pair of weapons is one table: ex.lines are both hands' together.
 -- Returns nil while the game doesn't know the character's stats yet (no health).
@@ -518,14 +534,18 @@ function Advisor.Effects(ex)
 	end
 	local health = call("Sheet", "health")
 	if not health or health <= 0 then return nil end
-	local d = {}
+	-- d: every stat's change, used or not (an Armor row adds the item's own armor even when the
+	-- spec weighs only Agility); used: the stats the spec gives points to, which decide the rows.
+	local d, used = {}, {}
 	for _, l in ipairs(ex and ex.lines or {}) do
-		if l.weight ~= 0 then d[l.stat] = (d[l.stat] or 0) + l.delta end
+		d[l.stat] = (d[l.stat] or 0) + (l.delta or 0)
+		if l.weight ~= 0 then used[l.stat] = true end
 	end
-	local function has(key) return (d[key] or 0) ~= 0 end
+	local function moved(key) return (d[key] or 0) ~= 0 end
+	local function has(key) return used[key] == true and moved(key) end
 	-- What a stat's change does by one of the sheet's ForStat sums: 0 with no change, nil unknown.
 	local function by(kind, key)
-		if not has(key) then return 0 end
+		if not moved(key) then return 0 end
 		local cur = call("PlayerStat", STAT_INDEX[key])
 		if not cur then return nil end
 		local a = call("SheetFor", kind, STAT_INDEX[key], cur)
@@ -534,7 +554,7 @@ function Advisor.Effects(ex)
 	end
 	-- A part scaled from what all of today's stat gives (the "about" rows).
 	local function scaled(total, key)
-		if not has(key) then return 0 end
+		if not moved(key) then return 0 end
 		local cur = call("PlayerStat", STAT_INDEX[key])
 		if not (total and cur and cur > 0) then return nil end
 		return total / cur * d[key]
@@ -590,20 +610,20 @@ function Advisor.Effects(ex)
 		row(L["Spell Crit Chance"], call("Sheet", "spellCrit"), i and i * 100 + (d.SPELL_CRIT or 0), true, nil, "spellCrit")
 	end
 	-- Armor.
-	if has("ARMOR") or has("AGI") then
-		row(L["Armor"], call("Sheet", "armor"), (d.ARMOR or 0) + (d.AGI or 0) * ARMOR_PER_AGILITY, nil, nil, "armor")
+	if has("ARMOR") or has("BONUS_ARMOR") or has("AGI") then
+		row(L["Armor"], call("Sheet", "armor"), (d.ARMOR or 0) + (d.BONUS_ARMOR or 0) + (d.AGI or 0) * ARMOR_PER_AGILITY, nil, nil, "armor")
 	end
 	-- Dodge, and mana every 5 seconds: "about" when a stat's share is scaled.
 	if has("AGI") or has("DODGE") then
-		local from = has("AGI") and call("Sheet", "dodgeFromAgility") or nil
+		local from = moved("AGI") and call("Sheet", "dodgeFromAgility") or nil
 		local a = scaled(from and from * 100, "AGI")
-		row(L["Dodge Chance"], call("Sheet", "dodge"), a and a + (d.DODGE or 0), true, has("AGI"), "dodge")
+		row(L["Dodge Chance"], call("Sheet", "dodge"), a and a + (d.DODGE or 0), true, moved("AGI"), "dodge")
 	end
 	if caster and (has("SPI") or has("MP5")) then
-		local from = has("SPI") and call("Sheet", "regenFromSpirit") or nil
+		local from = moved("SPI") and call("Sheet", "regenFromSpirit") or nil
 		local regen = call("Sheet", "regen")
 		local sp = scaled(from and from * 5, "SPI")
-		row(L["Mana Every 5 Seconds"], regen and regen * 5, sp and sp + (d.MP5 or 0), false, has("SPI"), "regen")
+		row(L["Mana Every 5 Seconds"], regen and regen * 5, sp and sp + (d.MP5 or 0), false, moved("SPI"), "regen")
 	end
 	return rows
 end
@@ -690,7 +710,7 @@ end
 local function saleEntry(group, row)
 	return { kind = "sale", group = group, twoHand = row.twoHand, key = row.key, link = row.link, name = row.name,
 		quality = row.quality, gain = row.gain, pct = row.pct, far = row.far, empty = row.empty,
-		price = row.price, replaces = row.replaces }
+		price = row.price, replaces = row.replaces, checkedAt = row.checkedAt }
 end
 
 -- Every pick, sorted. Each: { kind = "sale" | "set" | "bags" | "quest", group, key, link, name,
@@ -853,10 +873,15 @@ end
 
 function Advisor.WordsFor(ex)
 	local who = ns.Who()
-	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "", slot = slotName(ex.entry and ex.entry.group or ex.group),
+	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "",
+		custom = who and who.spec == ns.Spec.CUSTOM or nil, slot = slotName(ex.entry and ex.entry.group or ex.group),
 		pct = ex.pct and Percent(ex.pct) or nil, percent = Percent, money = ns.Money or (ns.Text and ns.Text.Money),
 		offHand = who and who.offHand or nil }
-	w.outdated = Advisor.Outdated()
+	-- (A price a search confirmed since the list was read is not from an old scan.)
+	local W = ns.Window
+	local entry = ex.entry
+	w.outdated = Advisor.Outdated() and not (entry and W and W.Confirmed
+		and W.Confirmed(entry.kind == "set" and entry.set or entry)) or false
 	local new = ex.added[1]
 	if new then
 		w.level, w.bind = Game.ItemFacts(new.rec.link)
@@ -890,6 +915,10 @@ local EDGE, GAP = 14, 12
 local STAT_MIN, TIGHT_GAP = 70, 6   -- the stat table's narrowest name column, and its gaps when tight
 local LIST_MIN, LIST_MAX = 230, 330
 local PANEL_W, PANEL_H = 720, 484
+-- Narrower than this (the game's character window with its details folded is 398: characterframe-
+-- constants.lua:8), the list goes above the detail instead of beside it.
+local STACK_W = 560
+local STACK_LIST_MIN, STACK_LIST_MAX = 96, 200
 local COMPARE_ROOM = 290
 
 local function HostCall(name, ...)
@@ -925,6 +954,7 @@ end
 -- The window the advisor is in now (for tooltips: beside it, never over it).
 local function HostFrame()
 	if S.mode == "dui" and S.dui and S.dui.window then return S.dui.window end
+	if S.mode == "game" and V.page and V.page:IsShown() then return V.page:GetParent() end
 	return V.panel
 end
 
@@ -1080,7 +1110,10 @@ local function FillRow(r, e, y, w, C, picked)
 	-- (For sale from an old list: greyed out under "Prices Outdated"; what's in the bags or a quest
 	-- reward has no Auction House price and stays as it is.)
 	local W2 = ns.Window
-	if W2 and W2.DimRow then W2.DimRow(r, S.outdated == true and (e.kind == "sale" or e.kind == "set")) end
+	if W2 and W2.DimRow then
+		W2.DimRow(r, S.outdated == true and (e.kind == "sale" or e.kind == "set")
+			and not (W2.Confirmed and W2.Confirmed(e.kind == "set" and e.set or e)))
+	end
 	r:Show()
 	return h
 end
@@ -1272,9 +1305,10 @@ end
 
 -- The table of stats: Stat | You Have | New | Change | Value Each | Adds, then the gain (and above
 -- it, when the hit cap or a second weapon changes the sum, the stats' total and that share). A
--- stat the spec has no use for is dim, "No use to <spec>" in Value Each.
--- Advisor.StatRows(ex, spec, C) -> cells, tail (Grid's rows; the tests read them).
-function Advisor.StatRows(ex, spec, C)
+-- stat the spec has no use for is dim, "No use to <spec>" in Value Each ("Custom weight 0" on
+-- Custom: that weight is the player's own, not the spec's).
+-- Advisor.StatRows(ex, spec, C, custom) -> cells, tail (Grid's rows; the tests read them).
+function Advisor.StatRows(ex, spec, C, custom)
 	local good, bad = C.GOOD or { 0.42, 0.86, 0.45 }, C.BAD or { 1, 0.38, 0.32 }
 	local cells = {}
 	for _, l in ipairs(ex.lines) do
@@ -1282,8 +1316,11 @@ function Advisor.StatRows(ex, spec, C)
 		local none = l.weight == 0
 		cells[#cells + 1] = { Advisor.StatName(l.stat, ex), Advisor.Amount(l.stat, l.now), Advisor.Amount(l.stat, l.new),
 			Advisor.Amount(l.stat, l.delta, true),
-			none and spec and spec ~= "" and L["No use to %s"]:format(spec) or Advisor.Weight(l.stat, l.weight),
-			Advisor.Points(l.value, true), tones = { [3] = l.delta > 0 and good or bad, [5] = tone }, dim = none }
+			none and (custom and L["Custom weight 0"] or (spec and spec ~= "" and L["No use to %s"]:format(spec)))
+				or Advisor.Weight(l.stat, l.weight),
+			-- (A speed's change is good when it is worth points: slower for a main hand, faster for an off hand.)
+			Advisor.Points(l.value, true), tones = { [3] = (SPEED_HAND[l.stat] and l.value > 0 or not SPEED_HAND[l.stat] and l.delta > 0)
+				and good or bad, [5] = tone }, dim = none }
 	end
 	local tail = {}
 	-- (Total said the same number as Gain but for these: then it shows, with what makes the gap.)
@@ -1300,10 +1337,11 @@ function Advisor.StatRows(ex, spec, C)
 	tail[#tail + 1] = { L["Gain"], "", "", "", "", Advisor.Points(ex.gain, true), tones = { [5] = ex.gain > 0 and good or bad } }
 	return cells, tail
 end
-local function StatTable(ex, y, w, C, spec)
+local function StatTable(ex, y, w, C, spec, custom)
 	local COLS = { EquippedWord(), L["New"], L["Change"], L["Value Each"], L["Adds"] }
-	local cells, tail = Advisor.StatRows(ex, spec, C)
-	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape", L["No stat this spec uses changes."])
+	local cells, tail = Advisor.StatRows(ex, spec, C, custom)
+	return Grid(L["Stat"], COLS, cells, tail, y, w, C, "tableShape",
+		custom and L["No stat with a Custom weight changes."] or L["No stat this spec uses changes."])
 end
 
 -- Character Sheet: the character sheet's numbers now and with the item on (Advisor.Effects).
@@ -1399,7 +1437,7 @@ local function PaintDetail(ex, why, w, C)
 	local by = {}
 	for _, s in ipairs(words) do by[s.id] = s.text end
 	y = Heading(L["What It Changes"], y, w, C)
-	y = StatTable(ex, y, w, C, said.spec)
+	y = StatTable(ex, y, w, C, said.spec, said.custom)
 	y = EffectsTable(ex, y, w, C)
 	-- How it's worked out: the highest contributor, the total, the off-hand talent when it counts,
 	-- what replacing gives and takes, and (dim) how points are made.
@@ -1554,11 +1592,13 @@ local function PaintNow()
 	if W < 100 or H < 100 then return end
 	S.stale = false
 	local C = Colors()
-	local listW = math.max(LIST_MIN, math.min(LIST_MAX, math.floor(W * 0.36)))
-	-- The header: the title (in our own window only: Daylight UI's tab already says it), and who is
-	-- scored for.
+	local stacked = W < STACK_W
+	S.stacked = stacked
+	local listW = stacked and (W - 2 * EDGE) or math.max(LIST_MIN, math.min(LIST_MAX, math.floor(W * 0.36)))
+	-- The header: the title (in our own window only: Daylight UI's tab and the game's title bar
+	-- already say it), and who is scored for.
 	local top = 10
-	if S.mode ~= "dui" then
+	if S.mode ~= "dui" and S.mode ~= "game" then
 		f.title:ClearAllPoints()
 		f.title:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
 		f.title:SetWidth(W - 2 * EDGE - 30)
@@ -1581,8 +1621,10 @@ local function PaintNow()
 	f.sub:ClearAllPoints()
 	f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
 	f.sub:SetWidth(math.max(60, W - 2 * EDGE - lbW - 10))
-	f.sub:SetText(who and L["Upgrades for %s, level %d. Click one to see why."]:format(
-		ns.SpecValues[who.spec] or who.spec, who.level) or "")
+	f.sub:SetText(who and (who.spec == ns.Spec.CUSTOM
+		and L["Upgrades by Custom weights, level %d. Click one to see why."]:format(who.level)
+		or L["Upgrades for %s, level %d. Click one to see why."]:format(ns.SpecValues[who.spec] or who.spec, who.level))
+		or "")
 	ink(f.sub, C.LABEL)
 	top = top + math.ceil(math.max(f.sub:GetStringHeight() or 12, lb:GetHeight() or 22)) + 10
 	S.outdated = Advisor.Outdated()
@@ -1630,9 +1672,12 @@ local function PaintNow()
 	else
 		f.staleNote:Hide()
 	end
+	-- (Stacked: the list a band at the top, about 2/5 of what is left, the detail under it.)
+	local listH = H - listTop - EDGE
+	if stacked then listH = math.max(STACK_LIST_MIN, math.min(STACK_LIST_MAX, math.floor((H - listTop) * 0.4))) end
 	f.list:ClearAllPoints()
 	f.list:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE - 6, -listTop)
-	f.list:SetSize(listW, H - listTop - EDGE)
+	f.list:SetSize(listW, listH)
 	f.listChild:SetWidth(listW)
 	local y, first, aimed = 0, nil, nil
 	if #list == 0 then
@@ -1674,13 +1719,23 @@ local function PaintNow()
 
 	-- The rule between, and the detail.
 	f.rule:ClearAllPoints()
-	f.rule:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE + listW, -top)
-	f.rule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE + listW, EDGE)
-	local dx = EDGE + listW + GAP
+	local dx, dtop
+	if stacked then
+		local ry = listTop + listH + math.floor(GAP / 2)
+		f.rule:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -ry)
+		f.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -EDGE, -ry)
+		f.rule:SetHeight(1)
+		dx, dtop = EDGE, listTop + listH + GAP
+	else
+		f.rule:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE + listW, -top)
+		f.rule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", EDGE + listW, EDGE)
+		f.rule:SetWidth(1)
+		dx, dtop = EDGE + listW + GAP, top
+	end
 	local dw = W - dx - EDGE - 6
 	f.detail:ClearAllPoints()
-	f.detail:SetPoint("TOPLEFT", f, "TOPLEFT", dx, -top)
-	f.detail:SetSize(dw + 6, H - top - EDGE)
+	f.detail:SetPoint("TOPLEFT", f, "TOPLEFT", dx, -dtop)
+	f.detail:SetSize(dw + 6, H - dtop - EDGE)
 	f.detailChild:SetWidth(dw)
 	local dh = 0
 	local Lk = ns.Looks
@@ -2150,6 +2205,26 @@ local function GameCovered()
 end
 Advisor.GameCovered = GameCovered
 
+-- A controller (Daylight UI's, through Guide.lua's ns.Pad; mouse only without it): the D-pad walks
+-- the rows and the items, A picks a row, B closes. (X: Stats for Nerds, or back to the look; Y:
+-- Search Auction House, as Y is Search in Upgrades for Sale; LB / RB: the choices for the slot shown.
+-- A presses the button or picks the row under the cursor. In Daylight UI's character window that
+-- window's own keys stay: its tabs.) The same on our own window and on the page in the game's
+-- character window.
+local function PadWire(frame, close)
+	frame.padFirst = function() return V.frame and V.frame.first or close end
+	frame.padKeys = {
+		{ key = "X", label = function() return S.math and L["Back"] or L["Stats for Nerds"] end,
+		  run = function() Advisor.ToggleMath() end, when = function() return Advisor.MathAvailable() end },
+		{ key = "Y", label = L["Search Auction House"],
+		  run = function() Advisor.Search() end, when = function() return Advisor.CanSearch() end },
+	}
+	frame.padTabs = function() return Advisor.ChoiceTabs() end
+	frame.padTabsLabel = L["Choices"]
+	local P = Pad()
+	if P and P.Follow then P.Follow(frame, function() Advisor.Close() end) end
+end
+
 local function BuildPanel()
 	if V.panel then return V.panel end
 	if type(API.Skin) ~= "function" or type(API.Close) ~= "function" then return nil end
@@ -2167,95 +2242,283 @@ local function BuildPanel()
 	p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -8, -8)
 	-- (Blizzard Style without Daylight UI: a titled window, the X up in its title bar.)
 	if ns.Host and ns.Host.Chrome then ns.Host.Chrome(p, { title = "Glowey's Gear", close = p.close }) end
-	p:SetScript("OnDragStart", function(self) if S.mode == "free" then self:StartMoving() end end)
+	p:SetScript("OnDragStart", function(self) self:StartMoving() end)
 	p:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
+		-- (Rule 2: where the player put it.)
+		S.moved = true
 		HostCall("Moved", self)
 	end)
 	p:SetScript("OnHide", function() Advisor.PaintSideTab() end)
-	-- A controller (Daylight UI's, through Guide.lua's ns.Pad; mouse only without it): the D-pad walks
-	-- the rows and the items, A picks a row, B closes.
-	p.padFirst = function() return V.frame and V.frame.first or p.close end
-	-- (X: Stats for Nerds, or back to the look; Y: Search Auction House, as Y is Search in Upgrades for
-	-- Sale; LB / RB: the choices for the slot shown. A presses the button or picks the row under the
-	-- cursor, as before. In Daylight UI's character window that window's own keys stay: its tabs.)
-	p.padKeys = {
-		{ key = "X", label = function() return S.math and L["Back"] or L["Stats for Nerds"] end,
-		  run = function() Advisor.ToggleMath() end, when = function() return Advisor.MathAvailable() end },
-		{ key = "Y", label = L["Search Auction House"],
-		  run = function() Advisor.Search() end, when = function() return Advisor.CanSearch() end },
-	}
-	p.padTabs = function() return Advisor.ChoiceTabs() end
-	p.padTabsLabel = L["Choices"]
-	local P = Pad()
-	if P and P.Follow then P.Follow(p, function() Advisor.Close() end) end
-	-- Escape, the open and close sounds and fade, and on its own Daylight UI's window room; docked it
-	-- takes the character window's scale and no part in the room.
-	HostCall("Window", p, { close = function() Advisor.Close() end, room = function() return S.mode == "free" end })
-	HostCall("Scaled", p, { own = function() return S.dockK or 1 end, docked = function() return S.dockK ~= nil end })
+	PadWire(p, p.close)
+	-- Escape, the open and close sounds and fade, and Daylight UI's window room.
+	HostCall("Window", p, { close = function() Advisor.Close() end, room = function() return true end })
+	-- (Daylight UI's global scale, as its own windows take it.)
+	HostCall("Scaled", p, { own = 1, docked = function() return false end })
 	V.panel = p
 	return p
 end
 
--- Whether our window fits docked beside the game's: no other panel the game put beside its window
--- (the center, right or double-wide spot of UIParentPanelManager.lua, where ours would sit over
--- it), and its right edge on the screen. right = our right edge in the game window's units.
-local function DockFits(cf, right)
+-- WHERE OUR OWN WINDOW GOES: only where no character window can hold the advisor (the Gear Advisor
+-- Tab switched off, the game's window out of sight under another addon's, or shut in a fight or with
+-- the controller UI on, when addon code may not open it). One rule, tried in this order:
+--   1. Where the player dragged it, if they did.
+--   2. Else the first of these spots that is on the screen and covers no open window: the middle of
+--      the screen; flush right of an open window, tops level, the windows taken left to right; flush
+--      left of one, the same way (FreeSpot).
+--   3. None of them: the middle of the screen.
+-- "Open windows" (OpenWindows): the game's panels (GetUIPanel left, center, right, double-wide),
+-- Upgrades for Sale (GloweyGearWindow, the /gear window) and every shown window named in
+-- UISpecialFrames (the windows Escape closes: most addons' windows), each at least 100 by 100.
+-- Looked at again a frame later (Replaced) when a game panel or Upgrades for Sale opens or closes, or
+-- the screen's scale changes: not dragged, it moves to rule 2's spot when it now covers a window.
+local function Rect(f)
+	local l, b, w, h = Num(f, "GetLeft"), Num(f, "GetBottom"), Num(f, "GetWidth"), Num(f, "GetHeight")
+	if not (l and b and w and h) or w < 100 or h < 100 then return nil end
+	local k = (Num(f, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
+	return { l * k, b * k, (l + w) * k, (b + h) * k }
+end
+
+local function OpenWindows(skip)
+	local out, seen = {}, {}
+	local function add(f)
+		if type(f) ~= "table" or seen[f] or f == V.panel or f == skip then return end
+		seen[f] = true
+		if type(f.IsVisible) ~= "function" then return end
+		local ok, on = pcall(f.IsVisible, f)
+		if not ok or on ~= true then return end
+		local r = Rect(f)
+		if r then out[#out + 1] = r end
+	end
 	local get = rawget(_G, "GetUIPanel")
 	if type(get) == "function" then
-		for _, key in ipairs({ "center", "right", "doublewide" }) do
+		for _, key in ipairs({ "left", "center", "right", "doublewide" }) do
 			local ok, other = pcall(get, key)
-			if ok and type(other) == "table" and other ~= cf and other ~= V.panel then return false end
+			if ok then add(other) end
 		end
 	end
-	local screen = Num(UIParent, "GetRight") or Num(UIParent, "GetWidth")
-	if right and screen and screen > 0 then
-		local k = (Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
-		if right * k > screen + 0.5 then return false end
+	add(rawget(_G, "GloweyGearWindow"))
+	local list = rawget(_G, "UISpecialFrames")
+	if type(list) == "table" then
+		for _, name in ipairs(list) do
+			if type(name) == "string" then add(rawget(_G, name)) end
+		end
 	end
-	return true
+	return out
 end
-Advisor.DockFits = DockFits
+Advisor.OpenWindows = OpenWindows
 
--- Our window flush against the right of the game's tab column, tops level, as tall as the window;
--- false (nothing moved) when it doesn't fit there (DockFits).
-local function Dock(p, cf)
-	local k = (Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
-	local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
-	local reach = Num(tabs, "GetWidth") or 64
-	local ol, ot = 0, 0
-	if ns.Host and ns.Host.Outset then
-		local l, _, t = ns.Host.Outset(p)
-		ol, ot = l or 0, t or 0
+local function Covers(r, list)
+	for _, o in ipairs(list) do
+		if r[1] < o[3] - 1 and r[3] > o[1] + 1 and r[2] < o[4] - 1 and r[4] > o[2] + 1 then return true end
 	end
-	local cr = Num(cf, "GetRight")
-	if not DockFits(cf, cr and (cr + reach + ol + PANEL_W) or nil) then return false end
-	S.dockK = k
-	if not HostCall("Rescale", p) then p:SetScale(k) end
+	return false
+end
+
+local function OnScreen(r)
+	local sw, sh = Num(UIParent, "GetWidth"), Num(UIParent, "GetHeight")
+	if not (sw and sh) then return true end
+	return r[1] >= -0.5 and r[2] >= -0.5 and r[3] <= sw + 0.5 and r[4] <= sh + 0.5
+end
+
+-- Rule 2: the first free spot, as { left, bottom } in UIParent's units, or nil (rule 3).
+local function FreeSpot(p)
+	local sw, sh = Num(UIParent, "GetWidth"), Num(UIParent, "GetHeight")
+	if not (sw and sh) then return nil end
+	local kp = (Num(p, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1)
+	local w, h = PANEL_W * kp, PANEL_H * kp
+	local wins = OpenWindows()
+	table.sort(wins, function(a, b) return a[1] < b[1] end)
+	local spots = { { (sw - w) / 2, (sh - h) / 2 + 40 * kp, middle = true } }
+	for _, o in ipairs(wins) do spots[#spots + 1] = { o[3], o[4] - h } end
+	for _, o in ipairs(wins) do spots[#spots + 1] = { o[1] - w, o[4] - h } end
+	for _, c in ipairs(spots) do
+		local r = { c[1], c[2], c[1] + w, c[2] + h }
+		if OnScreen(r) and not Covers(r, wins) then return c, kp end
+	end
+	return nil
+end
+
+local function PlaceFree(p)
+	p:SetSize(PANEL_W, PANEL_H)
+	local c, kp = FreeSpot(p)
 	p:ClearAllPoints()
-	p:SetPoint("TOPLEFT", cf, "TOPRIGHT", reach + ol, -ot)
-	local h = Num(cf, "GetHeight")
-	p:SetHeight(h and h > 200 and h or PANEL_H)
-	p:SetWidth(PANEL_W)
-	return true
+	if not c or c.middle then
+		p:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	else
+		p:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", c[1] / kp, c[2] / kp)
+	end
+end
+Advisor.PlaceFree = PlaceFree
+
+-- THE GEAR ADVISOR TAB OF THE GAME'S CHARACTER WINDOW (no Daylight UI, its Character module off, or
+-- the game's window picked with its swap icon). The owner, 2026-12-08: "replace the character window
+-- with a full blizzard ui themed style for gear advisor", as the other side tabs do. The game swaps a
+-- tab's page in with CharacterFrame:ShowSubFrame (Camelot\CharacterFrame.lua:106-121: every frame of
+-- CHARACTERFRAME_SUBFRAMES hidden but the asked one, characterframeconstants.lua:1) from its mode
+-- tab's click (OnModeTabClicked -> ToggleCharacter(tab.frameName, true): :219-230, :3-30). Calling
+-- those, or adding our page to that list or our tab to ModeTabs.Tabs, would run the game's panel code
+-- (UpdateSize, SetUIPanelAttribute: :248-314) from addon code and taint it. So our page swaps itself:
+--   * The page (GloweyGearAdvisorCharPage) is our own frame, a child of CharacterFrame (a plain
+--     frame, not protected: shown, hidden and anchored in a fight too), over its whole content area,
+--     under the title bar, inside its border, above everything the frame draws there (its panes'
+--     divider is frame level 505 and the collapse button 510, CharacterFrame.xml:430-460; the page
+--     takes the higher of those and the title bar's level, plus 5), clear of the portrait's corner
+--     (62 x 62 at -5, 7: SharedUIPanelTemplates.xml:574-585). Opaque: the game's page under it stays
+--     shown, out of sight and out of reach of the mouse. Its back is the character window's own art
+--     (atlas UI-Character-Info-General-BG, CharacterFrame.xml:404-412).
+--   * While it shows, the title bar says "Gear Advisor" in the game's title font and color (the
+--     tabs' own titles are NORMAL_FONT_COLOR: characterframeconstants.lua:13-33): our own text over
+--     the game's, whose words are hidden (alpha) and given back as the page hides. The game's lit
+--     tab is unlit the same way (its SelectedTexture's alpha; the game's SetChecked shows and hides
+--     it, SharedUIPanelTemplates.lua:391-401) and ours is lit.
+--   * Our tab (LargeSideTabButtonTemplate, the template CharacterFrameModeSideTabTemplate inherits:
+--     CharacterFrame.xml:394-401) under the game's last shown mode tab shows the page. Any mode tab's
+--     own click (its OnMouseUp, HookScript), another page of the game's coming up (each subframe's
+--     OnShow, HookScript: a key binding or another addon), and the window shutting (OnHide) hide it.
+--     Opened again, the window shows the page the game asks for, as with every other tab.
+-- Nothing of the game's is called or changed but those alphas: HookScript only, never hooksecurefunc.
+-- The page's size follows the window (631 wide, 398 with its details folded: characterframeconstants.
+-- lua:4-8): the view lays out side by side, or stacked when narrow (PaintNow).
+local PAGE_TOP = 22                         -- under the title bar (20 tall at -1: SharedUIPanelTemplates.xml:600-605)
+local PAGE_IN = { l = 3, r = 3, b = 3 }     -- inside the frame's border
+local PORTRAIT_R, PORTRAIT_B = 58, 56       -- the portrait's corner: right 57, bottom -55
+local PAGE_LIFT = 5                         -- frame levels above the highest the frame draws there
+
+local function GameTitle(cf)
+	local tc = type(cf) == "table" and cf.TitleContainer or nil
+	return type(tc) == "table" and type(tc.TitleText) == "table" and tc.TitleText or nil, tc
 end
 
-local function ShowPanel(mode)
+local function ModeTabs(cf)
+	local list = type(cf) == "table" and type(cf.ModeTabs) == "table" and cf.ModeTabs.Tabs or nil
+	return type(list) == "table" and list or {}
+end
+
+-- The game's words and lit tab hidden while our page shows (on true), given back (false).
+local function GameLook(cf, on)
+	local a = on and 0 or 1
+	local text = GameTitle(cf)
+	if text and type(text.SetAlpha) == "function" then pcall(text.SetAlpha, text, a) end
+	for _, t in ipairs(ModeTabs(cf)) do
+		local sel = type(t) == "table" and t.SelectedTexture or nil
+		if type(sel) == "table" and type(sel.SetAlpha) == "function" then pcall(sel.SetAlpha, sel, a) end
+	end
+end
+
+local function PageLevel(cf)
+	local most = (Num(cf, "GetFrameLevel") or 0) + 510
+	local _, tc = GameTitle(cf)
+	for _, f in ipairs({ cf.RightPaneToggleButton, tc, cf.NineSlice }) do
+		local n = Num(f, "GetFrameLevel")
+		if n and n > most then most = n end
+	end
+	return most + PAGE_LIFT
+end
+
+-- The page over the window's content area, its title over the window's title words.
+local function Seat(pg, cf)
+	if pg:GetParent() ~= cf then pg:SetParent(cf) end
+	pg:ClearAllPoints()
+	pg:SetPoint("TOPLEFT", cf, "TOPLEFT", PAGE_IN.l, -PAGE_TOP)
+	pg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", -PAGE_IN.r, PAGE_IN.b)
+	if not pg.title then return end
+	pg.title:ClearAllPoints()
+	local text, tc = GameTitle(cf)
+	if text then
+		pg.title:SetAllPoints(text)
+	elseif tc then
+		pg.title:SetPoint("CENTER", tc, "CENTER", 0, 0)
+	else
+		pg.title:SetPoint("TOP", cf, "TOP", 0, -5)
+	end
+end
+
+local function BuildPage(cf)
+	if V.page then
+		-- (The one CharacterFrame in the game; made anew only by a test's stand-in.)
+		if V.page:GetParent() ~= cf then Seat(V.page, cf) end
+		return V.page
+	end
+	local pg = CreateFrame("Frame", "GloweyGearAdvisorCharPage", cf)
+	pg:Hide()
+	pg:EnableMouse(true)
+	-- (Its back in two parts, the portrait's corner left open: a band right of it, the rest below.)
+	local band = PORTRAIT_B - PAGE_TOP
+	local function back(level)
+		local t = pg:CreateTexture(nil, "BACKGROUND", nil, level)
+		return t
+	end
+	pg.bgBand, pg.bgMain = back(-8), back(-8)
+	pg.artBand, pg.artMain = back(-7), back(-7)
+	pg.bgBand:SetPoint("TOPLEFT", pg, "TOPLEFT", PORTRAIT_R - PAGE_IN.l, 0)
+	pg.bgBand:SetPoint("BOTTOMRIGHT", pg, "TOPRIGHT", 0, -band)
+	pg.bgMain:SetPoint("TOPLEFT", pg, "TOPLEFT", 0, -band)
+	pg.bgMain:SetPoint("BOTTOMRIGHT", pg, "BOTTOMRIGHT", 0, 0)
+	pg.artBand:SetAllPoints(pg.bgBand)
+	pg.artMain:SetAllPoints(pg.bgMain)
+	for _, t in ipairs({ pg.bgBand, pg.bgMain }) do t:SetColorTexture(0.05, 0.05, 0.05, 1) end
+	for _, t in ipairs({ pg.artBand, pg.artMain }) do
+		if not (type(t.SetAtlas) == "function" and pcall(t.SetAtlas, t, "UI-Character-Info-General-BG")) then t:Hide() end
+	end
+	-- (The title: our words in the game's title font where its words are.)
+	pg.title = pg:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	pg.title:SetText(L["Gear Advisor"])
+	Seat(pg, cf)
+	local nc = rawget(_G, "NORMAL_FONT_COLOR")
+	if type(nc) == "table" and type(nc.r) == "number" then pg.title:SetTextColor(nc.r, nc.g, nc.b) end
+	pg:SetScript("OnShow", function(self)
+		local c = GameChar()
+		if c then
+			pcall(self.SetFrameLevel, self, PageLevel(c))
+			GameLook(c, true)
+		end
+		Advisor.PaintSideTab()
+	end)
+	pg:SetScript("OnHide", function()
+		local c = GameChar()
+		if c then GameLook(c, false) end
+		Advisor.PaintSideTab()
+	end)
+	PadWire(pg, nil)
+	V.page = pg
+	return pg
+end
+Advisor.BuildPage = BuildPage
+
+local HookModeTabs, HookPanels
+-- The advisor on the page in the game's character window (it is open); false when it can't be.
+local function ShowPage()
+	local cf = GameChar()
+	if not cf then return false end
+	local pg = BuildPage(cf)
+	if not pg then return false end
+	if V.panel and V.panel:IsShown() then
+		if not HostCall("Close", V.panel) then V.panel:Hide() end
+	end
+	HookModeTabs(cf)
+	S.mode = "game"
+	-- (The view fills the page below the portrait's corner.)
+	Hold(pg, { l = 0, r = 0, t = PORTRAIT_B - PAGE_TOP, b = 0 })
+	pg:Show()
+	Advisor.PaintSideTab()
+	Advisor.Dirty(true)
+	return true
+end
+Advisor.ShowPage = ShowPage
+
+local function HidePage()
+	if V.page and V.page:IsShown() then V.page:Hide() end
+end
+
+-- Our own window (rule 1-3 above).
+local function ShowPanel()
 	local p = BuildPanel()
 	if not p then return false end
-	local cf = GameChar()
-	local wasDocked = S.mode == "game" and p:IsShown()
-	S.mode = mode
-	if not (mode == "game" and cf and Dock(p, cf)) then
-		S.mode, S.dockK = "free", nil
-		if not HostCall("Rescale", p) then p:SetScale(1) end
-		-- (Out of a dock that no longer fits: to the middle, not left where it was.)
-		if not p:IsShown() or wasDocked then
-			p:ClearAllPoints()
-			p:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
-			p:SetSize(PANEL_W, PANEL_H)
-		end
-	end
+	HookPanels()
+	HidePage()
+	S.mode = "free"
+	if not p:IsShown() and not S.moved then PlaceFree(p) end
 	Hold(p)
 	if not HostCall("Open", p) then p:Show() end
 	Advisor.PaintSideTab()
@@ -2263,32 +2526,32 @@ local function ShowPanel(mode)
 	return true
 end
 
--- The game placed its panels again (one opened or closed beside its character window, the screen
--- changed): docked, ours is checked again a frame later, once the game has placed them, and goes
--- to a window of its own when it no longer fits beside it.
+local panelWatch = CreateFrame("Frame")
+
+-- The game placed its panels again (one opened or closed, the screen changed): our own window, not
+-- dragged, out from over a window that opened under it, a frame later (once the game placed them).
 local function Replaced()
 	if S.replaceSoon then return end
 	S.replaceSoon = true
 	C_Timer.After(0, function()
 		S.replaceSoon = false
-		local p, cf = V.panel, GameChar()
-		if S.mode ~= "game" or not (p and p:IsShown() and cf) then return end
-		local tabs = type(cf.ModeTabs) == "table" and cf.ModeTabs or nil
-		local reach = Num(tabs, "GetWidth") or 64
-		local cr = Num(cf, "GetRight")
-		if not DockFits(cf, cr and (cr + reach + PANEL_W) or nil) then ShowPanel("free") end
+		local p = V.panel
+		if not (p and p:IsShown()) or S.mode ~= "free" or S.moved then return end
+		local r = Rect(p)
+		if r and Covers(r, OpenWindows()) then PlaceFree(p) end
 	end)
 end
 Advisor.Replaced = Replaced
 
 function Advisor.Close()
 	local p = V.panel
-	if p and not HostCall("Close", p) then p:Hide() end
+	if p and p:IsShown() and not HostCall("Close", p) then p:Hide() end
+	HidePage()
 	Advisor.PaintSideTab()
 end
 
 -- The side tab on the game's character window: shown while that window is (and the option is on),
--- under the game's last shown mode tab, lit while the advisor is open beside it.
+-- under the game's last shown mode tab, lit while our page is up.
 function Advisor.PaintSideTab()
 	local tab, cf = V.sideTab, GameChar()
 	if not tab then return end
@@ -2297,9 +2560,8 @@ function Advisor.PaintSideTab()
 		tab:Hide()
 		return
 	end
-	local list = type(cf.ModeTabs) == "table" and cf.ModeTabs.Tabs or nil
 	local last
-	for _, t in ipairs(type(list) == "table" and list or {}) do
+	for _, t in ipairs(ModeTabs(cf)) do
 		if type(t) == "table" and t.IsShown and t:IsShown() then last = t end
 	end
 	tab:ClearAllPoints()
@@ -2315,17 +2577,114 @@ function Advisor.PaintSideTab()
 	if not ok or type(strata) ~= "string" or (isSecret and isSecret(strata)) then strata = "MEDIUM" end
 	tab:SetFrameStrata(strata)
 	tab:SetFrameLevel((Num(cf, "GetFrameLevel") or 0) + 10)
-	local open = S.mode == "game" and V.panel ~= nil and V.panel:IsShown() == true
+	local open = V.page ~= nil and V.page:IsShown() == true
 	if tab.SetChecked then pcall(tab.SetChecked, tab, open) end
 	tab:Show()
 end
 
+-- (As the game's tabs do: the page shown, and clicking the tab of the page shown changes nothing.)
 local function SideTabClick()
-	if S.mode == "game" and V.panel and V.panel:IsShown() then return Advisor.Close() end
-	ShowPanel("game")
+	if V.page and V.page:IsShown() then return end
+	ShowPage()
+end
+Advisor.SideTabClick = SideTabClick
+
+-- (A protected frame takes no script hook in a fight; it is hooked once the fight is over.)
+local function Locked(f)
+	if not Game.InCombat() then return false end
+	if type(f.IsProtected) ~= "function" then return true end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	if not ok then return true end
+	local isSecret = rawget(_G, "issecretvalue")
+	if isSecret and (isSecret(p) or isSecret(explicit)) then return true end
+	return p == true or explicit == true
 end
 
--- Our tab on the game's window and the hooks that follow it; true when it is there.
+-- The game's mode tabs come and go (the Statistics tab shows as its addon loads, the PvP tab as a
+-- rank comes: Blizzard_Statistics\Camelot\StatisticsFrame.lua:93-94, Blizzard_UIPanels_Game\
+-- Camelot\PVPRankFrame.lua:31-32, each then laid out again by CharacterFrameMixin:UpdateTabLayout,
+-- CharacterFrame.lua:185-203, which anchors only the shown ones, each under the one before). Each
+-- tab's own OnShow / OnHide (HookScript, once each) puts ours under the last shown one again: it is
+-- anchored to that tab, so the layout that follows moves it along. Its OnMouseUp (the game's own
+-- click: SidePanelTabButtonMixin:OnMouseUp, SharedUIPanelTemplates.lua:361-371) hides our page, and
+-- each of the game's pages (CHARACTERFRAME_SUBFRAMES) coming up hides it too (OnShow).
+local tabHooked = setmetatable({}, { __mode = "k" })
+local laterHooks = false
+local function PaintTabSoon() pcall(Advisor.PaintSideTab) end
+local function TabUp(self, button, inside)
+	if button ~= "LeftButton" then return end
+	if inside == false then return end
+	if inside == nil and type(self.IsMouseOver) == "function" and self:IsMouseOver() ~= true then return end
+	HidePage()
+end
+local function HookOnce(f, scripts)
+	if type(f) ~= "table" or tabHooked[f] or type(f.HookScript) ~= "function" then return end
+	if Locked(f) then
+		laterHooks = true
+		return
+	end
+	tabHooked[f] = true
+	for script, fn in pairs(scripts) do pcall(f.HookScript, f, script, fn) end
+end
+function HookModeTabs(cf)
+	for _, t in ipairs(ModeTabs(cf)) do
+		HookOnce(t, { OnShow = PaintTabSoon, OnHide = PaintTabSoon, OnMouseUp = TabUp })
+	end
+	local subs = rawget(_G, "CHARACTERFRAME_SUBFRAMES")
+	for _, name in ipairs(type(subs) == "table" and subs or {}) do
+		local f = type(name) == "string" and rawget(_G, name) or nil
+		HookOnce(f, { OnShow = HidePage })
+	end
+end
+
+-- The game's other panels (UIPanelWindows: UIParentPanelManager.lua:79-97 SetFrameAttributes, every
+-- panel the game lays out beside another). Each opens through SetUIPanel, which shows it once the
+-- panels are placed (UIParentPanelManager.lua:434-500, frame:Show() after UpdateUIPanelPositions):
+-- its own OnShow / OnHide (HookScript, once each) is heard after the game placed it, and Replaced
+-- looks a frame later whether our own window now covers it. Load-on-demand panels are hooked as
+-- their addon loads (ADDON_LOADED); a protected one once the fight is over.
+local panelHooked = setmetatable({}, { __mode = "k" })
+function HookPanels()
+	-- (Upgrades for Sale, the /gear window: opening or closing it is looked at too.)
+	local gw = rawget(_G, "GloweyGearWindow")
+	if type(gw) == "table" and not panelHooked[gw] and type(gw.HookScript) == "function" then
+		panelHooked[gw] = true
+		pcall(gw.HookScript, gw, "OnShow", Replaced)
+		pcall(gw.HookScript, gw, "OnHide", Replaced)
+	end
+	local list = rawget(_G, "UIPanelWindows")
+	if type(list) ~= "table" then return end
+	for name in pairs(list) do
+		local f = type(name) == "string" and rawget(_G, name) or nil
+		if type(f) == "table" and f ~= V.panel and not panelHooked[f] and type(f.HookScript) == "function" then
+			if Locked(f) then
+				laterHooks = true
+			else
+				panelHooked[f] = true
+				pcall(f.HookScript, f, "OnShow", Replaced)
+				pcall(f.HookScript, f, "OnHide", Replaced)
+			end
+		end
+	end
+end
+
+panelWatch:SetScript("OnEvent", function(self, event)
+	if event == "ADDON_LOADED" then
+		HookPanels()
+		HookModeTabs(GameChar())
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+		laterHooks = false
+		HookPanels()
+		HookModeTabs(GameChar())
+	else
+		-- (UI_SCALE_CHANGED, DISPLAY_SIZE_CHANGED: the game lays its panels out again.)
+		Replaced()
+	end
+	if laterHooks then pcall(self.RegisterEvent, self, "PLAYER_REGEN_ENABLED") end
+end)
+
+-- Our tab on the game's window and the scripts that follow it; true when it is there.
 function Advisor.AttachGame()
 	if V.sideTab then return true end
 	local cf = GameChar()
@@ -2358,31 +2717,29 @@ function Advisor.AttachGame()
 	V.sideTab = tab
 	cf:HookScript("OnShow", function() Advisor.GameShown() end)
 	cf:HookScript("OnHide", function() Advisor.GameHidden() end)
-	local hook = rawget(_G, "hooksecurefunc")
-	if hook and type(cf.UpdateTabLayout) == "function" then
-		pcall(hook, cf, "UpdateTabLayout", function() pcall(Advisor.PaintSideTab) end)
-	end
-	-- (UpdateUIPanelPositions: UIParentPanelManager.lua:1192, the global every panel change calls.)
-	if hook and type(rawget(_G, "UpdateUIPanelPositions")) == "function" then pcall(hook, "UpdateUIPanelPositions", Replaced) end
+	HookModeTabs(cf)
+	HookPanels()
+	pcall(panelWatch.RegisterEvent, panelWatch, "ADDON_LOADED")
+	pcall(panelWatch.RegisterEvent, panelWatch, "UI_SCALE_CHANGED")
+	pcall(panelWatch.RegisterEvent, panelWatch, "DISPLAY_SIZE_CHANGED")
 	if cf:IsVisible() then Advisor.GameShown() end
 	return true
 end
 
--- The game's character window came on screen: our tab with it, and the advisor beside it again if it
--- was open there when the window closed.
+-- The game's character window came on screen: our tab with it, and our page if the window was opened
+-- for it (Advisor.Open).
 function Advisor.GameShown()
+	HookModeTabs(GameChar())
 	Advisor.PaintSideTab()
-	if (S.reopen or S.openOnGame) and Advisor.TabWanted() and not DuiChar() and not GameCovered() then
-		S.reopen, S.openOnGame = false, false
-		ShowPanel("game")
+	if S.openOnGame and Advisor.TabWanted() and not DuiChar() and not GameCovered() then
+		S.openOnGame = false
+		ShowPage()
 	end
 end
+-- (Shut: the page with it. Opened again, the window shows the page the game asks for.)
 function Advisor.GameHidden()
 	if V.sideTab then V.sideTab:Hide() end
-	if S.mode == "game" and V.panel and V.panel:IsShown() then
-		S.reopen = true
-		Advisor.Close()
-	end
+	HidePage()
 end
 
 -- Whether the game's controller UI is on (opening the game's window from addon code then taints it).
@@ -2479,23 +2836,31 @@ function Advisor.Open(pick)
 			return true
 		end
 		S.openPage = nil
-		return ShowPanel("free")
+		return ShowPanel()
 	end
 	if mode == "game" then
+		-- (Open: our page in it at once, in a fight too. Shut: the game opens it as its key does, out
+		-- of a fight and without the controller UI, and its OnShow puts our page up: GameShown.)
 		local cf = GameChar()
-		if cf:IsVisible() then return ShowPanel("game") end
+		if cf:IsVisible() then
+			if V.page and V.page:IsShown() then
+				Advisor.Dirty(true)
+				return true
+			end
+			return ShowPage() or ShowPanel()
+		end
 		if not Game.InCombat() and not GamepadUI() and type(ToggleCharacter) == "function" then
 			S.openOnGame = true
 			pcall(ToggleCharacter, "PaperDollFrame")
-			if cf:IsVisible() then
-				if V.panel and V.panel:IsShown() and S.mode == "game" then return true end
-				return ShowPanel("game")
-			end
 			S.openOnGame = false
+			if cf:IsVisible() then
+				if V.page and V.page:IsShown() then return true end
+				return ShowPage() or ShowPanel()
+			end
 		end
-		return ShowPanel("free")
+		return ShowPanel()
 	end
-	return ShowPanel("free")
+	return ShowPanel()
 end
 
 -- A setting of ours: the tab comes or goes (Daylight UI lays its tabs out again; a page that is no

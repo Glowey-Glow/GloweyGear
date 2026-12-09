@@ -71,13 +71,13 @@ local FIRE, NATURE, FROST, SHADOW, ARCANE = { 1, 0.45, 0.25 }, { 0.45, 0.9, 0.35
 	{ 0.7, 0.45, 0.95 }, { 0.95, 0.65, 1 }
 local STAT_COLOR = {
 	STR = { 1, 0.42, 0.35 }, AGI = { 0.8, 0.95, 0.35 }, STA = STA, INT = SP, SPI = { 0.4, 0.9, 1 },
-	AP = AP, RAP = AP, FERAL_AP = AP, MH_DPS = AP, OH_DPS = AP, RANGED_DPS = AP,
+	AP = AP, RAP = AP, FERAL_AP = AP, MH_DPS = AP, OH_DPS = AP, RANGED_DPS = AP, MH_SPEED = AP, OH_SPEED = AP,
 	CRIT = CRIT, SPELL_CRIT = CRIT, HIT = HIT, SPELL_HIT = HIT, HASTE = HASTE,
 	EXPERTISE = PEN, ARMOR_PEN = PEN, SPELL_PEN = PEN,
 	SPELL_DMG = SP, HEAL = HEAL, SPELL_DMG_HOLY = HEAL, SPELL_DMG_ARCANE = ARCANE, SPELL_DMG_FIRE = FIRE,
 	SPELL_DMG_FROST = FROST, SPELL_DMG_NATURE = NATURE, SPELL_DMG_SHADOW = SHADOW,
 	MP5 = REGEN, MANA = SP, HEALTH = STA, HP5 = STA,
-	ARMOR = ARMOR, DEFENSE = { 0.65, 0.8, 0.95 }, DODGE = DODGE, PARRY = { 1, 0.6, 0.4 }, BLOCK = BLOCK, BLOCK_VALUE = BLOCK,
+	ARMOR = ARMOR, BONUS_ARMOR = ARMOR, DEFENSE = { 0.65, 0.8, 0.95 }, DODGE = DODGE, PARRY = { 1, 0.6, 0.4 }, BLOCK = BLOCK, BLOCK_VALUE = BLOCK,
 	RES_FIRE = FIRE, RES_NATURE = NATURE, RES_FROST = FROST, RES_SHADOW = SHADOW, RES_ARCANE = ARCANE,
 }
 Looks.STAT_COLOR = STAT_COLOR
@@ -85,9 +85,6 @@ Looks.STAT_COLOR = STAT_COLOR
 local EFFECT_COLOR = { health = STA, mana = SP, ap = AP, rap = AP, crit = CRIT, spellCrit = CRIT, armor = ARMOR,
 	dodge = DODGE, regen = REGEN }
 Looks.EFFECT_COLOR = EFFECT_COLOR
-
--- A stat's color, or nil (then the caller's VALUE ink).
-function Looks.StatColor(stat) return STAT_COLOR[stat] end
 
 -- Text in a color, for a sentence with a few words in their stat's color.
 local function Hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
@@ -140,6 +137,13 @@ end
 
 local function Amount(s, n, signed) return Advisor.Amount(s.stat, n, signed) end
 
+-- When no stat that counts changes: on Custom the weights are the player's, not a spec's.
+function Looks.NoChange()
+	local who = ns.Who and ns.Who()
+	local custom = who and ns.Spec and who.spec == ns.Spec.CUSTOM
+	return custom and L["No stat with a Custom weight changes."] or L["No stat this spec uses changes."]
+end
+
 -- The verdict's lines: what you gain, then what you give up (at most two lines, at most two
 -- numbers each), each number in its stat's color. From What It Does for You (the character
 -- sheet: "+8 Attack Power") when the game gives it, else from the stats themselves ("+4 Strength").
@@ -170,7 +174,7 @@ function Looks.Say(ex, sheet)
 	local gain, give = two(ups), two(downs)
 	if gain then out[#out + 1] = L["Gain %s."]:format(gain) end
 	if give then out[#out + 1] = L["Lose %s."]:format(give) end
-	if #out == 0 then out[1] = L["No stat this spec uses changes."] end
+	if #out == 0 then out[1] = Looks.NoChange() end
 	return out, fromSheet
 end
 
@@ -218,7 +222,7 @@ function Looks.Model(ex, opts)
 end
 
 -- A piece's own amount of a stat (a one-hander in the off hand counts its damage as off-hand).
-local OFF_KEY = { MH_DPS = "OH_DPS" }
+local OFF_KEY = { MH_DPS = "OH_DPS", MH_SPEED = "OH_SPEED" }
 function Looks.PieceStat(p, stat)
 	local stats = p and p.rec and p.rec.stats or {}
 	if p.off and p.rec.equipLoc == "INVTYPE_WEAPON" then
@@ -245,7 +249,7 @@ local FAMILIES = {
 	{ "attack", { "STR", "AP", "FERAL_AP", "RAP", "MH_DPS", "OH_DPS", "RANGED_DPS", "EXPERTISE", "ARMOR_PEN", "CRIT", "AGI",
 		"HASTE", "HIT" } },
 	-- (Defense: pinks to tans to steel.)
-	{ "defense", { "STA", "HEALTH", "HP5", "PARRY", "DODGE", "ARMOR", "DEFENSE", "BLOCK", "BLOCK_VALUE" } },
+	{ "defense", { "STA", "HEALTH", "HP5", "PARRY", "DODGE", "ARMOR", "BONUS_ARMOR", "DEFENSE", "BLOCK", "BLOCK_VALUE" } },
 	{ "resist", { "RES_FIRE", "RES_NATURE", "RES_FROST", "RES_ARCANE", "RES_SHADOW" } },
 	-- (Spells: violets to blues to greens.)
 	{ "spell", { "SPELL_PEN", "SPELL_DMG_SHADOW", "SPELL_DMG_ARCANE", "SPELL_DMG_FIRE", "SPELL_DMG_NATURE", "SPELL_DMG_FROST",
@@ -772,7 +776,7 @@ local function RowNeed(s, cw, vals, chips)
 	local _, _, _, nameW = RowParts(s, cw, vals, chips)
 	local _, h = Measure("body", s.name, nameW)
 	if s.dim then
-		local _, why = Measure("tiny", L["No use to %s"]:format(Looks.spec or ""), nameW)
+		local _, why = Measure("tiny", (Looks.noUse or L["No use to %s"]:format(Looks.spec or "")), nameW)
 		h = h + why
 	end
 	return math.max(h, 20)
@@ -785,7 +789,7 @@ local function StatRows(list, x, y, cw, vals, chips, C, heights)
 	for i, s in ipairs(list) do
 		local value, vw, cwid, nameW = RowParts(s, cw, vals, chips)
 		local name = Txt("body", s.name, s.dim and C.OFF or s.color or C.VALUE, x + PAD, y, nameW)
-		if s.dim then Txt("tiny", L["No use to %s"]:format(Looks.spec or ""), C.OFF, x + PAD, y + TH(name), nameW) end
+		if s.dim then Txt("tiny", (Looks.noUse or L["No use to %s"]:format(Looks.spec or "")), C.OFF, x + PAD, y + TH(name), nameW) end
 		local h = heights and heights[i] or RowNeed(s, cw, vals, chips)
 		local right = x + cw - PAD
 		if cwid > 0 then
@@ -1385,7 +1389,7 @@ local function Status(rows, x, y, w, C)
 		list[#list + 1] = s.stat
 	end
 	if #rows == 0 then
-		ly = ly + TH(Txt("body", L["No stat this spec uses changes."], C.OFF, x + 10, ly, w - 20)) + 2
+		ly = ly + TH(Txt("body", Looks.NoChange(), C.OFF, x + 10, ly, w - 20)) + 2
 	end
 	return ly + 8
 end
@@ -1645,6 +1649,8 @@ function Looks.Paint(look, ex, parent, w, C)
 	Looks.shown = { look = look }
 	local who = ns.Who and ns.Who()
 	Looks.spec = who and (ns.SpecValues and ns.SpecValues[who.spec] or who.spec) or ""
+	-- (Under a stat worth nothing: "No use to Arms"; with Custom, its weight is 0.)
+	Looks.noUse = (who and who.spec == ns.Spec.CUSTOM) and L["Custom weight 0"] or L["No use to %s"]:format(Looks.spec)
 	local sheet = Advisor.Effects(ex)
 	if sheet == nil and type(Advisor.WaitForStats) == "function" then Advisor.WaitForStats() end
 	local m = Looks.Model(ex, { sheet = sheet })
