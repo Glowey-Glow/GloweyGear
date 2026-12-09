@@ -698,7 +698,7 @@ end
 Advisor.SlotName = slotName
 
 local function upgrade(v, minGain)
-	return v and v.usable and (tonumber(v.gain) or 0) > 0 and (v.empty or v.pct == nil or v.pct >= minGain)
+	return v and v.usable and not v.poor and (tonumber(v.gain) or 0) > 0 and (v.empty or v.pct == nil or v.pct >= minGain)
 end
 
 local bagBuf = {}

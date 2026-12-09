@@ -127,6 +127,7 @@ local function boot(opts)
 		run("GearGuide.lua", NS)
 	end
 	run("Core.lua", NS)
+	run("Trainers.lua", NS)
 	run("Marks.lua", NS)
 	-- (Every verdict worked out is counted.)
 	verdicts = 0
@@ -186,22 +187,22 @@ T.case("the words for every kind of verdict, in English", function()
 		return out
 	end
 	local text, color, kind = M.Advice(v({ gain = 12, pct = 12.4, replaces = {} }), 3)
-	T.eq(text, "12% better than the Chest", "an upgrade"); T.eq(color, C.good, "in the good color"); T.eq(kind, "up", "kind")
+	T.eq(text, "12% better than Equipped", "an upgrade"); T.eq(color, C.good, "in the good color"); T.eq(kind, "up", "kind")
 	-- (A two-hander is weighed in the main hand's group, but is called Two-Hand, as its tooltip says,
 	-- and is measured against what it would replace: both hands, or a worn two-hander.)
 	T.eq(M.ItemSlot({ group = "MAINHAND", twoHand = true }), "Two-Hand", "a two-hander is Two-Hand")
 	T.eq(M.ItemSlot({ group = "MAINHAND" }), "Main Hand", "a main hand is Main Hand")
 	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "WEAPONS", gain = 2, pct = 7.2, replaces = {} }), 0),
-		"7.2% better than the Main Hand and Off Hand", "against both hands, both are named")
+		"7.2% better than Equipped", "against both hands: Equipped, no slot named")
 	T.eq(M.Advice(v({ group = "MAINHAND", twoHand = true, against = "TWOHAND", gain = 2, pct = 7.2, replaces = {} }), 0),
-		"7.2% better than the Two-Hand", "against a worn two-hander")
+		"7.2% better than Equipped", "against a worn two-hander")
 	T.eq(M.Advice(v({ group = "MAINHAND", against = "TWOHAND", gain = -2, pct = -7.2, replaces = {} }), 0),
-		"7.2% worse than the Two-Hand", "a one-hander worse than the worn two-hander")
+		"7.2% worse than Equipped", "a one-hander worse than the worn two-hander")
 	T.eq(M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3), "12% better", "its short form")
 	T.eq(select(2, M.Text(v({ gain = 12, pct = 12.4, replaces = {} }), 3)), C.good, "the short form's color")
 
 	text, color, kind = M.Advice(v({ gain = 2, pct = 2.5, replaces = {} }), 3)
-	T.eq(text, "2.5% better than the Chest", "a gain under Smallest Gain to Show keeps its number"); T.eq(kind, "small", "kind")
+	T.eq(text, "2.5% better than Equipped", "a gain under Smallest Gain to Show keeps its number"); T.eq(kind, "small", "kind")
 	T.eq(color, nil, "in the tooltip's own color"); T.eq(M.Text(v({ gain = 2, pct = 2.5, replaces = {} }), 3), nil, "and has no short form")
 	T.eq(select(3, M.Advice(v({ gain = 2, pct = 2.5, replaces = {} }), 0)), "up", "with the smallest gain at 0 it is an upgrade")
 
@@ -212,24 +213,24 @@ T.case("the words for every kind of verdict, in English", function()
 	-- a slot that holds an item worth nothing to the spec is not empty (the audit's M3)
 	local zero = { group = "TRINKET", usable = true, gain = 5, score = 5, base = 0, empty = false, replaces = {} }
 	text, color, kind = M.Advice(zero, 3)
-	T.eq(text, "Better than the Trinket", "better than something, with nothing to measure a percent against"); T.eq(kind, "better", "kind"); T.eq(color, C.good, "good")
+	T.eq(text, "Better than Equipped", "better than something, with nothing to measure a percent against"); T.eq(kind, "better", "kind"); T.eq(color, C.good, "good")
 	T.eq(M.Text(zero, 3), "Better", "its short form is not 'Empty Slot'")
 	-- beyond what a percent can say (the audit's M2)
 	local far = { group = "NECK", usable = true, gain = 15, score = 15, base = 0.07, pct = 340, far = true, empty = false, replaces = {} }
 	text, color, kind = M.Advice(far, 3)
-	T.eq(text, "Far better than the Neck", "words, not a four-digit percent"); T.eq(kind, "far", "kind"); T.eq(color, C.good, "good")
+	T.eq(text, "Far better than Equipped", "words, not a four-digit percent"); T.eq(kind, "far", "kind"); T.eq(color, C.good, "good")
 	T.eq(M.Text(far, 3), "Far Better", "short form")
 	-- an empty slot is said in words even when a percent exists
 	text, color, kind = M.Advice({ group = "FINGER", usable = true, gain = 5, score = 5, base = 0, pct = 40, empty = true }, 3)
 	T.eq(kind, "empty", "empty wins over a percent"); T.eq(text, "Fills the empty Finger slot", "its words"); T.eq(color, C.good, "good")
 	-- a dual wielder's off-hand upgrade names the off hand (the audit's M4)
 	text = M.Advice({ group = "OFFHAND", offHand = true, usable = true, gain = 8, score = 26, base = 18, pct = 44.4, empty = false, replaces = {} }, 3)
-	T.eq(text, "44% better than the Off Hand", "the hand it would go in")
+	T.eq(text, "44% better than Equipped", "the hand it would go in, unnamed")
 
 	text, color, kind = M.Advice(v({ gain = -3, pct = -30, replaces = {} }), 3)
-	T.eq(text, "30% worse than the Chest", "worse: by how much (2026-11-28)"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
-	T.eq(M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0), "No better than the Chest", "the same score: no better")
-	T.eq(M.Advice(v({ gain = -0.01, pct = -0.01, replaces = {} }), 0), "No better than the Chest", "a loss that rounds to nothing: no better")
+	T.eq(text, "30% worse than Equipped", "worse: by how much (2026-11-28)"); T.eq(color, C.soft, "soft"); T.eq(kind, "same", "kind")
+	T.eq(M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0), "No better than Equipped", "the same score: no better")
+	T.eq(M.Advice(v({ gain = -0.01, pct = -0.01, replaces = {} }), 0), "No better than Equipped", "a loss that rounds to nothing: no better")
 	T.eq(M.Text(v({ gain = -3, pct = -30, replaces = {} }), 3), nil, "no short form")
 	T.eq(select(3, M.Advice(v({ gain = 0, pct = 0, replaces = {} }), 0)), "same", "an equal item is not an upgrade, even at 0")
 
@@ -240,7 +241,9 @@ T.case("the words for every kind of verdict, in English", function()
 	T.eq(text, "Wearable at level 40", "later"); T.eq(color, C.wait, "in the waiting color"); T.eq(kind, "later", "kind")
 
 	text, color, kind = M.Advice({ group = "MAINHAND", usable = false, reason = "skill", atLevel = 1, gain = 1 }, 3)
-	T.eq(text, "Needs an untrained weapon skill", "an untrained weapon"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
+	T.eq(text, "Train at a Weapon Master", "an untrained weapon: where it is taught"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
+	text, color, kind = M.Advice({ group = "MAINHAND", twoHand = true, usable = false, reason = "skill", atLevel = 20, trainLevel = 20, gain = 1 }, 3)
+	T.eq(text, "Train at Level 20", "not taught yet: the level it is taught from"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
 	text, color, kind = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150, needName = "Engineering" }, 3)
 	T.eq(text, "Needs Engineering (150)", "a profession's item"); T.eq(color, C.wait, "waiting"); T.eq(kind, "prof", "kind")
 	text = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150 }, 3)
@@ -263,6 +266,57 @@ T.case("the words for every kind of verdict, in English", function()
 	INVTYPE_CHEST = nil
 end)
 
+T.case("no comparison line names a slot: it says Equipped (2026-12-08)", function()
+	-- The owner: "27% worse than the Back" read wild; a comparison says what it is measured
+	-- against as "Equipped". Only the empty-slot line names its slot.
+	local GLOBALS = { "INVTYPE_HEAD", "INVTYPE_NECK", "INVTYPE_SHOULDER", "INVTYPE_CLOAK", "INVTYPE_CHEST",
+		"INVTYPE_WRIST", "INVTYPE_HAND", "INVTYPE_WAIST", "INVTYPE_LEGS", "INVTYPE_FEET", "INVTYPE_FINGER",
+		"INVTYPE_TRINKET", "INVTYPE_WEAPONMAINHAND", "INVTYPE_WEAPONOFFHAND", "INVTYPE_RANGED", "INVTYPE_2HWEAPON" }
+	local ENGLISH = { "Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
+		"Finger", "Trinket", "Main Hand", "Off Hand", "Ranged", "Two-Hand" }
+	local SHAPES = {
+		{ gain = 12, pct = 12.4 }, { gain = 2, pct = 2.5 }, { gain = 15, pct = 340, far = true },
+		{ gain = 5, base = 0 }, { gain = -3, pct = -27 }, { gain = 0, pct = 0 },
+	}
+	local WEAPON = {
+		{ group = "MAINHAND", twoHand = true, against = "WEAPONS" }, { group = "MAINHAND", twoHand = true, against = "TWOHAND" },
+		{ group = "MAINHAND", twoHand = true, against = "MAINHAND" }, { group = "MAINHAND", against = "TWOHAND" },
+		{ group = "OFFHAND", offHand = true },
+	}
+	for pass = 1, 2 do
+		for i, g in ipairs(GLOBALS) do _G[g] = pass == 2 and ("ZSLOT" .. i) or nil end
+		for _, lang in ipairs({ "enUS", "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
+			local M = boot({ lang = lang })
+			local words = {}
+			for i, name in ipairs(ENGLISH) do words[#words + 1] = pass == 2 and ("ZSLOT" .. i) or name end
+			local cases = {}
+			for _, group in ipairs(NS.Compare.GROUPS) do cases[#cases + 1] = { group = group } end
+			for _, w in ipairs(WEAPON) do cases[#cases + 1] = w end
+			local seen = 0
+			for _, c in ipairs(cases) do
+				for _, s in ipairs(SHAPES) do
+					local v = { usable = true, score = 10, base = 10, empty = false, replaces = {} }
+					for k, x in pairs(c) do v[k] = x end
+					for k, x in pairs(s) do v[k] = x end
+					local text, _, kind = M.Advice(v, 3)
+					T.check(type(text) == "string" and text ~= "", lang .. ": a line for " .. tostring(kind))
+					for _, word in ipairs(words) do
+						if text and text:find(word, 1, true) then
+							T.check(false, lang .. ": '" .. text .. "' names the slot " .. word)
+						end
+					end
+					seen = seen + 1
+				end
+			end
+			T.check(seen > 80, lang .. ": every kind, slot and weapon case was read")
+			-- the empty slot still names its slot, and the check above would see it
+			local empty = M.Advice({ group = "FINGER", usable = true, gain = 5, score = 5, base = 0, empty = true }, 3)
+			T.check(empty:find(words[11], 1, true) ~= nil, lang .. ": the empty-slot line names its slot (" .. empty .. ")")
+		end
+	end
+	for _, g in ipairs(GLOBALS) do _G[g] = nil end
+end)
+
 T.case("percents are written whole from 10 up and with one decimal below", function()
 	local M = boot()
 	T.eq(M.Percent(12.4), "12", "12.4"); T.eq(M.Percent(12.5), "13", "12.5"); T.eq(M.Percent(150), "150", "150")
@@ -274,14 +328,17 @@ end)
 T.case("every language fills its holes", function()
 	local KEYS = {
 		{ "%s%% better", { "12" }, { "12", "%" } },
-		{ "%s%% better than the %s", { "12", "SLOT" }, { "12", "%", "SLOT" } },
-		{ "Better than the %s", { "SLOT" }, { "SLOT" } },
+		{ "%s%% better than Equipped", { "12" }, { "12", "%" } },
+		{ "Better than Equipped", {}, {} },
+		{ "Far better than Equipped", {}, {} },
 		{ "Fills the empty %s slot", { "SLOT" }, { "SLOT" } },
-		{ "No better than the %s", { "SLOT" }, { "SLOT" } },
-		{ "%s%% worse than the %s", { "PCT", "SLOT" }, { "PCT", "SLOT" } },
+		{ "No better than Equipped", {}, {} },
+		{ "%s%% worse than Equipped", { "PCT" }, { "PCT" } },
 		{ "Wearable at level %d", { 40 }, { "40" } },
 		{ "No stats this spec uses", {}, {} },
-		{ "Needs an untrained weapon skill", {}, {} },
+		{ "Train at Level %d", { 20 }, { "20" } },
+		{ "Train at a Weapon Master", {}, {} },
+		{ "Train at %s", { "CITY" }, { "CITY" } },
 		{ "Empty Slot", {}, {} },
 		{ "Gear Advice", {}, {} },
 		{ "Special effect not counted in the score.", {}, {} },
@@ -301,7 +358,7 @@ T.case("every language fills its holes", function()
 		end
 		-- and through the real functions
 		local text = M.Advice({ group = "CHEST", usable = true, gain = 1, score = 2, base = 1, pct = 100, replaces = {} }, 3)
-		T.check(type(text) == "string" and text:find("100", 1, true) and text:find(M.SlotName("CHEST"), 1, true), lang .. ": the row reads " .. tostring(text))
+		T.check(type(text) == "string" and text:find("100", 1, true) and not text:find(M.SlotName("CHEST"), 1, true), lang .. ": the row reads " .. tostring(text))
 		text = M.Advice({ group = "CHEST", usable = false, reason = "level", atLevel = 52 }, 3)
 		T.check(type(text) == "string" and text:find("52", 1, true), lang .. ": the level reads " .. tostring(text))
 	end
@@ -322,10 +379,10 @@ T.case("the tooltip row's contract", function()
 
 	local rows = tooltip(better)
 	T.eq(#rows, 1, "one row"); T.eq(rows[1].label, "Glowey's Gear", "its label")
-	T.eq(rows[1].value, "50% better than the Head", "the verdict in words"); T.eq(rows[1].color, M.COLOR.good, "its color is a { r, g, b } table")
+	T.eq(rows[1].value, "50% better than Equipped", "the verdict in words"); T.eq(rows[1].color, M.COLOR.good, "its color is a { r, g, b } table")
 	T.eq(#rows[1].color, 3, "three numbers")
 	rows = tooltip(worse)
-	T.eq(rows[1].value, "50% worse than the Head", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
+	T.eq(rows[1].value, "50% worse than Equipped", "not an upgrade"); T.eq(rows[1].color, M.COLOR.soft, "soft")
 	T.eq(#tooltip(worn), 0, "what is worn gets no row")
 	T.eq(#tooltip(cloth), 1, "lighter armor is still gear for the class")
 	T.eq(#tooltip(potion), 0, "not gear: no row")
@@ -334,7 +391,7 @@ T.case("the tooltip row's contract", function()
 	T.eq(rows[1] and rows[1].value, "Wearable at level 70", "wearable later"); T.eq(rows[1] and rows[1].color, M.COLOR.wait, "waiting color")
 	T.eq(#tooltip(nil), 0, "a secret or missing link: nothing")
 	T.eq(#tooltip(T.item({ equipLoc = "INVTYPE_HEAD", loaded = false })), 0, "item data not here yet: nothing, the tooltip fills again")
-	T.eq(tooltip(better, true)[1].value, "50% better than the Head", "a Daylight UI without Row gets the same through Line")
+	T.eq(tooltip(better, true)[1].value, "50% better than Equipped", "a Daylight UI without Row gets the same through Line")
 	-- nothing breaks on odd arguments
 	T.check(pcall(tipLines[1].fn, nil, nil), "no lines, no data")
 	T.check(pcall(tipLines[1].fn, {}, { link = better }), "lines with no Row or Line")
@@ -342,8 +399,8 @@ T.case("the tooltip row's contract", function()
 	-- an item that is itself in the bags is compared with the rest, not with itself
 	WORLD.bags = { better }
 	owned()
-	T.eq(tooltip(better)[1].value, "50% better than the Head", "hovering the carried copy: still an upgrade over what is worn")
-	T.eq(tooltip(worse)[1].value, "67% worse than the Head", "others are compared with the best owned")
+	T.eq(tooltip(better)[1].value, "50% better than Equipped", "hovering the carried copy: still an upgrade over what is worn")
+	T.eq(tooltip(worse)[1].value, "67% worse than Equipped", "others are compared with the best owned")
 
 	-- the switches
 	set("tooltips", false)
@@ -355,7 +412,7 @@ T.case("the tooltip row's contract", function()
 	set("enabled", nil)
 	set("minGain", 60)
 	rows = tooltip(better)
-	T.eq(rows[1].value, "50% better than the Head", "under a higher smallest gain the number stays"); T.eq(rows[1].color, nil, "but not in the good color")
+	T.eq(rows[1].value, "50% better than Equipped", "under a higher smallest gain the number stays"); T.eq(rows[1].color, nil, "but not in the good color")
 	set("minGain", nil)
 end)
 
@@ -436,7 +493,7 @@ T.case("what refreshes, and that a burst is one repaint", function()
 	fire("PLAYER_EQUIPMENT_CHANGED"); tick(); tick()
 	T.eq(bags.repaints, before + 4, "an equipment change repaints")
 	T.eq(#tooltip(better), 0, "the helm now worn has no row")
-	T.eq(tooltip(worn)[1].value, "33% worse than the Head", "the old one, now in the bags, is no upgrade")
+	T.eq(tooltip(worn)[1].value, "33% worse than Equipped", "the old one, now in the bags, is no upgrade")
 	-- settings of ours
 	local n = bags.repaints
 	for _, path in ipairs({ "minGain", "bestArmor", "bagMarks", "bagCorner", "enabled", "tooltips" }) do
@@ -539,7 +596,7 @@ T.case("in a fight nothing is worked out", function()
 	verdicts = 0
 	local items, repaints = WORLD.calls.ItemInstant, bags.repaints
 	combat = true
-	T.eq(tooltip(better)[1].value, "50% better than the Head", "what was known before the fight still shows")
+	T.eq(tooltip(better)[1].value, "50% better than Equipped", "what was known before the fight still shows")
 	T.eq(slot("bottom_right", better, 0), true, "on the bag slot too")
 	T.eq(#tooltip(other), 0, "an item not seen before: no row in a fight")
 	T.eq(slot("bottom_right", other, 0), false, "and no mark (false: Daylight UI is not asked to try again)")
@@ -551,7 +608,7 @@ T.case("in a fight nothing is worked out", function()
 	combat = false
 	fire("PLAYER_REGEN_ENABLED"); tick()
 	T.eq(bags.repaints, repaints + 1, "the fight ends: one repaint")
-	T.eq(tooltip(other)[1].value, "20% better than the Head", "and the answers come (against the best owned, the carried helm)")
+	T.eq(tooltip(other)[1].value, "20% better than Equipped", "and the answers come (against the best owned, the carried helm)")
 	T.eq(slot("bottom_right", other, 0), true, "on the bags too")
 	local n = bags.repaints
 	fire("PLAYER_REGEN_ENABLED"); tick()
@@ -564,7 +621,7 @@ T.case("without Daylight UI's bags there is no mark, and no error", function()
 	local worn, better = helm(10), helm(15)
 	WORLD.worn[1] = worn
 	owned()
-	T.eq(tooltip(better)[1].value, "50% better than the Head", "the tooltip row works all the same")
+	T.eq(tooltip(better)[1].value, "50% better than Equipped", "the tooltip row works all the same")
 	local waiting = #timers
 	M.Refresh(); M.Refresh()
 	T.eq(#timers, waiting, "a refresh schedules nothing")
@@ -673,8 +730,10 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	-- :766-777). "Needs an untrained weapon skill" left no room for the label.
 	local M = boot({ shim = "own" })
 	T.eq(M.LABEL, "Glowey's Gear", "the row's label is the addon's name")
-	T.check(M.Fits(M.LABEL, "12% better than the Chest"), "a short verdict fits beside its label")
+	T.check(M.Fits(M.LABEL, "12% better than Equipped"), "a short verdict fits beside its label")
 	T.check(not M.Fits(M.LABEL, "Needs an untrained weapon skill"), "a long one does not")
+	T.check(M.Fits(M.LABEL, "Train at a Weapon Master"), "the weapon skill line fits beside its label (2026-12-08)")
+	T.check(M.Fits(M.LABEL, "Train at Level 20"), "and so does its level form")
 	T.check(M.Fits("x", "y", function() return 100 end), "measured widths are used when there are any: 100 + 100 fits")
 	T.check(not M.Fits("x", "y", function() return 130 end), "130 + 130 does not")
 	T.check(not M.Fits("장비 조언", "훈련하지 않은 무기 숙련이 필요합니다"), "wide characters count wide")
@@ -684,8 +743,8 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 		local Ml = boot({ shim = "own", lang = lang })
 		local L = NS.L
 		local label = Ml.LABEL
-		for _, key in ipairs({ "%s%% better than the %s", "Far better than the %s", "Better than the %s", "Fills the empty %s slot",
-			"No better than the %s", "No stats this spec uses", "Wearable at level %d", "Needs an untrained weapon skill" }) do
+		for _, key in ipairs({ "%s%% better than Equipped", "Far better than Equipped", "Better than Equipped", "Fills the empty %s slot",
+			"No better than Equipped", "%s%% worse than Equipped", "No stats this spec uses", "Wearable at level %d", "Train at Level %d", "Train at a Weapon Master", "Train at %s" }) do
 			local text = L[key]:gsub("%%s%%%%", "12%%%%"):gsub("%%s", "Main Hand"):gsub("%%d", "60"):gsub("%%%%", "%%")
 			local w = Ml.Width(label) + Ml.Width(text)
 			if Ml.Fits(label, text) then
@@ -710,7 +769,7 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	end
 	local rows, texts = tip(helm(15))
 	T.eq(#rows, 1, "a short verdict: one row"); T.eq(rows[1].label, "Glowey's Gear", "label on the left")
-	T.eq(rows[1].value, "50% better than the Head", "value on the right"); T.eq(#texts, 0, "and no line besides")
+	T.eq(rows[1].value, "50% better than Equipped", "value on the right"); T.eq(#texts, 0, "and no line besides")
 	-- a weapon for an empty hand: a sentence too long for the row
 	local sword = T.item({ equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 7, raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } })
 	rows, texts = tip(sword)
@@ -723,6 +782,265 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	local got = {}
 	tipLines[1].fn({ Row = function(label, value) got[#got + 1] = value end }, { link = sword, itemID = 1 })
 	T.eq(got[1], "Fills the empty Main Hand slot", "without lines.Text the row carries the sentence")
+end)
+
+T.case("an untrained weapon skill: where or when to train it, on the tooltip (2026-12-08)", function()
+	-- (The owner's Billy Club: a mace on a character without Maces read "Needs an untrained weapon
+	-- skill". Maces 198 / Polearms 200: SkillLineAbility ClassMask 1115 / 1031; Polearms' only
+	-- SkillRaceClassInfo MinLevel is 20, build 71309.)
+	local function seen(class, level, skills, def)
+		boot({ shim = "own" })
+		WORLD.class, WORLD.level, WORLD.skills = class, level, skills
+		if class ~= "WARRIOR" then WORLD.trees = nil end
+		-- (The character as the game tells it: a new look at who, then the skills and bags.)
+		fire("PLAYER_ENTERING_WORLD"); tick()
+		fire("SKILL_LINES_CHANGED")
+		owned()
+		local item = T.item(def)   -- (after boot: it starts the world afresh)
+		local rows, texts = {}, {}
+		tipLines[1].fn({
+			Row = function(label, value, color) rows[#rows + 1] = { label = label, value = value, color = color } end,
+			Text = function(text, color) texts[#texts + 1] = { text = text, color = color } end,
+		}, { link = item, itemID = 1, style = "rich" })
+		return rows, texts
+	end
+	local mace = ({ equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 4, minLevel = 5,
+		raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10, ITEM_MOD_STRENGTH_SHORT = 2 } })
+	local polearm = ({ equipLoc = "INVTYPE_2HWEAPON", classID = 2, subclassID = 6, minLevel = 18,
+		raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20, ITEM_MOD_STRENGTH_SHORT = 5 } })
+
+	-- a paladin (Maces trainable) who knows only Two-Handed Maces: where to train (an Alliance
+	-- character: Ironforge, the only Alliance city teaching One-Handed Maces in the owner's table)
+	local rows, texts = seen("PALADIN", 12, { [160] = true }, mace)
+	T.eq(#rows, 1, "one row"); T.eq(rows[1].label, "Glowey's Gear", "under the addon's name")
+	T.check(rows[1].value:find("^Train at Ironforge") ~= nil, "the row says where the skill is taught: " .. rows[1].value)
+	T.eq(#texts, 0, "short enough to stay in the row")
+	T.eq(rows[1].color, NS.Marks.COLOR.wait, "in the waiting color, as before")
+
+	-- a level-gated skill: a level 12 warrior with no Polearms can't train it before 20
+	rows, texts = seen("WARRIOR", 12, { [43] = true }, polearm)
+	T.eq(rows[1] and rows[1].value, "Train at Level 20", "Polearms are taught from level 20")
+	T.eq(#texts, 0, "in the row too")
+	-- from 20 on, the same polearm says where
+	rows = seen("WARRIOR", 25, { [43] = true }, polearm)
+	T.eq(rows[1] and rows[1].value, "Train at Stormwind City", "at 25: train it now, in Stormwind City")
+	-- trained: the old 'skill' line is gone and the verdict is a comparison
+	rows = seen("WARRIOR", 25, { [43] = true, [229] = true }, polearm)
+	T.check(rows[1] and not rows[1].value:find("^Train at"),
+		"with the skill learned the row compares instead: " .. tostring(rows[1] and rows[1].value))
+
+	-- a class that can never learn it: no row (the game's own tooltip already shows the type in red)
+	rows, texts = seen("MAGE", 30, { [43] = true, [136] = true }, mace)
+	T.eq(#rows, 0, "a mage and a mace: nothing"); T.eq(#texts, 0, "no line either")
+	rows = seen("ROGUE", 30, { [43] = true }, polearm)
+	T.eq(#rows, 0, "a rogue and a polearm: nothing")
+
+	-- in every language the two lines are translated and keep the level
+	for _, lang in ipairs({ "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
+		boot({ shim = "own", lang = lang })
+		local M = NS.Marks
+		local a = M.Advice({ group = "MAINHAND", usable = false, reason = "skill", gain = 1 }, 3)
+		local b = M.Advice({ group = "MAINHAND", usable = false, reason = "skill", trainLevel = 20, gain = 1 }, 3)
+		T.check(a ~= "Train at a Weapon Master" and a ~= "", lang .. ": translated (" .. tostring(a) .. ")")
+		T.check(b and b:find("20", 1, true) ~= nil, lang .. ": the level shows (" .. tostring(b) .. ")")
+	end
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- Weapon masters (Trainers.lua): recorded at their windows, named on the tooltip (2026-12-08)
+-- ---------------------------------------------------------------------------------------------
+-- The trainer window and the map, as the game answers them (Blizzard_TrainerUI.lua:469, :618;
+-- TooltipInfoDocumentation.lua:1148; MapDocumentation.lua:49, :312; UiMap rows of build 71309).
+local MAPS = {
+	[1414] = { mapID = 1414, name = "Kalimdor", mapType = 2, parentMapID = 947 },
+	[1415] = { mapID = 1415, name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 },
+	[1456] = { mapID = 1456, name = "Thunder Bluff", mapType = 3, parentMapID = 1414 },
+	[1454] = { mapID = 1454, name = "Orgrimmar", mapType = 3, parentMapID = 1414 },
+	[1457] = { mapID = 1457, name = "Darnassus", mapType = 3, parentMapID = 1414 },
+	[1458] = { mapID = 1458, name = "Undercity", mapType = 3, parentMapID = 1415 },
+	[1453] = { mapID = 1453, name = "Stormwind City", mapType = 3, parentMapID = 1415 },
+	[1455] = { mapID = 1455, name = "Ironforge", mapType = 3, parentMapID = 1415 },
+	[1429] = { mapID = 1429, name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
+	[1411] = { mapID = 1411, name = "Durotar", mapType = 3, parentMapID = 1414 },
+	[2000] = { mapID = 2000, name = "Elder Rise", mapType = 5, parentMapID = 1456 },   -- (a micro map inside the city)
+}
+local SPELLNAME = { [266] = "Guns", [198] = "One-Handed Maces", [227] = "Staves", [200] = "Polearms" }
+local window   -- { guid, name, faction, reaction, here, services = { { name, kind, id, cost } } }
+local SECRET = {}
+local function Game()
+	issecretvalue = function(v) return v == SECRET end
+	UnitGUID = function(unit) return unit == "npc" and window and window.guid or nil end
+	UnitName = function(unit) if unit == "npc" then return window and window.name end return "Tester" end
+	UnitFactionGroup = function(unit) return unit == "npc" and window and window.faction or nil end
+	UnitReaction = function() return window and window.reaction or 4 end
+	IsTradeskillTrainer = function() return false end
+	GetNumTrainerServices = function() return window and #window.services or 0 end
+	GetTrainerServiceInfo = function(i)
+		local s = window.services[i]
+		return s.name, s.kind
+	end
+	GetTrainerServiceCost = function(i) return window.services[i].cost or 0 end
+	C_TooltipInfo = { GetTrainerService = function(i)
+		local s = window.services[i]
+		return s.id and { id = s.id } or nil
+	end }
+	C_Spell = { GetSpellName = function(id) return SPELLNAME[id] end }
+	GetRealZoneText = function() return "" end
+	C_Map = {
+		GetBestMapForUnit = function() return window and window.here or WORLD.map end,
+		GetMapInfo = function(id) return MAPS[id] end,
+	}
+	GetMoneyString = function(copper)
+		local g, s = math.floor(copper / 10000), math.floor(copper / 100) % 100
+		if g > 0 and s == 0 then return g .. "g" end
+		if g > 0 then return g .. "g " .. s .. "s" end
+		return s .. "s"
+	end
+end
+local function NoGame()
+	issecretvalue, UnitGUID, UnitFactionGroup, UnitReaction, IsTradeskillTrainer = nil, nil, nil, nil, nil
+	GetNumTrainerServices, GetTrainerServiceInfo, GetTrainerServiceCost, C_TooltipInfo, C_Spell = nil, nil, nil, nil, nil
+	GetRealZoneText, C_Map, GetMoneyString = nil, nil, nil
+	UnitName = function() return "Tester" end
+	window = nil
+end
+-- A visit: the window opens, the trainer is read a moment later.
+local function visit(w)
+	window = w
+	fire("TRAINER_SHOW"); tick()
+	fire("TRAINER_CLOSED")
+	window = nil
+end
+-- The tooltip row for an item on a character as the game tells it.
+local function tipRow(class, level, skills, race, faction, def)
+	WORLD.class, WORLD.level, WORLD.skills, WORLD.race, WORLD.faction = class, level, skills, race, faction
+	if class ~= "WARRIOR" then WORLD.trees = nil end
+	fire("PLAYER_ENTERING_WORLD"); tick()
+	fire("SKILL_LINES_CHANGED")
+	owned()
+	local item = T.item(def)
+	local rows, texts = {}, {}
+	tipLines[1].fn({
+		Row = function(label, value, color) rows[#rows + 1] = { label = label, value = value, color = color } end,
+		Text = function(text, color) texts[#texts + 1] = { text = text, color = color } end,
+	}, { link = item, itemID = 1, style = "rich" })
+	return rows[1] and rows[1].value or nil, rows, texts
+end
+-- The Billy Club (ItemSparse 4563: ClassID 2, SubclassID 4 One-Handed Mace, requires level 4).
+local BILLY = { equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 4, minLevel = 4,
+	raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 3.9, ITEM_MOD_STRENGTH_SHORT = 1 } }
+local DAGGER = { equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 15, minLevel = 5,
+	raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5, ITEM_MOD_AGILITY_SHORT = 2 } }
+local POLEARM = { equipLoc = "INVTYPE_2HWEAPON", classID = 2, subclassID = 6, minLevel = 18,
+	raw = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20, ITEM_MOD_STRENGTH_SHORT = 5 } }
+
+T.case("a weapon master's window is recorded: who, what, where, the fee; joined over visits", function()
+	Game()
+	boot({ shim = "own" })
+	local svc = function(name, kind, id, cost) return { name = name, kind = kind, id = id, cost = cost } end
+	-- the owner's screenshot: Ansekhwa, Thunder Bluff, seen by a Rogue; Guns and One-Handed Maces
+	visit({ guid = "Creature-0-4407-1-123-3050-00001A2B3C", name = "Ansekhwa", faction = "Horde", reaction = 4,
+		here = 2000, services = { svc("Learn Now", "header"), svc("Guns", "available", 266, 1000),
+			svc("One-Handed Maces", "available", 198, 1000) } })
+	local book = GloweyGearDB and GloweyGearDB.trainers
+	local rec = book and book[3050]
+	T.check(rec ~= nil, "kept under the NPC id from the GUID")
+	T.eq(rec and rec.name, "Ansekhwa", "the trainer's name")
+	T.eq(rec and rec.map, 1456, "the city's map, walked up from the micro map the player stood on")
+	T.eq(rec and rec.city, "Thunder Bluff", "the city's name"); T.eq(rec and rec.continent, 1414, "on Kalimdor")
+	T.eq(rec and rec.faction, "Horde", "the trainer's faction")
+	T.check(rec and rec.lines[46] and rec.lines[54], "Guns (46) and One-Handed Maces (54)")
+	T.eq(rec and rec.costs and rec.costs[54], 1000, "the fee read at Friendly: 10s")
+	-- a second visit (a warrior, at Honored: no fee kept): Staves, matched by the game's own spell name
+	visit({ guid = "Creature-0-4407-1-123-3050-00001A2B3C", name = "Ansekhwa", faction = "Horde", reaction = 6,
+		here = 1456, services = { svc("Staves", "available", nil, 800), svc("Guns", "used", 266) } })
+	rec = GloweyGearDB.trainers[3050]
+	T.check(rec.lines[46] and rec.lines[54] and rec.lines[136], "the lists are joined: Guns, Maces and now Staves")
+	T.eq(rec.costs[136], nil, "a discounted fee is not kept"); T.eq(rec.costs[54], 1000, "the earlier fee stays")
+	-- a profession trainer, a class trainer's list and a secret GUID are not recorded
+	visit({ guid = "Creature-0-4407-1-123-9999-00001A2B3C", name = "Other", faction = "Horde", here = 1456,
+		services = { svc("Frost Armor", "available", 168) } })
+	T.eq(GloweyGearDB.trainers[9999], nil, "no weapon skill offered: not a weapon master")
+	visit({ guid = SECRET, name = "Hidden", faction = "Horde", here = 1456,
+		services = { svc("Guns", "available", 266, 1000) } })
+	local n = 0
+	for _ in pairs(GloweyGearDB.trainers) do n = n + 1 end
+	T.eq(n, 1, "a secret GUID: nothing read")
+	-- in a fight nothing is read
+	combat = true
+	WORLD.combat = true
+	InCombatLockdown = function() return true end
+	visit({ guid = "Creature-0-4407-1-123-4000-00001A2B3C", name = "Fight", faction = "Horde", here = 1456,
+		services = { svc("Guns", "available", 266, 1000) } })
+	InCombatLockdown = nil
+	combat, WORLD.combat = false, false
+	T.eq(GloweyGearDB.trainers[4000], nil, "in a fight: nothing read")
+	NoGame()
+end)
+
+T.case("the Billy Club on a Horde Rogue: Train at Thunder Bluff (the owner's table)", function()
+	Game()
+	boot({ shim = "own" })
+	-- an Orc Rogue (race 2) with Daggers only, standing in Durotar (Kalimdor)
+	WORLD.map = 1411
+	local value, rows, texts = tipRow("ROGUE", 12, { [173] = true }, 2, "Horde", BILLY)
+	T.eq(value, "Train at Thunder Bluff", "the only Horde city teaching One-Handed Maces")
+	T.eq(#texts, 0, "in the row, not under it")
+	T.eq(rows[1].color, NS.Marks.COLOR.wait, "in the waiting color")
+	-- the fee: "· 10s" would run past the card's room beside the label, so it is left out
+	T.check(not NS.Marks.Fits(NS.Marks.LABEL, "Train at Thunder Bluff · 10s"), "(with the fee it does not fit)")
+	-- an Alliance character with no master known for it: the trainer's title
+	boot({ shim = "own" })
+	for line in pairs(NS.Trainers.SEED) do NS.Trainers.SEED[line] = nil end
+	T.eq((tipRow("PALADIN", 12, { [160] = true }, 1, "Alliance", BILLY)), "Train at a Weapon Master",
+		"nothing recorded for the faction: a weapon master")
+	NoGame()
+end)
+
+T.case("several cities: same continent first, then the race's capital; Polearms: level 20, then Undercity and its 1g", function()
+	Game()
+	-- (Short rows carry the fee: "Train at Darnassus · 10s" fits beside the label.)
+	boot({ shim = "own" })
+	-- Alliance Daggers (Darnassus, Ironforge, Stormwind City): a Human warrior in Elwynn Forest
+	WORLD.map = 1429; fire("PLAYER_ENTERING_WORLD")
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 1, "Alliance", DAGGER)), "Train at Stormwind City",
+		"Eastern Kingdoms, and the Human capital")
+	-- a Night Elf on Kalimdor: Darnassus
+	boot({ shim = "own" })
+	WORLD.map = 1411; fire("PLAYER_ENTERING_WORLD")
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 4, "Alliance", DAGGER)), "Train at Darnassus · 10s", "on Kalimdor: Darnassus, 10s")
+	-- the same Night Elf crosses to the Eastern Kingdoms: the kept answer moves with them
+	WORLD.map = 1429; fire("PLAYER_ENTERING_WORLD")
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 4, "Alliance", DAGGER)), "Train at Ironforge · 10s",
+		"Eastern Kingdoms: Ironforge and Stormwind City, neither the race's capital, by name")
+	-- a Dwarf with no map known: the race's capital
+	boot({ shim = "own" })
+	WORLD.map = nil
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 3, "Alliance", DAGGER)), "Train at Ironforge · 10s", "the Dwarf capital")
+
+	-- Horde Polearms: Undercity only; the level 20 gate first
+	boot({ shim = "own" })
+	WORLD.map = 1411; fire("PLAYER_ENTERING_WORLD")
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 2, "Horde", POLEARM)), "Train at Level 20", "below 20: the level")
+	T.eq((tipRow("WARRIOR", 25, { [43] = true }, 2, "Horde", POLEARM)), "Train at Undercity · 1g",
+		"from 20: Undercity, with the 1g fee (it fits beside the label)")
+	-- a recorded visit wins: a fee read at Undercity's master
+	visit({ guid = "Creature-0-4407-1-123-4555-00001A2B3C", name = "Archibald", faction = "Horde", reaction = 5,
+		here = 1458, services = { { name = "Polearms", kind = "available", id = 200, cost = 9000 } } })
+	T.eq((tipRow("WARRIOR", 25, { [43] = true }, 2, "Horde", POLEARM)), "Train at Undercity · 90s", "the fee read in game")
+	NoGame()
+end)
+
+T.case("Train at <city> fits beside the label in every language", function()
+	for _, lang in ipairs({ "enUS", "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
+		boot({ shim = "own", lang = lang })
+		local M = NS.Marks
+		local text = NS.L["Train at %s"]:format("Thunder Bluff")
+		T.check(text:find("Thunder Bluff", 1, true) ~= nil, lang .. ": the city shows (" .. text .. ")")
+		T.check(M.Fits(M.LABEL, text), lang .. ": fits beside the label (" .. text .. ")")
+	end
+	boot({ shim = "own" })
+	T.check(NS.Marks.Fits(NS.Marks.LABEL, "Train at Stormwind City"), "the longest English city fits")
 end)
 
 T.case("GloweyGearAPI: another addon's question, answered and kept", function()
@@ -846,6 +1164,23 @@ T.case("Arrow in Glowey's Recipes: its own setting (ShowArrow); the old Mark the
 	NS.CarryArrow()
 	T.eq(GloweyGearDB.arrowCarried, nil, "no Recipes: not marked done")
 	DaylightUI.Set = nil
+end)
+
+T.case("a Poor item: the tooltip still compares it, but no bag mark offers it (2026-12-08)", function()
+	local M = boot({ shim = "own" })
+	local api = rawget(_G, "GloweyGearAPI")
+	WORLD.worn[1] = helm(10)
+	WORLD.bags = {}
+	owned()
+	local gray = helm(15, { quality = 0, name = "Gray Helm" })
+	local rows = tooltip(gray)
+	T.eq(rows[1] and rows[1].value, "50% better than Equipped", "the row still says how it compares")
+	T.eq(api.Upgrade(gray), false, "no upgrade mark: Poor items are not suggested")
+	T.eq(api.Upgrade(helm(15, { name = "Green Helm" })), true, "an Uncommon one is")
+	set("includePoor", true)
+	tick()
+	T.eq(api.Upgrade(gray), true, "Include Poor Items: the gray one is marked too")
+	T.check(M ~= nil, "(booted)")
 end)
 
 return T.done()

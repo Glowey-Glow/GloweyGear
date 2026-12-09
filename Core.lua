@@ -136,6 +136,7 @@ local DEFAULTS = {
 	enabled = true,
 	minGain = 3,            -- percent: smaller gains are not shown
 	bestArmor = false,      -- only the heaviest armor type the class wears now
+	includePoor = false,    -- Poor-quality (gray) items suggested too (Compare.lua: out.poor)
 	maxPrice = 50,          -- gold per item; 0 = no limit
 	maxSpend = 0,           -- gold for every slot's pick together; 0 = no limit (Rank.Budget)
 	mode = "perGold",       -- "perGold" | "biggest"
@@ -187,13 +188,18 @@ end
 --   updateCheck  Update.lua's switch (false = off)
 --   arrowCarried true once Glowey's Recipes' old "Mark the Route Step" was carried over to the
 --                recipeArrow setting (CarryArrow)
---   chars        [<character GUID>] = { spec = "auto" | "<SPEC KEY>" | "CUSTOM", last = "<SPEC KEY>", name = "Name" }
+--   chars        [<character GUID>] = { spec = "auto" | "<SPEC KEY>" | "CUSTOM", last = "<SPEC KEY>", name = "Name",
+--                bought = { [<item key>] = <server time> } }: bought from an Upgrades for Sale row
+--                and not yet worn or in the bags (ns.Bought); dropped once it is, or after 30 days
 --   houses       (Market.lua) one saved gear list per Auction House
 --   houseMoves   (Market.lua) [<old house key>] = { to = <rules key>, at = time }: an old house
 --                merged into the rules key (Market.MoveHouses), and when
 --   overlap      (Overlap.lua) { asked, hand = { [<character GUID>] = GloweyLib Handover's records } }
 --   weights      (MyWeights.lua) the player's own stat weights, only the stats they set:
 --                [<CLASS>][<SPEC KEY>] = { [<stat key>] = number }; account-wide
+--   trainers     (Trainers.lua) the weapon masters seen, account-wide: [<NPC id>] = { name, map,
+--                city, continent, faction, lines = { [<skill line>] = true }, costs = { [<line>] =
+--                copper }, at }; each visit's list joined to the last
 --   custom       (MyWeights.lua) Custom, the player's own full weights, one per class:
 --                [<CLASS>] = { base = "auto" | "none" | "<SPEC KEY>", weights = { [<stat key>] = number } }
 local DB_VERSION = 3
@@ -316,6 +322,50 @@ end
 
 local who, whoWhy, context
 
+-- BOUGHT, ON ITS WAY. An item bought at the Auction House goes to the mailbox, not the bags, so
+-- the game shows nothing owned for a while. Bought from a row of Upgrades for Sale (Check.lua
+-- hears the purchase, Window.lua says whether the key was one of its rows), it is kept per
+-- character (by GUID) and counted as carried (Compare.Context's bought): its row goes, and its
+-- slot is offered only what beats it. Kept past the session until it is worn or in the bags; an
+-- Auction House mail is kept 30 days, so after that it is dropped (sold, mailed on, deleted).
+local MAIL_DAYS = 30
+local function ServerNow()
+	local f, secret = rawget(_G, "GetServerTime"), rawget(_G, "issecretvalue")
+	if type(f) ~= "function" then return nil end
+	local ok, t = pcall(f)
+	if ok and type(t) == "number" and not (secret and secret(t)) then return t end
+	return nil
+end
+
+-- The keys still on their way, oldest dropped (a list, for Compare.Context).
+function ns.BoughtKeys()
+	local c = ns.Char()
+	local b = c and c.bought
+	if type(b) ~= "table" then return nil end
+	local now, out = ServerNow(), {}
+	for key, at in pairs(b) do
+		if now and type(at) == "number" and now - at > MAIL_DAYS * 86400 then
+			b[key] = nil
+		else
+			out[#out + 1] = key
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- An Upgrades for Sale row's item was bought: owned from now on.
+function ns.Bought(key)
+	if type(key) ~= "string" then return false end
+	local c = ns.Char()
+	if not c then return false end
+	if type(c.bought) ~= "table" then c.bought = {} end
+	c.bought[key] = ServerNow() or 0
+	context = nil
+	ns.Fire("OwnedChanged")
+	return true
+end
+
 -- { class, spec, level, weights, how }, or nil and why ("noclass", "noweights", "nolevel").
 function ns.Who()
 	if who == nil and whoWhy == nil then
@@ -361,7 +411,13 @@ function ns.Context()
 	if not w then return nil end
 	if ns.Game.InCombat() then return nil end
 	local t0 = ns.Game.Clock()
-	context = Compare.FromGame(w, { bestArmor = ns.Get("bestArmor") == true })
+	context = Compare.FromGame(w, { bestArmor = ns.Get("bestArmor") == true, includePoor = ns.Get("includePoor") == true,
+		bought = ns.BoughtKeys() })
+	-- (Bought ones now worn or in the bags: the real copy counts from here on.)
+	local c = context.arrived and ns.Char()
+	for _, key in ipairs(context.arrived or {}) do
+		if c and type(c.bought) == "table" then c.bought[key] = nil end
+	end
 	for i = 1, context.pending do WaitFor(context.waiting[i]) end
 	Perf.Time("context", ns.Game.Clock() - t0)
 	Perf.Count("context")
@@ -655,7 +711,7 @@ end)
 
 me.On("SettingChanged", function(scope, path)
 	if scope ~= ADDON then return end
-	if path == "bestArmor" or path == "enabled" then context = nil end
+	if path == "bestArmor" or path == "includePoor" or path == "enabled" then context = nil end
 	ns.Fire("Setting", path)
 end)
 
@@ -847,6 +903,8 @@ local pages = {
 			  desc = L["Hides upgrades under this percent."], disabled = Off },
 			{ type = "toggle", key = "bestArmor", label = L["Best Armor Type Only"],
 			  desc = L["Hides armor lighter than the heaviest type the class wears at this level."], disabled = Off },
+			{ type = "toggle", key = "includePoor", label = L["Include Poor Items"],
+			  desc = L["Suggests gray items too: bags, quests and Auction House."], disabled = Off },
 		} },
 		{ label = L["Upgrades for Sale"], items = {
 			-- (Money boxes, as in the window's footer: a slider could only show whole gold. Window.MoneyRow.)

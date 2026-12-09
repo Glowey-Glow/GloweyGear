@@ -4,7 +4,12 @@
 --        who     = { class, level, weights }            (Spec.Current() gives exactly this)
 --        worn    = { [slot] = link }                     slots 1 to 18
 --        carried = { link, link, ... }                   what is in the bags
---        opts    = { bestArmor = bool }
+--        opts    = { bestArmor = bool, includePoor = bool, bought = { key, ... } }
+--                  includePoor: Include Poor Items (off: a carried Poor item is not an option,
+--                  and a verdict on one says out.poor)
+--                  bought: items bought at the Auction House and not owned yet (in the mailbox):
+--                  counted as carried; ctx.bought = { [key] = true } of those, and
+--                  ctx.arrived = { key, ... } of those already worn or in the bags (drop them)
 --        ctx.pending = how many owned links the game had not loaded yet (build it again later)
 --        ctx.waiting = those links
 --        ctx.typical = what a worn piece is worth on average (see THE PERCENT below)
@@ -22,7 +27,12 @@
 --        out  = { usable, reason, atLevel, group, slot, score, base, gain, pct, far, empty,
 --                 replaces (a record or nil), twoHand, offHand,
 --                 needLine, needRank, needName (reason "profession": the skill line it asks
---                 for, the rank, the profession's name or nil) }
+--                 for, the rank, the profession's name or nil),
+--                 trainLevel (reason "skill": the level the skill can first be trained at,
+--                 when above the character's; Score.TrainLevel), trainSub (reason "skill":
+--                 the weapon subclass, for Trainers.City),
+--                 poor (a Poor-quality item while Include Poor Items is off: never suggested;
+--                 the tooltip row still compares it, but no list, chat line or bag mark offers it) }
 --   Compare.Pieces(rec, ctx, v, opts)         -> ins, outs: the pieces Evaluate weighed (what
 --                                                goes on, what comes off), for the Gear Advisor
 --   Compare.HandPieces(ctx)                   -> the hands held today, as outs (a weapon pair)
@@ -165,6 +175,7 @@ end
 local PAIR = { FINGER = true, TRINKET = true }
 local WEAPONS = { MAINHAND = true, TWOHAND = true, OFFHAND = true }
 local ONE_HAND = "INVTYPE_WEAPON"
+local POOR = 0   -- Enum.ItemQuality.Poor (ItemQualitiesDocumentation.lua, build 71309)
 
 -- A one-hand weapon's score when it is held in the off hand: the same stats, with its damage
 -- per second (and its speed against the usual for its type, Score.SpeedWorth) counted by the
@@ -248,8 +259,8 @@ function Compare.Context(who, worn, carried, opts)
 	local Stats, Score = ns.Stats, ns.Score
 	Score.Fresh()
 	local ctx = { class = who.class, level = who.level, weights = who.weights,
-		bestArmor = opts and opts.bestArmor or false, pools = {}, pending = 0, waiting = {}, typical = 0,
-		wornRec = {} }
+		bestArmor = opts and opts.bestArmor or false, includePoor = opts and opts.includePoor or false,
+		pools = {}, pending = 0, waiting = {}, typical = 0, wornRec = {} }
 	ctx.dual = Score.CanDualWield(ctx)
 	local pools = ctx.pools
 	local wornSum, wornCount, items = 0, 0, 0
@@ -275,6 +286,9 @@ function Compare.Context(who, worn, carried, opts)
 		-- (What is worn is wearable by definition; what is carried must pass the same test a
 		-- candidate does, except the "best armor only" preference, which is about buying.)
 		if not slot and not Score.Usable(rec, ctx) then return end
+		-- (A carried Poor item is never suggested, so it is no option to measure against either;
+		-- a worn one is still what is worn. Include Poor Items brings them back.)
+		if not slot and rec.quality == POOR and not ctx.includePoor then return end
 		local score = Score.Value(rec.stats, ctx.weights)
 		if slot then ctx.wornRec[slot] = rec end
 		items = items + 1
@@ -290,6 +304,31 @@ function Compare.Context(who, worn, carried, opts)
 		if worn and worn[slot] then own(worn[slot], slot) end
 	end
 	for i = 1, carried and #carried or 0 do own(carried[i], nil) end
+	-- Bought and on its way by mail: owned already, so nothing for its slot is offered that is no
+	-- better than it (the other ring or trinket slot still is). Once worn or in the bags, the real
+	-- copy counts and this one is dropped (ctx.arrived), or a pair slot would count it twice.
+	ctx.bought = {}
+	local list = opts and opts.bought
+	if type(list) == "table" and #list > 0 then
+		local have = {}
+		for slot = 1, 18 do
+			local key = worn and worn[slot] and Stats.Key(worn[slot])
+			if key then have[key] = true end
+		end
+		for i = 1, carried and #carried or 0 do
+			local key = Stats.Key(carried[i])
+			if key then have[key] = true end
+		end
+		for _, key in ipairs(list) do
+			if have[key] then
+				ctx.arrived = ctx.arrived or {}
+				ctx.arrived[#ctx.arrived + 1] = key
+			elseif not ctx.bought[key] then
+				ctx.bought[key] = true
+				own("item:" .. key, nil)
+			end
+		end
+	end
 
 	-- The hit cap: only for a spec whose weights value hit at all.
 	local w = ctx.weights
@@ -533,6 +572,12 @@ function Compare.Evaluate(rec, ctx, opts, out)
 		out.needLine, out.needRank = line, rank
 		out.needName = line and ns.Game.SkillName and ns.Game.SkillName(line) or nil
 	end
+	-- (An untrained weapon skill: the level a weapon master first teaches it, when still ahead.)
+	out.trainLevel = reason == "skill" and Score.TrainLevel(rec.subclassID, ctx.level) or nil
+	-- (And which weapon type it is, for where it is taught: Trainers.City.)
+	out.trainSub = reason == "skill" and rec.subclassID or nil
+	-- (Poor quality, while Include Poor Items is off: compared, never suggested.)
+	out.poor = rec.quality == POOR and not ctx.includePoor
 	if not group then return out end
 
 	local raw = Score.Value(rec.stats, ctx.weights)

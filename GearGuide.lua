@@ -318,6 +318,19 @@ local function NewsLines170()
 	for k, line in ipairs(lines) do news170[k] = line end
 	return news170
 end
+-- 1.8.0's lines, made the same way (no tour of its own).
+local news180 = {}
+local function NewsLines180()
+	for k in pairs(news180) do news180[k] = nil end
+	local lines = {
+		string.format(L["Tooltip rows compare with %s, not a slot name."], P(rawget(_G, "EQUIPPED") or "Equipped")),
+		L["Untrained weapon types name the city that teaches them, with the fee."],
+		string.format(L["Gray items are no longer suggested; %s brings them back."], P(L["Include Poor Items"])),
+		string.format(L["Bought from %s: its row goes, and the item counts as owned."], P(L["Upgrades for Sale"])),
+	}
+	for k, line in ipairs(lines) do news180[k] = line end
+	return news180
+end
 do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
@@ -325,6 +338,7 @@ do
 		self:UnregisterAllEvents()
 		NewsLines()
 		NewsLines170()
+		NewsLines180()
 	end)
 end
 
@@ -332,6 +346,7 @@ end
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.8.0", lines = NewsLines180() },
 	{ version = "1.7.0", lines = NewsLines170() },
 	{ version = "1.6.0", tour = { steps = TOUR_160, finished = function()
 		ShutAdvisor()

@@ -680,11 +680,16 @@ local function one(self, link, price)
 		return
 	end
 	self.cheapest[key] = price
+	-- (Bought already, in the mailbox (Compare.Context's bought): owned, so neither its own row
+	-- nor a weapon pair with it.)
+	if self.ctx.bought and self.ctx.bought[key] then return end
 	local v = Compare.Evaluate(rec, self.ctx, nil, self.scratch)
 	if not v.usable then
 		if v.reason == "level" then self.later = self.later + 1 end
 		return
 	end
+	-- (Poor quality, Include Poor Items off: never listed, alone or as half of a weapon pair.)
+	if v.poor then return end
 	-- A weapon the character can wield: remembered for its hand, upgrade alone or not (Rank.Set).
 	local asMain, asOff = Compare.HandScores(rec, self.ctx)
 	if asMain or asOff then

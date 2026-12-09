@@ -58,7 +58,7 @@ function Quest.Choose(list, minGain, sell)
 		local v = it.v
 		-- An upgrade as the tooltip row counts one: usable now, a real gain, not under the
 		-- smallest gain to show (an empty slot, or nothing to measure against, always counts).
-		if v and v.usable and v.gain and v.gain > 0 and (v.empty or v.pct == nil or v.pct >= minGain) then
+		if v and v.usable and not v.poor and v.gain and v.gain > 0 and (v.empty or v.pct == nil or v.pct >= minGain) then
 			if not best or v.gain > best.v.gain then best = { kind = "upgrade", index = i, link = it.link, v = v } end
 		end
 	end

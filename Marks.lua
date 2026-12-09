@@ -14,28 +14,32 @@
 --   Marks.Register()                  (run at Daylight UI's "Login") the tooltip row and the bag mark
 --
 -- WHAT THE ROW SAYS (verdict = Compare.Evaluate's table, through ns.Verdict):
---   up      wearable now, better by at least Smallest Gain to Show   "+12% over your Chest"
---   far     better by more than a percent can say (over 200%)        "Far better than your Chest"
+--   up      wearable now, better by at least Smallest Gain to Show   "12% better than Equipped"
+--   far     better by more than a percent can say (over 200%)        "Far better than Equipped"
 --   small   better, but by less than Smallest Gain to Show           the same words, plain color
---   better  better, with nothing worn to measure a percent against   "Better than your Chest"
---   empty   nothing is replaced: the slot is empty                    "Fills your empty Chest slot"
+--   better  better, with nothing worn to measure a percent against   "Better than Equipped"
+--   empty   nothing is replaced: the slot is empty                    "Fills the empty Chest slot"
 -- (The percent, its floor and the "far" cap are worked out once, in Compare.lua: THE PERCENT.
 -- A slot holding an item that scores nothing is not "empty".)
--- The slot named is the one the item would go in: a dual wielder's one-hand weapon that is
--- better in the off hand reads "... your Off Hand".
+-- No slot is named in a comparison: "Equipped" is what it would replace (the weaker ring or
+-- trinket, both hands for a two-hander, the hand a dual wielder's one-hander helps most). Only
+-- the empty-slot line names its slot.
 -- An item with a Use, proc or Equip effect the score does not know gets a second line saying so
 -- (Stats.Uncounted).
---   same    wearable now, no better than the best owned               "12% worse than your Chest"
---           (the same score as the best owned: "No better than your Chest")
+--   same    wearable now, no better than the best owned               "12% worse than Equipped"
+--           (the same score as the best owned: "No better than Equipped")
 --   none    wearable, but it has no stat the spec's weights count     "No stats this spec uses"
 --   later   only the level is missing                                 "Wearable at level 40"
---   skill   a weapon type the class can train and has not             "Needs a weapon skill ..."
+--   skill   a weapon type the class can train and has not             "Train at Thunder Bluff · 10s"
+--           (no master of the faction known for it: "Train at a Weapon Master"; the fee only
+--           when it fits beside the label)
+--           (its skill not taught yet at this level: "Train at Level 20")
 --   prof    a profession the item asks for and you lack (or too low)  "Needs Engineering (150)"
 --   nil     not gear, or gear the class cannot wear: no row at all.
 -- The bag mark shows for up, better and empty.
 --
 -- WHAT IS ALREADY WORN gets no row and no mark: the row is advice about what could be put on,
--- and an item compared with itself would only read "No better than your Chest". That also
+-- and an item compared with itself would only read "No better than Equipped". That also
 -- covers the compare tooltip (the worn item shown beside a hovered one): Daylight UI runs the
 -- "item" lines there too and "compare" on top (DUI:DaylightUI_Tooltip\Tooltip.lua:1939-1940;
 -- DUI:DaylightUI\API.md:740-741), so one "item" registration reaches every item tooltip and a
@@ -115,8 +119,8 @@ function Marks.ItemSlot(v)
 	return Marks.SlotName(v.twoHand and "TWOHAND" or v.group)
 end
 
--- What it's measured against, for "better than your ...": the worn two-hander ("Two-Hand"),
--- both hands ("Main Hand and Off Hand"), else its own group.
+-- What it's measured against, by slot (Alert.lua's chat line; the tooltip row says "Equipped"):
+-- the worn two-hander ("Two-Hand"), both hands ("Main Hand and Off Hand"), else its own group.
 function Marks.YourName(v)
 	if type(v) ~= "table" then return "" end
 	if v.against == "WEAPONS" then
@@ -172,20 +176,20 @@ function Marks.Advice(v, minGain)
 	if not kind then return nil end
 	local text
 	if kind == "up" or kind == "small" then
-		text = L["%s%% better than the %s"]:format(Marks.Percent(v.pct), Marks.YourName(v))
+		text = L["%s%% better than Equipped"]:format(Marks.Percent(v.pct))
 	elseif kind == "far" then
-		text = L["Far better than the %s"]:format(Marks.YourName(v))
+		text = L["Far better than Equipped"]
 	elseif kind == "better" then
-		text = L["Better than the %s"]:format(Marks.YourName(v))
+		text = L["Better than Equipped"]
 	elseif kind == "empty" then
 		text = L["Fills the empty %s slot"]:format(Marks.SlotName(v.group))
 	elseif kind == "same" then
 		-- (Worse: by how much, as an upgrade says how much better. The same score: no better.)
 		local pct = tonumber(v.pct)
 		if pct and pct < 0 and math.floor(-pct * 10 + 0.5) >= 1 then
-			text = L["%s%% worse than the %s"]:format(Marks.Percent(-pct), Marks.YourName(v))
+			text = L["%s%% worse than Equipped"]:format(Marks.Percent(-pct))
 		else
-			text = L["No better than the %s"]:format(Marks.YourName(v))
+			text = L["No better than Equipped"]
 		end
 	elseif kind == "none" then
 		text = L["No stats this spec uses"]
@@ -199,7 +203,25 @@ function Marks.Advice(v, minGain)
 			text = L["Needs a profession skill"]
 		end
 	else
-		text = L["Needs an untrained weapon skill"]
+		-- (A weapon type the class can train and the character has not. Not yet teachable: the
+		-- level it is first taught at. Otherwise where: the city of a weapon master of the
+		-- player's faction who teaches it (Trainers.lua: the owner's table, laid over by what
+		-- the masters' own windows showed), with the fee when the row still fits beside its
+		-- label; with no master known, the trainer's title.)
+		local at = tonumber(v.trainLevel)
+		local city, cost
+		if not at and v.trainSub and ns.Trainers then city, cost = ns.Trainers.City(v.trainSub) end
+		if at then
+			text = L["Train at Level %d"]:format(at)
+		elseif city then
+			text = L["Train at %s"]:format(city)
+			local money = cost and ns.Text and ns.Text.Money and ns.Text.Money(cost)
+			if type(money) == "string" and money ~= "" and Marks.Fits(Marks.LABEL, text .. " · " .. money) then
+				text = text .. " · " .. money
+			end
+		else
+			text = L["Train at a Weapon Master"]
+		end
 	end
 	return text, COLOR[COLOR_OF[kind]], kind
 end
@@ -250,7 +272,8 @@ local function Judge(link, carried)
 	-- shown: counting a tooltip's effect lines costs more than the stat call.)
 	local rec = ns.Stats.Of(link)
 	local note = rec ~= nil and ns.Stats.Uncounted(rec) > 0
-	return { kind = kind, text = text, color = color, mark = MARKED[kind] or false, note = note or false }
+	-- (A Poor item, Include Poor Items off: the row still compares it, but no bag mark offers it.)
+	return { kind = kind, text = text, color = color, mark = (MARKED[kind] and not v.poor) or false, note = note or false }
 end
 
 -- view = "tip" | "bag" | "bank". Returns an entry, false, or nil for "cannot tell yet".
@@ -403,7 +426,7 @@ end
 --   GloweyGearAPI.Upgrade(link) -> true, text, { r, g, b }   an upgrade for this character now
 --                                                            (the bag mark's rule: up, far,
 --                                                            better, empty), with the tooltip
---                                                            row's words ("+12% over your Chest")
+--                                                            row's words ("12% better than Equipped")
 --                               -> false                     not one (or Gear is switched off,
 --                                                            or a fight is on: nothing is
 --                                                            worked out in one)
@@ -526,7 +549,7 @@ local function WhoChanged()
 	Marks.Refresh()
 end
 
-local MINE = { enabled = true, minGain = true, bestArmor = true, tooltips = true, bagMarks = true, bagCorner = true,
+local MINE = { enabled = true, minGain = true, bestArmor = true, includePoor = true, tooltips = true, bagMarks = true, bagCorner = true,
 	yieldBags = true, yieldTips = true, recipeArrow = true }
 local function Setting(path)
 	if path ~= nil and not MINE[path] then return end
@@ -718,6 +741,8 @@ ns.On("ItemsArrived", function()
 	for _, fn in ipairs(watchers) do pcall(fn) end
 end)
 ns.On("Setting", Setting)
+-- A weapon master's list was recorded, or the player changed continent: the "Train at" rows.
+ns.On("TrainersChanged", function() Marks.Refresh() end)
 
 if ns.me and type(ns.me.On) == "function" then ns.me.On("Login", Marks.Register) end
 

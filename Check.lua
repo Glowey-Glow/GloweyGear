@@ -17,7 +17,8 @@
 --   Check.Stop()
 --   Check.State()             -> running, done, total
 --   Check.Debug()             -> lines for /gear debug
---   fires "PriceChanged" (key, copper, at)  copper 0 = none left;  "CheckProgress"
+--   fires "PriceChanged" (key, copper, at)  copper 0 = none left;  "CheckProgress";
+--         "Bought" (key) when the player's own purchase completed (AUCTION_HOUSE_PURCHASE_COMPLETED)
 --
 -- WHAT THE GAME GIVES TO TELL WHICH ITEM A RESULT IS. The events ITEM_SEARCH_RESULTS_UPDATED
 -- (itemKey, newAuctionID) and ITEM_SEARCH_RESULTS_ADDED (itemKey) name the searched item key
@@ -194,7 +195,9 @@ function Check.Bought(auctionID)
 	elseif set.full then
 		fix(a.key, 0, Now())
 	end
-	return true
+	-- (Bought: Window.lua asks whether it was one of the Upgrades for Sale rows.)
+	ns.Fire("Bought", a.key)
+	return true, a.key
 end
 
 -- ---------------------------------------------------------------------------------------------

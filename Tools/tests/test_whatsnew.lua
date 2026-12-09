@@ -169,11 +169,13 @@ w.dui("Login")
 
 local Advisor, Guide = NS.Advisor, NS.Guide
 local NEWS = NS.GuideNews
-T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.7.0", "the newest news entry is 1.7.0")
-T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 5, "1.7.0: five lines, no tour")
+T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.8.0", "the newest news entry is 1.8.0")
+T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 4, "1.8.0: four lines, no tour")
 for i, line in ipairs(NEWS[1].lines) do
-	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.7.0 line " .. i .. " is filled in")
+	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.8.0 line " .. i .. " is filled in")
 end
+T.check(NEWS[1].lines[3]:find("Include Poor Items", 1, true) ~= nil, "1.8.0 names the new switch: " .. tostring(NEWS[1].lines[3]))
+T.check(NEWS[2] and NEWS[2].version == "1.7.0" and #NEWS[2].lines == 5, "1.7.0's entry next, five lines")
 local entry
 for _, n in ipairs(NEWS) do if n.version == "1.6.0" then entry = n end end
 T.check(entry ~= nil, "1.6.0's entry is still there")

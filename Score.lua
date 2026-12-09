@@ -138,6 +138,15 @@ Score.CAN = CAN
 local WEAPON_LEVEL = { [POLEARM] = 20 }
 Score.WEAPON_LEVEL = WEAPON_LEVEL
 
+-- The level a weapon master can first teach this weapon type's skill to the character, when that
+-- is above the character's level; nil when it can be trained now (or it is not a weapon type).
+-- Polearms is the only weapon skill line with a SkillRaceClassInfo MinLevel (20) in build 71309.
+function Score.TrainLevel(subclassID, level)
+	local from = subclassID and WEAPON_LEVEL[subclassID]
+	if from and (tonumber(level) or 1) < from then return from end
+	return nil
+end
+
 -- Weapon subclass -> the skill line the character must have learned to wield it now. The
 -- numbers are the client's own: its character sheet maps each weapon subclass to the skill it
 -- shows for it (FX Blizzard_UIPanels_Game\Camelot\PaperDollFrameStats.lua:22-38,

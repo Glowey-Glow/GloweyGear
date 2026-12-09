@@ -40,6 +40,7 @@ Load order is the `.toc`'s.
 | `GearGuide.lua` | This plugin's welcome, tour and What's New | 418 | `test_marks.lua` |
 | `MyWeights.lua` | The player's own stat weights: sparse overrides per class and spec in `GloweyGearDB.weights`, and Custom (one full table per class in `GloweyGearDB.custom`, picked as "Custom" in Spec; Spec.lua "Custom"); the Stat Weights options page (Weights to Edit; a grid of number boxes under headings in one custom row, each with a revert arrow, every stat on Custom; sliders where the host takes no custom rows; Based On / Clear Custom; Revert This Spec / Revert Every Spec) | 1103 | `test_core.lua`, `test_spec.lua` |
 | `Core.lua` | Settings, saved variables, bus, events, who and owned caches, verdicts, `/gear`, registration, options page | 930 | `test_core.lua` |
+| `Trainers.lua` | Weapon masters: the owner's table of which city teaches which weapon skill (seed, 2026-12-08), joined with what each master's window shows (`GloweyGearDB.trainers`); the city and fee for the tooltip's "Train at" row | 380 | `test_marks.lua` |
 | `Marks.lua` | Tooltip row and bag corner mark | 721 | `test_marks.lua` |
 | `Market.lua` | Gear for sale: reads the replicate list, saves it per house | 1521 | `test_market.lua` |
 | `Check.lua` | What a search says since the scan: corrected prices, "none left", the player's purchases, Check Prices | 488 | `test_check.lua` |

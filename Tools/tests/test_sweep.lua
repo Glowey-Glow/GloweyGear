@@ -430,4 +430,21 @@ T.case("another addon's scan holds the Auction House: ours waits for it (the aud
 	rawset(_G, "GloweyAHBusy", nil)
 end)
 
+T.case("the quality filters: Poor only with Include Poor Items (2026-12-08)", function()
+	local E = rawget(_G, "Enum").AuctionHouseFilter
+	local function has(list, v)
+		for _, x in ipairs(list) do if x == v then return true end end
+		return false
+	end
+	w.set("includePoor", false)
+	local q = Sweep.Qualities()
+	T.check(not has(q, E.PoorQuality), "off (the default): Poor is not asked for")
+	T.check(has(q, E.CommonQuality) and has(q, E.EpicQuality), "every other quality is")
+	T.eq(#q, 6, "six qualities")
+	w.set("includePoor", true)
+	q = Sweep.Qualities()
+	T.check(has(q, E.PoorQuality), "on: Poor too"); T.eq(#q, 7, "all seven, as the game's own default search")
+	w.set("includePoor", false)
+end)
+
 return T.done()

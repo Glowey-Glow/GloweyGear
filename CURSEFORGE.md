@@ -6,16 +6,11 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.7.0
-- **Custom Weights:** pick **Custom** in Spec; one set of weights per class on the Stat Weights page, a box for every stat the game's items carry, used everywhere gear is scored.
-- **Based On:** unset Custom weights follow Auto, a spec, or None (0).
-- **Bonus Armor** counts apart from Armor, with the game's own amounts.
-- **Weapon Speed:** a small preference for dual-wield rogues and Fury warriors (Main Hand Speed, Off Hand Speed); DPS decides.
-- **Gear Advisor Page:** without Daylight UI, the character window's side tab opens the Gear Advisor as the window's own page.
-- **Class, Race and Profession Limits:** from the game's own data; gear the character can't use is never offered.
-- **Upgrades for Sale:** docks flush with the Auction House, never over the quest tracker, minimap, info panel, meter or bags; folds to a tab with no room.
-- **Scan the Auction House** reads every page of a category, and waits while Glowey's Recipes' Full Scan runs.
-- **Arrow in Glowey's Recipes:** its own switch under Shows On.
+## New in 1.8.0
+- **No Gray Items:** Poor-quality gear is no longer suggested anywhere, and Gear's own scan skips it. **Include Poor Items** (Gear Advice page) brings it back.
+- **Bought Rows Leave:** an item bought from Upgrades for Sale leaves the list at once and counts as owned while it waits in the mail; the other ring or trinket slot keeps its pick.
+- **Train at a City:** a weapon type not trained yet names the city whose weapon master teaches it, with the fee ("Train at Undercity · 1g").
+- **Equipped:** comparisons read "27% worse than Equipped" instead of naming the slot.
 
 ---
 
@@ -33,7 +28,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 - **Docked** flush against Daylight UI's Auction House window while that is open (or the game's own Auction House window, if that's the one you use), with a fold tab; on its own anywhere else. Open it with `/gear`.
 
 ### Item tooltips
-- **One Glowey's Gear row** on gear tooltips, in both of Daylight UI's tooltip looks: "12% better than the Chest", "No better than the Chest", "Fills the empty Finger slot" or "Wearable at level 40". If you dual wield, a one-hand weapon is judged for the hand it helps most ("8% better than the Off Hand").
+- **One Glowey's Gear row** on gear tooltips, in both of Daylight UI's tooltip looks: "12% better than Equipped", "No better than Equipped", "Fills the empty Finger slot" "Wearable at level 40" or "Train at Undercity · 1g" (the city whose weapon master teaches a weapon type not trained yet). Gray (Poor) items still compare, but are never suggested unless **Include Poor Items** is on. If you dual wield, a one-hand weapon is judged for the hand it helps most.
 - Gear your class can't wear gets no row, and neither does what you already have on.
 
 ### Gear Advisor

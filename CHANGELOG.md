@@ -1,5 +1,13 @@
 # Glowey's Gear
 
+## 1.8.0
+
+- Tooltips: a comparison says "Equipped" instead of naming the slot: "27% worse than Equipped" (was "27% worse than the Back"), "Far better than Equipped", "No better than Equipped". An empty slot still reads "Fills the empty Finger slot". In all six languages.
+- Tooltips: a weapon type the class can learn but the character hasn't names the city whose weapon master teaches it, with the fee when it fits ("Train at Undercity · 1g"), instead of "Needs an untrained weapon skill". A city on the same continent first, then the race's capital. Polearms before level 20 read "Train at Level 20"; with no master known, "Train at a Weapon Master".
+- Tooltips: each weapon master's list and fees are recorded when their window opens, for the whole account.
+- Gear Advice: gray (Poor) items are no longer suggested: not in Upgrades for Sale, the Gear Advisor, quest rewards, chat alerts or bag marks, and Gear's own scan skips them. Their tooltip row still compares them. Include Poor Items (Gear Advice page) brings them back.
+- Upgrades for Sale: an item bought from the list leaves it at once and counts as owned while it waits in the mailbox; its slot then offers only what beats it, and the other ring or trinket slot keeps its pick. A failed or canceled purchase keeps the row.
+
 ## 1.7.0
 
 - Gear Advisor in the game's character window (without Daylight UI): its side tab opens the advisor as the window's own page, as Reputation or Skills do, titled Gear Advisor. Another tab, its key or closing the window brings back the game's page. With the window folded, the list sits above the detail. Opened from elsewhere with the window shut, the character window opens on the Gear Advisor page (out of a fight). The window that docked beside it and moved aside for other windows is gone.

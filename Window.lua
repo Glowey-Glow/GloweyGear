@@ -476,7 +476,7 @@ for _, group in ipairs(Compare.GROUPS) do SIG_GROUPS[#SIG_GROUPS + 1] = group en
 -- the signature there; one that waits changes no answer. Counted here, every arrival scored
 -- the whole list again.)
 local function Signature(ctx)
-	local parts = { tostring(ctx.class), tostring(ctx.level), tostring(ctx.bestArmor) }
+	local parts = { tostring(ctx.class), tostring(ctx.level), tostring(ctx.bestArmor), tostring(ctx.includePoor) }
 	for _, group in ipairs(SIG_GROUPS) do
 		local pool = ctx.pools[group]
 		if pool then
@@ -829,6 +829,27 @@ function Window.Priced(key, copper, at, facts)
 end
 
 ns.On("PriceChanged", function(key, copper, at) Window.Priced(key, copper, at) end)
+
+-- The player bought an item at the Auction House (Check.lua: AUCTION_HOUSE_PURCHASE_COMPLETED, the
+-- event the game's own buyout dialog takes as success; an error or a cancel sends none, so the
+-- row stays). When it is one of this list's upgrades, or half of the weapon pair, its row (and
+-- the pair) goes at once, and it counts as owned from now on (ns.Bought): the list is scored
+-- again against it, so its slot keeps only what beats it, and the other ring or trinket slot
+-- keeps its own pick. True when it was one of ours.
+function Window.Bought(key)
+	local job = S.job
+	if not job or type(key) ~= "string" then return false end
+	local set = S.set
+	local inSet = set and ((set.main and set.main.key == key) or (set.off and set.off.key == key))
+	if not job.byKey[key] and not inSet then return false end
+	-- (Gone from this job at once; the job made against the new owned gear replaces it.)
+	local row = job.byKey[key]
+	job:Reprice(key, 0, row and row.checkedAt or nil)
+	if inSet then S.set = nil end
+	Repriced()
+	return ns.Bought(key)
+end
+ns.On("Bought", function(key) Window.Bought(key) end)
 ns.On("MarketAdded", function(key, copper, _, facts)
 	local job = S.job
 	if not job then return end
@@ -898,7 +919,7 @@ ns.On("Setting", function(path)
 		RearrangeSoon()
 	elseif path == "dock" then
 		Place()
-	elseif path == "bestArmor" or path == "enabled" then
+	elseif path == "bestArmor" or path == "includePoor" or path == "enabled" then
 		Dirty(true)
 	end
 end)

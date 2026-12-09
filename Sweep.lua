@@ -155,16 +155,22 @@ function Sweep.Categories()
 	return out
 end
 
--- Every quality, as the game's own search sends them by default (AUCTION_HOUSE_DEFAULT_FILTERS).
+-- Every quality, as the game's own search sends them by default (AUCTION_HOUSE_DEFAULT_FILTERS),
+-- except Poor while Include Poor Items is off: Poor gear is never suggested, so it is not asked for.
 local function Qualities()
 	local out = {}
-	for _, name in ipairs({ "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality",
+	if ns.Get and ns.Get("includePoor") == true then
+		local v = E("AuctionHouseFilter", "PoorQuality")
+		if v then out[1] = v end
+	end
+	for _, name in ipairs({ "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality",
 		"LegendaryQuality", "ArtifactQuality" }) do
 		local v = E("AuctionHouseFilter", name)
 		if v then out[#out + 1] = v end
 	end
 	return out
 end
+Sweep.Qualities = Qualities
 
 local function Sorts(first, second)
 	local out = {}

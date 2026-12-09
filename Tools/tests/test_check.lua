@@ -464,4 +464,56 @@ T.case("a row of the scan that was read late joins the window without a new job"
 	T.eq(job.byKey[key(a)].gone, true, "an item a search found sold stays gone when an old row of it is read late")
 end)
 
+-- Bought from a row of Upgrades for Sale (2026-12-08): the row goes at once and the item counts as
+-- owned (it is in the mailbox); an error or a cancel (no AUCTION_HOUSE_PURCHASE_COMPLETED) keeps it.
+local function rowNames()
+	local t = {}
+	for _, e in ipairs(Window.S.model or {}) do t[#t + 1] = e.row.name end
+	table.sort(t)
+	return table.concat(t, ",")
+end
+T.case("a purchase from the list hides its row; a failed one keeps it; the other ring stays", function()
+	T.reset()
+	local vest = gear({ name = "Vest", raw = str(20) })
+	local ringA = gear({ name = "RingA", equipLoc = "INVTYPE_FINGER", subclassID = 0, raw = str(20) })
+	local ringB = gear({ name = "RingB", equipLoc = "INVTYPE_FINGER", subclassID = 0, raw = str(15) })
+	setup({ { vest, 700 }, { ringA, 800 }, { ringB, 900 } })
+	WORLD.worn[11] = gear({ name = "OldRing1", equipLoc = "INVTYPE_FINGER", subclassID = 0, raw = str(10) })
+	WORLD.worn[12] = gear({ name = "OldRing2", equipLoc = "INVTYPE_FINGER", subclassID = 0, raw = str(4) })
+	w.fire("PLAYER_EQUIPMENT_CHANGED"); w.advance(0.4)
+	show(true)
+	T.check(scored(), "scored")
+	T.eq(rowNames(), "RingA,Vest", "one row per slot: the vest, and the best ring")
+	-- (Two auctions of the vest: buying one leaves a price, so only the purchase can hide the row.)
+	results(vest, { { link = vest, buyout = 600, id = 71 }, { link = vest, buyout = 650, id = 72 } }, true)
+	searched(vest)
+	w.fire("AUCTION_HOUSE_SHOW_ERROR", 1)
+	w.frames(2)
+	T.eq(rowNames(), "RingA,Vest", "an error (outbid, failed buyout) keeps the row")
+	local job = Window.S.job
+	w.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 71)
+	T.eq(job.byKey[key(vest)].gone, true, "bought: the vest's row is gone at once, though another auction is left")
+	T.check(scored(), "scored again against what is owned now")
+	T.check(Window.S.job ~= job, "a new job, against the vest as owned")
+	T.eq(rowNames(), "RingA", "and stays gone: the vest is owned (in the mailbox)")
+	local c = NS.Char()
+	T.check(c and c.bought and c.bought[key(vest)] ~= nil, "kept for this character (by GUID)")
+	-- a ring: one finger filled, the other finger's upgrade stays
+	results(ringA, { { link = ringA, buyout = 800, id = 81 } }, true)
+	searched(ringA)
+	w.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 81)
+	T.check(scored(), "scored")
+	T.eq(rowNames(), "RingB", "the bought ring's row goes; the other finger still gets RingB")
+	-- what is bought but not one of the list's rows is not taken as owned
+	local stray = gear({ name = "Stray", raw = str(1) })
+	T.eq(Window.Bought(key(stray)), false, "not a row of the list: nothing kept")
+	-- the vest arrives from the mailbox: the bag copy counts, the bought one is dropped
+	WORLD.bags = { vest }
+	w.fire("BAG_UPDATE_DELAYED"); w.advance(0.4)
+	T.check(scored(), "scored")
+	NS.Context()
+	T.eq(c.bought[key(vest)], nil, "in the bags now: no longer kept as bought")
+	T.eq(rowNames(), "RingB", "and the list is the same")
+end)
+
 return T.done()

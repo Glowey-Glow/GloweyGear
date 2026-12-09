@@ -871,4 +871,99 @@ T.case("an item for another class is never offered for sale", function()
 	T.eq(names(job.rows), "Beasthide", "a druid: offered")
 end)
 
+
+-- Poor (gray) items, 2026-12-08: never suggested unless Include Poor Items is on.
+T.case("a Poor upgrade is not listed; with Include Poor Items it is", function()
+	local function run(opts)
+		T.reset()
+		local worn = { [1] = piece("INVTYPE_HEAD", 10) }
+		local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, worn, {}, opts)
+		local job = Rank.Job(ctx)
+		job:Add(piece("INVTYPE_HEAD", 30, { name = "GrayHelm", quality = 0 }), GOLD)
+		job:Add(piece("INVTYPE_HEAD", 20, { name = "GreenHelm", quality = 2 }), GOLD)
+		job:Run()
+		return names(Rank.Arrange(job.rows, { level = 60, mode = "biggest" }).groups.HEAD)
+	end
+	T.eq(run(nil), "GreenHelm", "the gray helm, a bigger gain, is not suggested")
+	T.eq(run({ includePoor = true }), "GrayHelm,GreenHelm", "Include Poor Items: it is")
+end)
+
+T.case("a Poor weapon is not half of a weapon pair either", function()
+	T.reset()
+	local ctx = Compare.Context({ class = "ROGUE", level = 60, weights = W }, {}, {})
+	local job = Rank.Job(ctx)
+	local gray = T.item({ name = "GrayBlade", quality = 0, equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 15,
+		raw = { ITEM_MOD_STRENGTH_SHORT = 40 } })
+	job:Add(gray, GOLD)
+	job:Run()
+	T.eq(#job.rows, 0, "no row"); T.eq(job.hands.byKey[Stats.Key(gray)], nil, "and no hand entry for a pair")
+end)
+
+T.case("a carried Poor item does not block an upgrade, unless Include Poor Items is on", function()
+	local function run(opts)
+		T.reset()
+		local worn = { [1] = piece("INVTYPE_HEAD", 10) }
+		local carried = { piece("INVTYPE_HEAD", 40, { name = "BagGray", quality = 0 }) }
+		local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, worn, carried, opts)
+		local job = Rank.Job(ctx)
+		job:Add(piece("INVTYPE_HEAD", 20, { name = "Green" }), GOLD)
+		job:Run()
+		return #job.rows
+	end
+	T.eq(run(nil), 1, "the gray in the bags is no option: the green helm is an upgrade over the worn one")
+	T.eq(run({ includePoor = true }), 0, "with Poor items on, the bag's gray helm is better: no upgrade")
+end)
+
+T.case("a Poor item's verdict says poor (the tooltip still compares; no list offers it)", function()
+	T.reset()
+	local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, { [1] = piece("INVTYPE_HEAD", 10) }, {})
+	local rec = Stats.Of(piece("INVTYPE_HEAD", 30, { quality = 0 }))
+	local v = Compare.Evaluate(rec, ctx)
+	T.eq(v.poor, true, "poor"); T.check(v.gain > 0, "still compared: a gain")
+	local green = Compare.Evaluate(Stats.Of(piece("INVTYPE_HEAD", 30, { quality = 2 })), ctx)
+	T.eq(green.poor, false, "an Uncommon item is not")
+	ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, { [1] = piece("INVTYPE_HEAD", 10) }, {}, { includePoor = true })
+	T.eq(Compare.Evaluate(rec, ctx).poor, false, "Include Poor Items: not flagged")
+end)
+
+-- Bought from Upgrades for Sale, 2026-12-08: in the mailbox, counted as owned.
+T.case("a bought item is owned: its row goes, its slot offers only what beats it", function()
+	T.reset()
+	local worn = { [1] = piece("INVTYPE_HEAD", 10) }
+	local bought = piece("INVTYPE_HEAD", 25, { name = "Bought" })
+	local key = Stats.Key(bought)
+	local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, worn, {}, { bought = { key } })
+	T.eq(ctx.bought[key], true, "kept as bought")
+	local job = Rank.Job(ctx)
+	job:Add(bought, GOLD)                                              -- another auction of it
+	job:Add(piece("INVTYPE_HEAD", 20, { name = "Worse" }), GOLD)       -- better than worn, not than bought
+	job:Add(piece("INVTYPE_HEAD", 30, { name = "Better" }), GOLD)
+	job:Run()
+	T.eq(names(job.rows), "Better", "only what beats the bought helm")
+end)
+
+T.case("a bought ring fills one finger: the other finger's upgrade stays", function()
+	-- (Worn rings of 10 and 4. A 20 ring bought: the 4 is what it replaces; a 15 ring still beats the 10.)
+	T.reset()
+	local worn = { [1] = piece("INVTYPE_HEAD", 10), [7] = piece("INVTYPE_LEGS", 10),
+		[11] = piece("INVTYPE_FINGER", 10), [12] = piece("INVTYPE_FINGER", 4) }
+	local ring = piece("INVTYPE_FINGER", 20, { name = "BoughtRing" })
+	local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, worn, {}, { bought = { Stats.Key(ring) } })
+	local job = Rank.Job(ctx)
+	job:Add(ring, GOLD)
+	job:Add(piece("INVTYPE_FINGER", 15, { name = "SecondRing" }), GOLD)
+	job:Add(piece("INVTYPE_FINGER", 8, { name = "Weak" }), GOLD)
+	job:Run()
+	T.eq(names(job.rows), "SecondRing", "the other finger keeps its upgrade; the 8 ring no longer beats what is left")
+end)
+
+T.case("a bought item now in the bags is dropped from bought (no double count)", function()
+	T.reset()
+	local ring = piece("INVTYPE_FINGER", 20, { name = "Arrived" })
+	local key = Stats.Key(ring)
+	local ctx = Compare.Context({ class = "WARRIOR", level = 60, weights = W }, {}, { ring }, { bought = { key } })
+	T.eq(ctx.bought[key], nil, "not counted twice"); T.eq(ctx.arrived and ctx.arrived[1], key, "reported as arrived")
+	T.eq(#(ctx.pools.FINGER or {}), 1, "one copy in the pool")
+end)
+
 return T.done()

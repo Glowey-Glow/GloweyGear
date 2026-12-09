@@ -52,6 +52,7 @@ Libs\GloweyLib\Dock.lua
 GearGuide.lua
 MyWeights.lua
 Core.lua
+Trainers.lua
 Libs\GloweyLib\TipFallback.lua
 Marks.lua
 Market.lua

@@ -63,6 +63,10 @@ T.case("the best reward is the biggest upgrade; a single reward is no choice", f
 	T.eq(pick, nil, "a gain under the smallest gain to show is no upgrade, nor is gear that cannot be worn yet")
 	pick = Quest.Choose({ { link = "a", v = { usable = true, gain = 4, empty = true } }, { link = "b" } }, 3, false)
 	T.eq(pick.link, "a", "something for an empty slot always counts")
+	-- (A Poor reward, Include Poor Items off: its verdict says poor, and it is not the pick. 2026-12-08)
+	local gray = up(9, 20); gray.poor = true
+	pick = Quest.Choose({ { link = "a", v = up(5, 10) }, { link = "gray", v = gray } }, 3, false)
+	T.eq(pick and pick.link, "a", "a gray reward is never the one named, however big its gain")
 	-- no upgrade: the vendor value, only when asked for
 	local list = { { link = "a", sell = 100, count = 1 }, { link = "b", sell = 30, count = 5 }, { link = "c", v = up(-1, -1), sell = 120 } }
 	T.eq(Quest.Choose(list, 3, false), nil, "switched off: nothing is said")
