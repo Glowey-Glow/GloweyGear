@@ -6,11 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.8.0
-- **No Gray Items:** Poor-quality gear is no longer suggested anywhere, and Gear's own scan skips it. **Include Poor Items** (Gear Advice page) brings it back.
-- **Bought Rows Leave:** an item bought from Upgrades for Sale leaves the list at once and counts as owned while it waits in the mail; the other ring or trinket slot keeps its pick.
-- **Train at a City:** a weapon type not trained yet names the city whose weapon master teaches it, with the fee ("Train at Undercity · 1g").
-- **Equipped:** comparisons read "27% worse than Equipped" instead of naming the slot.
+## New in 1.8.1
+- **Train at a City:** never names a continent ("Train at Kalimdor"); a later visit to the weapon master names the city.
+- **Train at level 20:** "level" in lowercase, in all six languages.
 
 ---
 

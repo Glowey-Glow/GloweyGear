@@ -243,7 +243,7 @@ T.case("the words for every kind of verdict, in English", function()
 	text, color, kind = M.Advice({ group = "MAINHAND", usable = false, reason = "skill", atLevel = 1, gain = 1 }, 3)
 	T.eq(text, "Train at a Weapon Master", "an untrained weapon: where it is taught"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
 	text, color, kind = M.Advice({ group = "MAINHAND", twoHand = true, usable = false, reason = "skill", atLevel = 20, trainLevel = 20, gain = 1 }, 3)
-	T.eq(text, "Train at Level 20", "not taught yet: the level it is taught from"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
+	T.eq(text, "Train at level 20", "not taught yet: the level it is taught from"); T.eq(color, C.wait, "waiting"); T.eq(kind, "skill", "kind")
 	text, color, kind = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150, needName = "Engineering" }, 3)
 	T.eq(text, "Needs Engineering (150)", "a profession's item"); T.eq(color, C.wait, "waiting"); T.eq(kind, "prof", "kind")
 	text = M.Advice({ group = "HEAD", usable = false, reason = "profession", atLevel = 1, gain = 1, needLine = 202, needRank = 150 }, 3)
@@ -336,7 +336,7 @@ T.case("every language fills its holes", function()
 		{ "%s%% worse than Equipped", { "PCT" }, { "PCT" } },
 		{ "Wearable at level %d", { 40 }, { "40" } },
 		{ "No stats this spec uses", {}, {} },
-		{ "Train at Level %d", { 20 }, { "20" } },
+		{ "Train at level %d", { 20 }, { "20" } },
 		{ "Train at a Weapon Master", {}, {} },
 		{ "Train at %s", { "CITY" }, { "CITY" } },
 		{ "Empty Slot", {}, {} },
@@ -733,7 +733,7 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 	T.check(M.Fits(M.LABEL, "12% better than Equipped"), "a short verdict fits beside its label")
 	T.check(not M.Fits(M.LABEL, "Needs an untrained weapon skill"), "a long one does not")
 	T.check(M.Fits(M.LABEL, "Train at a Weapon Master"), "the weapon skill line fits beside its label (2026-12-08)")
-	T.check(M.Fits(M.LABEL, "Train at Level 20"), "and so does its level form")
+	T.check(M.Fits(M.LABEL, "Train at level 20"), "and so does its level form")
 	T.check(M.Fits("x", "y", function() return 100 end), "measured widths are used when there are any: 100 + 100 fits")
 	T.check(not M.Fits("x", "y", function() return 130 end), "130 + 130 does not")
 	T.check(not M.Fits("장비 조언", "훈련하지 않은 무기 숙련이 필요합니다"), "wide characters count wide")
@@ -744,7 +744,7 @@ T.case("a verdict too long for the card's row goes on a line of its own, under i
 		local L = NS.L
 		local label = Ml.LABEL
 		for _, key in ipairs({ "%s%% better than Equipped", "Far better than Equipped", "Better than Equipped", "Fills the empty %s slot",
-			"No better than Equipped", "%s%% worse than Equipped", "No stats this spec uses", "Wearable at level %d", "Train at Level %d", "Train at a Weapon Master", "Train at %s" }) do
+			"No better than Equipped", "%s%% worse than Equipped", "No stats this spec uses", "Wearable at level %d", "Train at level %d", "Train at a Weapon Master", "Train at %s" }) do
 			local text = L[key]:gsub("%%s%%%%", "12%%%%"):gsub("%%s", "Main Hand"):gsub("%%d", "60"):gsub("%%%%", "%%")
 			local w = Ml.Width(label) + Ml.Width(text)
 			if Ml.Fits(label, text) then
@@ -819,7 +819,7 @@ T.case("an untrained weapon skill: where or when to train it, on the tooltip (20
 
 	-- a level-gated skill: a level 12 warrior with no Polearms can't train it before 20
 	rows, texts = seen("WARRIOR", 12, { [43] = true }, polearm)
-	T.eq(rows[1] and rows[1].value, "Train at Level 20", "Polearms are taught from level 20")
+	T.eq(rows[1] and rows[1].value, "Train at level 20", "Polearms are taught from level 20")
 	T.eq(#texts, 0, "in the row too")
 	-- from 20 on, the same polearm says where
 	rows = seen("WARRIOR", 25, { [43] = true }, polearm)
@@ -997,6 +997,35 @@ T.case("the Billy Club on a Horde Rogue: Train at Thunder Bluff (the owner's tab
 	NoGame()
 end)
 
+T.case("no zone under the player: the skills kept, no city (never 'Train at Kalimdor'); a later visit names it", function()
+	Game()
+	boot({ shim = "own" })
+	for line in pairs(NS.Trainers.SEED) do NS.Trainers.SEED[line] = nil end
+	local svc = function(name, kind, id, cost) return { name = name, kind = kind, id = id, cost = cost } end
+	local master = function(here) return { guid = "Creature-0-4407-1-123-3050-00001A2B3C", name = "Ansekhwa",
+		faction = "Horde", reaction = 4, here = here, services = { svc("One-Handed Maces", "available", 198, 1000) } } end
+	-- the game's best map is the continent itself (no zone found walking up)
+	visit(master(1414))
+	local rec = GloweyGearDB.trainers[3050]
+	T.check(rec and rec.lines[54], "One-Handed Maces (54) kept")
+	T.eq(rec and rec.city, nil, "no city recorded")
+	T.eq(rec and rec.map, nil, "no city map recorded")
+	T.eq(rec and rec.continent, 1414, "the continent still kept")
+	WORLD.map = 1411
+	local value = tipRow("ROGUE", 12, { [173] = true }, 2, "Horde", BILLY)
+	T.eq(value, "Train at a Weapon Master", "no city known: the trainer's title, not 'Train at Kalimdor'")
+	-- a later visit, in Thunder Bluff: the city filled in, the skills kept
+	visit(master(1456))
+	rec = GloweyGearDB.trainers[3050]
+	T.eq(rec.city, "Thunder Bluff", "the later visit names the city"); T.eq(rec.map, 1456, "and its map")
+	T.eq((tipRow("ROGUE", 12, { [173] = true }, 2, "Horde", BILLY)), "Train at Thunder Bluff", "named on the tooltip")
+	-- a record 1.8.0 kept with the continent as its city: no 'Train at Kalimdor' either
+	rec.map, rec.city = 1414, "Kalimdor"
+	T.eq((tipRow("ROGUE", 12, { [173] = true }, 2, "Horde", BILLY)), "Train at a Weapon Master",
+		"an old continent-as-city record: not named")
+	NoGame()
+end)
+
 T.case("several cities: same continent first, then the race's capital; Polearms: level 20, then Undercity and its 1g", function()
 	Game()
 	-- (Short rows carry the fee: "Train at Darnassus · 10s" fits beside the label.)
@@ -1021,7 +1050,7 @@ T.case("several cities: same continent first, then the race's capital; Polearms:
 	-- Horde Polearms: Undercity only; the level 20 gate first
 	boot({ shim = "own" })
 	WORLD.map = 1411; fire("PLAYER_ENTERING_WORLD")
-	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 2, "Horde", POLEARM)), "Train at Level 20", "below 20: the level")
+	T.eq((tipRow("WARRIOR", 12, { [43] = true }, 2, "Horde", POLEARM)), "Train at level 20", "below 20: the level")
 	T.eq((tipRow("WARRIOR", 25, { [43] = true }, 2, "Horde", POLEARM)), "Train at Undercity · 1g",
 		"from 20: Undercity, with the 1g fee (it fits beside the label)")
 	-- a recorded visit wins: a fee read at Undercity's master

@@ -33,7 +33,7 @@
 --   skill   a weapon type the class can train and has not             "Train at Thunder Bluff · 10s"
 --           (no master of the faction known for it: "Train at a Weapon Master"; the fee only
 --           when it fits beside the label)
---           (its skill not taught yet at this level: "Train at Level 20")
+--           (its skill not taught yet at this level: "Train at level 20")
 --   prof    a profession the item asks for and you lack (or too low)  "Needs Engineering (150)"
 --   nil     not gear, or gear the class cannot wear: no row at all.
 -- The bag mark shows for up, better and empty.
@@ -212,7 +212,7 @@ function Marks.Advice(v, minGain)
 		local city, cost
 		if not at and v.trainSub and ns.Trainers then city, cost = ns.Trainers.City(v.trainSub) end
 		if at then
-			text = L["Train at Level %d"]:format(at)
+			text = L["Train at level %d"]:format(at)
 		elseif city then
 			text = L["Train at %s"]:format(city)
 			local money = cost and ns.Text and ns.Text.Money and ns.Text.Money(cost)

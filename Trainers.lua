@@ -190,7 +190,9 @@ local function MapInfo(id)
 	return info
 end
 
--- The player's map, walked up: the city (Zone, 3, or above) and the continent (2). Either may be nil.
+-- The player's map, walked up: the city (the first Zone, 3) and the continent (2). Either may be nil:
+-- with no zone found the city stays empty (never the continent: no "Train at Kalimdor"), and a later
+-- visit fills it in.
 local function Where()
 	local here = type(C_Map) == "table" and call(C_Map.GetBestMapForUnit, "player") or nil
 	local city, continent
@@ -200,14 +202,15 @@ local function Where()
 		local info = MapInfo(id)
 		if not info then break end
 		local kind = Plain(info.mapType)
-		if not city and type(kind) == "number" and kind <= 3 then city = info end
+		if not city and kind == 3 then city = info end
 		if kind == 2 then continent = id break end
 		id = Plain(info.parentMapID)
 	end
-	local cityName = city and Plain(city.name)
+	if not city then return nil, nil, continent end
+	local cityName = Plain(city.name)
 	if type(cityName) ~= "string" or cityName == "" then cityName = call(GetRealZoneText) end
 	if cityName == "" then cityName = nil end
-	return city and Plain(city.mapID) or (city and here) or nil, cityName, continent
+	return Plain(city.mapID) or here, cityName, continent
 end
 Trainers.Where = Where
 
@@ -284,6 +287,9 @@ local continentNow   -- the player's continent, read at each loading screen and 
 
 local function CityName(rec)
 	local info = MapInfo(rec.map)
+	-- (A continent or the world kept as the city by 1.8.0: no city, until a visit records one.)
+	local kind = info and Plain(info.mapType)
+	if type(kind) == "number" and kind < 3 then return nil end
 	local name = info and Plain(info.name)
 	if type(name) == "string" and name ~= "" then return name end
 	return type(rec.city) == "string" and rec.city ~= "" and rec.city or nil

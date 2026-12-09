@@ -27,25 +27,25 @@ Load order is the `.toc`'s.
 
 | File | Purpose | Lines (2026-12-08) | Offline tests |
 |---|---|---|---|
-| `Locales\Locales.lua`, six language files | Text; English key is the fallback (578 keys) | 40 + 6 x 615 (ruRU 623) | `Tools\locales.py` |
+| `Locales\Locales.lua`, six language files | Text; English key is the fallback (593 keys) | 40 + 6 x 631 (ruRU 639) | `Tools\locales.py` |
 | `Data\Weights.lua`, `Data\README.md` | Stat weights, generated; pure table (`Tools\data\gen.py`, `extract.py`, `check.py`, `upstream.json`) | 1105 | `test_data.lua` |
 | `Data\Requirements.lua`, `Data\Speeds.lua`, `Data\BonusArmor.lua`, `Data\Limits.lua` | Client facts, generated from the local export of the game's own tables (`Tools\data\requirements.py`, `speeds.py`, `bonusarmor.py`, `limits.py`): items that need a profession; every weapon's speed and each weapon type's usual one-hand speed; each item's Bonus Armor; items only some classes or races may use | 82, 50, 60, 190 | `test_score.lua`, `test_game.lua`, `test_speed.lua`, `test_stats.lua`, `test_rank.lua`, `test_marks.lua` |
-| `Game.lua` | Every game call the engine makes | 646 | `test_game.lua` |
-| `Stats.lua` | Link to normalized stat record; link identity; effects not counted | 564 | `test_stats.lua` |
-| `Spec.lua` | Data check, spec from talents, weights by level; the player's own weights laid over them (`Spec.Effective`) | 637 | `test_spec.lua`, `test_data.lua` |
-| `Score.lua` | Weighted sum; who can wear what; dual wield | 253 | `test_score.lua` |
-| `Compare.lua` | What a candidate replaces; best of worn and carried; the percent | 701 | `test_compare.lua` |
-| `Rank.lua` | Scoring job in slices; filter, order, group | 841 | `test_rank.lua` |
+| `Game.lua` | Every game call the engine makes | 670 | `test_game.lua` |
+| `Stats.lua` | Link to normalized stat record; link identity; effects not counted | 584 | `test_stats.lua` |
+| `Spec.lua` | Data check, spec from talents, weights by level; the player's own weights laid over them (`Spec.Effective`) | 684 | `test_spec.lua`, `test_data.lua` |
+| `Score.lua` | Weighted sum; who can wear what; dual wield | 288 | `test_score.lua` |
+| `Compare.lua` | What a candidate replaces; best of worn and carried; the percent | 746 | `test_compare.lua` |
+| `Rank.lua` | Scoring job in slices; filter, order, group | 847 | `test_rank.lua` |
 | `Libs/GloweyLib/*.lua` (`ErrorTag`, `Locale`, `Text`, `Host`, `Hub`, `Update`, `Guide`, `Items`, `Settings`, `AH`, `Handover`, `TipFallback`) | GloweyLib, the owner's shared library (its own repo, `.pkgmeta` externals; a junction for local work): the text loader (`ns.L`, `ns.Plural`, `ns.GameText`), money text and the GUID, the waits for item data, the settings reader (`ns.Get`), the Auction House claim list, Daylight UI's Auction House and the house key, the hand-over of Polestar's switches (Overlap.lua), newer-version alert (prefix from the .toc's `X-Glowey-Prefix: GloweyGear`), tours, welcome, What's New, `ns.Pad`, the tooltip fallback. Never edited here | | `test_marks.lua`, `test_tipfallback.lua` |
-| `GearGuide.lua` | This plugin's welcome, tour and What's New | 418 | `test_marks.lua` |
-| `MyWeights.lua` | The player's own stat weights: sparse overrides per class and spec in `GloweyGearDB.weights`, and Custom (one full table per class in `GloweyGearDB.custom`, picked as "Custom" in Spec; Spec.lua "Custom"); the Stat Weights options page (Weights to Edit; a grid of number boxes under headings in one custom row, each with a revert arrow, every stat on Custom; sliders where the host takes no custom rows; Based On / Clear Custom; Revert This Spec / Revert Every Spec) | 1103 | `test_core.lua`, `test_spec.lua` |
-| `Core.lua` | Settings, saved variables, bus, events, who and owned caches, verdicts, `/gear`, registration, options page | 930 | `test_core.lua` |
-| `Trainers.lua` | Weapon masters: the owner's table of which city teaches which weapon skill (seed, 2026-12-08), joined with what each master's window shows (`GloweyGearDB.trainers`); the city and fee for the tooltip's "Train at" row | 380 | `test_marks.lua` |
-| `Marks.lua` | Tooltip row and bag corner mark | 721 | `test_marks.lua` |
-| `Market.lua` | Gear for sale: reads the replicate list, saves it per house | 1521 | `test_market.lua` |
-| `Check.lua` | What a search says since the scan: corrected prices, "none left", the player's purchases, Check Prices | 488 | `test_check.lua` |
-| `Window.lua` | Upgrades for Sale window, docking, controller, hand-off | 2589 | `test_window.lua` |
-| `Advisor.lua` | The Gear Advisor: why each upgrade is one, stat by stat (section 7.4) | 2672 | `test_advisor.lua` |
+| `GearGuide.lua` | This plugin's welcome, tour and What's New | 451 | `test_marks.lua` |
+| `MyWeights.lua` | The player's own stat weights: sparse overrides per class and spec in `GloweyGearDB.weights`, and Custom (one full table per class in `GloweyGearDB.custom`, picked as "Custom" in Spec; Spec.lua "Custom"); the Stat Weights options page (Weights to Edit; a grid of number boxes under headings in one custom row, each with a revert arrow, every stat on Custom; sliders where the host takes no custom rows; Based On / Clear Custom; Revert This Spec / Revert Every Spec) | 1138 | `test_core.lua`, `test_spec.lua` |
+| `Core.lua` | Settings, saved variables, bus, events, who and owned caches, verdicts, `/gear`, registration, options page | 1019 | `test_core.lua` |
+| `Trainers.lua` | Weapon masters: the owner's table of which city teaches which weapon skill (seed, 2026-12-08), joined with what each master's window shows (`GloweyGearDB.trainers`); the city and fee for the tooltip's "Train at" row | 395 | `test_marks.lua` |
+| `Marks.lua` | Tooltip row and bag corner mark | 752 | `test_marks.lua` |
+| `Market.lua` | Gear for sale: reads the replicate list, saves it per house | 1552 | `test_market.lua` |
+| `Check.lua` | What a search says since the scan: corrected prices, "none left", the player's purchases, Check Prices | 491 | `test_check.lua` |
+| `Window.lua` | Upgrades for Sale window, docking, controller, hand-off | 2596 | `test_window.lua` |
+| `Advisor.lua` | The Gear Advisor: why each upgrade is one, stat by stat (section 7.4) | 2925 | `test_advisor.lua` |
 | `Looks.lua` | The Gear Advisor's looks (Advisor Look: Trading Cards, Stat Chips, Classic RPG; Full Details is Advisor.lua's own detail), drawn with Daylight UI's API (Skin, Text, Button, MainButton, Chip, ProgressBar, PaintAccent, Rule, Colors, Accent) or Host.lua's stand-ins; Show the Math opens Advisor.lua's detail for the same pick | 1683 | `test_looks.lua` |
 | `Quest.lua` | Stage 2: the best reward of a quest with a choice, one chat line | 205 | `test_stage2.lua` |
 | `Alert.lua` | Stage 2: one chat line for a new best buy per slot | 139 | `test_stage2.lua` |

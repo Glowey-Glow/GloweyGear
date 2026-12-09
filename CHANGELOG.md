@@ -1,5 +1,10 @@
 # Glowey's Gear
 
+## 1.8.1
+
+- Tooltips: a weapon skill taught later reads "Train at level 20" (lowercase "level", like "Wearable at level 20"). In all six languages.
+- Tooltips: a weapon master visited where the game's map shows no zone keeps the skills but no city, so the row never reads "Train at Kalimdor"; a later visit names the city. A master saved that way by 1.8.0 is not named until then.
+
 ## 1.8.0
 
 - Tooltips: a comparison says "Equipped" instead of naming the slot: "27% worse than Equipped" (was "27% worse than the Back"), "Far better than Equipped", "No better than Equipped". An empty slot still reads "Fills the empty Finger slot". In all six languages.
