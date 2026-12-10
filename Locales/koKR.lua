@@ -513,6 +513,7 @@ L["Tooltip rows compare with %s, not a slot name."] = "툴팁 줄은 부위 이�
 L["Untrained weapon types name the city that teaches them, with the fee."] = "배우지 않은 무기 종류는 가르치는 도시와 비용을 알려 줍니다."
 L["Gray items are no longer suggested; %s brings them back."] = "회색 아이템은 더 이상 추천하지 않습니다. %s로 다시 켭니다."
 L["Bought from %s: its row goes, and the item counts as owned."] = "%s에서 구매: 해당 줄이 사라지고 아이템은 보유한 것으로 칩니다."
+L["%s replaces Dock to the Auction House: %s docks, %s stays where dragged."] = "%s 옵션이 '경매장에 붙이기'를 대신합니다: %s 붙임, %s 끌어 놓은 곳에 유지."
 -- 1.6.0's What's New: its lines and its tour.
 L["Advisor Looks"] = "조언 화면 종류"
 L["%s, %s or %s: gains first, each stat in its own color."] = "%s, %s, %s: 이득 먼저, 능력치마다 고유 색상."

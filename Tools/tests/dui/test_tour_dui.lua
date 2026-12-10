@@ -120,7 +120,12 @@ check("Advisor Look: close() closes the options", not optionsOpen())
 D.Motion.On = function() return true end
 local G = _G.GloweyGearDB and _G.GloweyGearDB.guide
 local function start()
-	Guide.News(true)
+	-- (A player updating from 1.5.x: the notes newer than it, so 1.6.0's tour is among them. The
+	-- Help card's What's New shows only the newest three, and 1.9.0 pushed 1.6.0 out of those.)
+	_G.GloweyGearDB = _G.GloweyGearDB or {}
+	_G.GloweyGearDB.guide = type(_G.GloweyGearDB.guide) == "table" and _G.GloweyGearDB.guide or {}
+	_G.GloweyGearDB.guide.newsSeen = "1.5.0"
+	Guide.News(false)
 	Advance(0.5)
 	-- (Daylight UI's first-run setup window comes back on this fresh profile: the guide waits behind it.)
 	if _G.DaylightUIInstaller then _G.DaylightUIInstaller:Hide() end

@@ -513,6 +513,7 @@ L["Tooltip rows compare with %s, not a slot name."] = "Tooltip-Zeilen vergleiche
 L["Untrained weapon types name the city that teaches them, with the fee."] = "Untrainierte Waffentypen nennen die Stadt, die sie lehrt, mit Gebühr."
 L["Gray items are no longer suggested; %s brings them back."] = "Graue Gegenstände werden nicht mehr vorgeschlagen; %s holt sie zurück."
 L["Bought from %s: its row goes, and the item counts as owned."] = "Gekauft aus %s: die Zeile verschwindet, der Gegenstand zählt als besessen."
+L["%s replaces Dock to the Auction House: %s docks, %s stays where dragged."] = "%s ersetzt „Am Auktionshaus andocken“: %s dockt an, %s bleibt, wo gezogen."
 -- 1.6.0's What's New: its lines and its tour.
 L["Advisor Looks"] = "Ratgeber-Ansichten"
 L["%s, %s or %s: gains first, each stat in its own color."] = "%s, %s oder %s: Gewinne zuerst, jeder Wert in seiner Farbe."

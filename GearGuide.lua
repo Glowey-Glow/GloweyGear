@@ -331,6 +331,13 @@ local function NewsLines180()
 	for k, line in ipairs(lines) do news180[k] = line end
 	return news180
 end
+-- 1.9.0's line (owner decision D7: Window Placement replaced Dock to the Auction House).
+local news190 = {}
+local function NewsLines190()
+	news190[1] = string.format(L["%s replaces Dock to the Auction House: %s docks, %s stays where dragged."],
+		P(L["Window Placement"]), P(L["Snap"]), P(L["Floating"]))
+	return news190
+end
 do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
@@ -339,6 +346,7 @@ do
 		NewsLines()
 		NewsLines170()
 		NewsLines180()
+		NewsLines190()
 	end)
 end
 
@@ -346,6 +354,7 @@ end
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.9.0", lines = NewsLines190() },
 	{ version = "1.8.0", lines = NewsLines180() },
 	{ version = "1.7.0", lines = NewsLines170() },
 	{ version = "1.6.0", tour = { steps = TOUR_160, finished = function()

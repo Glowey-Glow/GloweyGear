@@ -521,6 +521,7 @@ L["Tooltip rows compare with %s, not a slot name."] = "Строки подска
 L["Untrained weapon types name the city that teaches them, with the fee."] = "Для неизученного типа оружия указан город, где ему учат, и цена."
 L["Gray items are no longer suggested; %s brings them back."] = "Серые предметы больше не предлагаются; %s возвращает их."
 L["Bought from %s: its row goes, and the item counts as owned."] = "Куплено из %s: строка исчезает, предмет считается своим."
+L["%s replaces Dock to the Auction House: %s docks, %s stays where dragged."] = "%s заменяет «Прикрепить к аукциону»: %s пристыковывает, %s оставляет, где оставили."
 -- 1.6.0's What's New: its lines and its tour.
 L["Advisor Looks"] = "Виды советника"
 L["%s, %s or %s: gains first, each stat in its own color."] = "%s, %s или %s: сначала прибавки, каждая характеристика своим цветом."

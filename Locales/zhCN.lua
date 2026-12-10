@@ -513,6 +513,7 @@ L["Tooltip rows compare with %s, not a slot name."] = "提示行与%s比较，�
 L["Untrained weapon types name the city that teaches them, with the fee."] = "未学会的武器类型会写出教授它的城市和费用。"
 L["Gray items are no longer suggested; %s brings them back."] = "不再推荐灰色物品；%s可恢复。"
 L["Bought from %s: its row goes, and the item counts as owned."] = "从%s购买后：该行消失，物品算作已拥有。"
+L["%s replaces Dock to the Auction House: %s docks, %s stays where dragged."] = "%s取代“停靠在拍卖行旁”：%s吸附，%s留在拖放处。"
 -- 1.6.0's What's New: its lines and its tour.
 L["Advisor Looks"] = "顾问样式"
 L["%s, %s or %s: gains first, each stat in its own color."] = "%s、%s或%s：先列提升，每项属性用自己的颜色。"
