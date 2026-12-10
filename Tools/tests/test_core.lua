@@ -170,7 +170,7 @@ T.case("login, the spec picker and the saved choice", function()
 	local picker
 	for _, group in ipairs(registered.module.def.options.pages[1].groups) do
 		for _, item in ipairs(group.items) do
-			if item.type == "dropdown" and item.get then picker = item end
+			if item.type == "dropdown" and item.label == "Spec" then picker = item end
 		end
 	end
 	T.eq(picker.get(), "auto", "the row reads Auto")
@@ -514,17 +514,17 @@ T.case("the pickers keep a chosen order, and dim what Daylight UI has switched o
 				end
 				-- (The spec picker's words pile up over the classes this test file logs in as; in the
 				-- game the class never changes. Its order must cover the class's own specs.)
-				if item.get then
+				if item.label == "Spec" then
 					for _, key in ipairs(NS.Spec.List(WORLD.class)) do T.check(listed[key], "Spec: " .. key .. " is in the order") end
 				else
 					for key in pairs(item.values) do T.check(listed[key], tostring(item.label) .. ": the choice " .. tostring(key) .. " is in the order") end
 				end
 				T.check(item.order[1] ~= nil, "not empty")
-				if item.get then T.eq(item.order[1], "auto", "Auto comes first in the spec picker") end
+				if item.label == "Spec" then T.eq(item.order[1], "auto", "Auto comes first in the spec picker") end
 			end
 		end
 	end
-	T.eq(seen, 4, "four pickers (Spec, Best Pick, Advisor Look, Bag Corner)")
+	T.eq(seen, 5, "five pickers (Spec, Best Pick, Window Placement, Advisor Look, Bag Corner)")
 	local rows = {}
 	for _, group in ipairs(registered.module.def.options.pages[1].groups) do
 		for _, item in ipairs(group.items) do
@@ -1054,6 +1054,65 @@ T.case("saved data: version 2 becomes 3, and a class with spec edits gets a Cust
 	T.eq(NS.DB().custom.WARRIOR.base, "ARMS", "a tie goes to the first spec in the data's order")
 	GloweyGearDB = nil
 	NS.DB()
+end)
+
+-- 1.9.0 (owner decision D7): "Dock to the Auction House" is now Window Placement, the same dropdown
+-- and words as Glowey's Recipes' (Snap / Floating, Snap first and the default). A profile that never
+-- picked one reads its old dock switch (off = Floating); nothing is written for it at login.
+T.case("Window Placement: the dropdown that replaced Dock to the Auction House, carried over once", function()
+	local row, group, oldDock
+	for _, g in ipairs(registered.module.def.options.pages[1].groups) do
+		for _, item in ipairs(g.items) do
+			if item.label == "Window Placement" then row, group = item, g end
+			if item.key == "dock" or item.label == "Dock to the Auction House" then oldDock = item end
+		end
+	end
+	T.check(row ~= nil, "a Window Placement row on Gear's first page")
+	T.eq(oldDock, nil, "no Dock to the Auction House toggle any more")
+	T.eq(group and group.label, "Upgrades for Sale", "in the Upgrades for Sale group")
+	T.eq(row.type, "dropdown", "a dropdown")
+	T.eq(row.values.snap, "Snap", "Snap"); T.eq(row.values.float, "Floating", "Floating")
+	T.eq(table.concat(row.order, ","), "snap,float", "Snap first")
+	T.eq(row.default(), "snap", "Snap by default")
+	T.eq(row.hidden, nil, "never hidden (standalone too)")
+	T.eq(row.desc, "Snap: moves beside game windows. Floating: stays where dragged.", "its description")
+	T.check(#row.desc <= 70, "one line")
+	T.eq(row.disabled(function(k) if k == "enabled" then return false end end), true, "grayed with Gear Advice off")
+	T.eq(row.disabled(function() return nil end), false, "and live with it on")
+	local old = {}
+	for k, v in pairs(settings) do old[k] = v end
+	local function changed(path) dui("SettingChanged", "GloweyGear", path) end
+	for k in pairs(settings) do settings[k] = nil end
+	changed("winPlace")
+	T.eq(NS.Placement(), "snap", "nothing saved: Snap"); T.eq(row.get(), "snap", "the row reads Snap")
+	settings.dock = true; changed("dock")
+	T.eq(NS.Placement(), "snap", "an old profile with docking on: Snap"); T.eq(NS.Snaps(), true, "it snaps")
+	settings.dock = false; changed("dock")
+	T.eq(NS.Placement(), "float", "an old profile with docking off reads Floating"); T.eq(row.get(), "float", "so does the row")
+	T.eq(NS.Snaps(), false, "and does not snap")
+	-- login writes nothing (Daylight UI's Set at login would keep a profile its setup guide has not
+	-- saved: DaylightUI DB.lua:1135-1143)
+	local wrote = {}
+	DaylightUI.Set = function(_, scope, path, value)
+		if scope ~= "GloweyGear" then return false end
+		wrote[#wrote + 1] = path
+		settings[path] = value
+		changed(path)
+		return true
+	end
+	dui("Login")
+	T.eq(#wrote, 0, "nothing written at login"); T.eq(settings.winPlace, nil, "the old switch still answers")
+	-- the player's pick is saved and wins over the old switch from then on
+	T.eq(row.set("snap"), nil, "the row writes a choice"); T.eq(settings.winPlace, "snap", "Snap saved")
+	T.eq(NS.Placement(), "snap", "it wins over the old switch (still off)")
+	T.eq(row.set("float"), nil, "Floating"); T.eq(settings.winPlace, "float", "saved")
+	settings.dock = true; changed("dock")
+	T.eq(NS.Placement(), "float", "the old switch is never read again")
+	T.eq(row.set("bogus"), false, "a choice it does not list is refused"); T.eq(settings.winPlace, "float", "nothing written")
+	DaylightUI.Set = nil
+	for k in pairs(settings) do settings[k] = nil end
+	for k, v in pairs(old) do settings[k] = v end
+	changed("winPlace")
 end)
 
 return T.done()

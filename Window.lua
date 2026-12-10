@@ -26,7 +26,7 @@
 -- one row per slot with the best pick for sale, the alternatives under the row that was
 -- clicked, and a footer with the two controls that matter while shopping (Max Price, Best
 -- Pick: the same settings as the options page). While Daylight UI's Auction House window (or,
--- without it, the game's own) is up and Dock to the Auction House is on, it sits flush against
+-- without it, the game's own) is up and Window Placement is Snap, it sits flush against
 -- that window's right edge sharing one border line (the left one when the right has no room), the
 -- window's full height, and follows it; a small tab at that corner folds it away, and it folds by
 -- itself where it would cover another window (GloweyLib's Dock.lua: "Place" below). Anywhere else /gear opens it as a window of its own that is dragged by
@@ -917,8 +917,8 @@ Window.RearrangeSoon = RearrangeSoon
 ns.On("Setting", function(path)
 	if path == "maxPrice" or path == "maxSpend" or path == "minGain" or path == "mode" then
 		RearrangeSoon()
-	elseif path == "dock" then
-		Place()
+	elseif path == "winPlace" then
+		Window.PlacementChanged()
 	elseif path == "bestArmor" or path == "includePoor" or path == "enabled" then
 		Dirty(true)
 	end
@@ -2363,7 +2363,7 @@ local function Build()
 	-- docked() true): it takes the Auction House window's own (Place).
 	HostCall("Window", f, {
 		close = function() if S.mode == "free" and not S.loose then Window.Close() end end,
-		room = function() return S.dockK == nil end,
+		room = function() return S.dockK == nil and ns.Snaps() end,
 	})
 	HostCall("Scaled", f, {
 		own = function() return S.dockK or 1 end,
@@ -2430,7 +2430,7 @@ local function Apply(res)
 	if not f then return end
 	local tab = Window.tab
 	local saved = Saved()
-	local dock = ns.Get("dock") ~= false
+	local dock = ns.Snaps()
 	local mode = res.mode
 	-- (Its tab pressed while folded for want of room: loose, until there is room again.)
 	if mode == "tab" and res.forced and S.popped then mode = "loose" end
@@ -2496,13 +2496,30 @@ local function Apply(res)
 end
 Window.Apply = Apply
 
+-- Window Placement switched (Core.lua's ns.Placement). Floating while docked: the window stays out,
+-- on its own at its saved spot (the player was looking at it), and no longer beside the Auction
+-- House. Snap with the Auction House open: docked again. Either way Daylight UI's window room asks
+-- room() again (Host.Moved), so a free window joins it (Snap) or leaves it (Floating) at once.
+function Window.PlacementChanged()
+	local f = Window.frame
+	if not f then return end
+	if not ns.Snaps() and S.mode == "docked" and f:IsShown() then S.free = true end
+	Place()
+	if f:IsShown() then HostCall("Moved", f) end
+end
+
 -- Places the window and its tab: the dock works it out again now and calls Apply (no dock: the
 -- window on its own, the offline tests' load).
 Place = function()
 	if not Window.frame then return end
 	local Dk = DockLib()
 	if Dk and pane then
+		local before = pane.res
 		Dk.Run("ah", true)
+		-- (A pane the dock leaves out (Floating, or DaylightMogul's window up) hears "none" only when
+		-- its answer changes (GloweyLib Dock.lua D.Run: `not p.res or p.res.mode ~= "none"`), so
+		-- /gear opening or closing it with the Auction House up is applied here.)
+		if pane.res == before and type(before) == "table" and before.mode == "none" then Apply(before) end
 	else
 		Apply({ mode = "none" })
 	end
@@ -2514,7 +2531,7 @@ JoinDock = function(f, tab)
 	if not Dk or pane then return end
 	pane = Dk.Pane("ah", {
 		id = "gear", frame = f, tab = tab, width = WIDTH, order = 10, sides = { "right", "left" },
-		want = function() return ns.Get("dock") ~= false end,
+		want = function() return ns.Snaps() end,
 		folded = function() return Saved().folded == true end,
 		-- (DaylightMogul's window is not docked to, as before: Recipes' strip still is.)
 		accept = function(_, which) return which ~= "mogul" end,
@@ -2550,7 +2567,7 @@ pcall(watch.RegisterEvent, watch, "PLAYER_REGEN_ENABLED")
 -- =============================================================================================
 function Window.Open()
 	if not Build() then return false end
-	if DockHost() and ns.Get("dock") ~= false then
+	if DockHost() and ns.Snaps() then
 		Saved().folded = nil
 	else
 		S.free = true

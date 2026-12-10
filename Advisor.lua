@@ -2225,6 +2225,10 @@ local function PadWire(frame, close)
 	if P and P.Follow then P.Follow(frame, function() Advisor.Close() end) end
 end
 
+-- Whether our own window takes part in Daylight UI's window room (Host.Window's room()): with
+-- Window Placement on Snap, as Upgrades for Sale on its own; on Floating it stays where dragged.
+function Advisor.InRoom() return ns.Snaps() end
+
 local function BuildPanel()
 	if V.panel then return V.panel end
 	if type(API.Skin) ~= "function" or type(API.Close) ~= "function" then return nil end
@@ -2252,7 +2256,8 @@ local function BuildPanel()
 	p:SetScript("OnHide", function() Advisor.PaintSideTab() end)
 	PadWire(p, p.close)
 	-- Escape, the open and close sounds and fade, and Daylight UI's window room.
-	HostCall("Window", p, { close = function() Advisor.Close() end, room = function() return true end })
+	-- (Window Placement: Floating keeps it out of the room, where dragged, as Upgrades for Sale.)
+	HostCall("Window", p, { close = function() Advisor.Close() end, room = Advisor.InRoom })
 	-- (Daylight UI's global scale, as its own windows take it.)
 	HostCall("Scaled", p, { own = 1, docked = function() return false end })
 	V.panel = p
@@ -2878,6 +2883,8 @@ local function TabChanged()
 end
 ns.On("Setting", function(path)
 	if path == "advisorTab" or path == "enabled" then TabChanged() end
+	-- (Window Placement switched: its own window joins or leaves Daylight UI's window room now.)
+	if path == "winPlace" and V.panel and V.panel:IsShown() then HostCall("Moved", V.panel) end
 	Advisor.Dirty()
 end)
 

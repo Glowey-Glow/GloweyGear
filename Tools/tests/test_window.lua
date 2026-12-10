@@ -973,11 +973,44 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.check(f:IsShown() and Window.S.mode == "docked", "docked: Escape is not ours")
 	T.eq(GloweyGearDB.window.folded, nil, "and folds nothing")
 
-	-- docking switched off: not shown by itself
-	w.set("dock", false)
-	T.eq(Window.S.mode, "hidden", "docking off: away"); T.check(not f:IsShown() and not tab:IsShown(), "window and tab")
-	w.set("dock", true)
-	T.eq(Window.S.mode, "docked", "docking on: back")
+	-- Window Placement (1.9.0, owner decision D7; replaces Dock to the Auction House). Floating while
+	-- docked: out on its own (the player was looking at it), at its own spot, off the host, out of
+	-- Daylight UI's window room, and the room told at once
+	local movedBefore = hosted.moved or 0
+	w.set("winPlace", "float")
+	T.eq(Window.S.mode, "free", "Floating: out on its own, still shown")
+	T.check(f:IsShown() and not tab:IsShown(), "the window shown, no tab")
+	T.eq(f:GetParent(), screen, "no longer the Auction House window's child")
+	T.check(f.points[1][2] == screen, "placed on the screen, not on the host")
+	T.eq(hosted[f].room(), false, "Floating: not in Daylight UI's window room (it stays where dragged)")
+	T.check((hosted.moved or 0) > movedBefore, "the window room is told")
+	-- the Auction House window dragged, resized, slid: a floating window stays where it is
+	local spot = { unpack(f.points[1]) }
+	host.rect = { 900, 1860, 900 }
+	host.scripts.OnDragStop(host)
+	host.scripts.OnSizeChanged(host)
+	room.Lay(); w.advance(0.3)
+	T.eq(Window.S.mode, "free", "Floating: never docked again by the host moving")
+	T.check(f.points[1][2] == spot[2] and f.points[1][4] == spot[4] and f.points[1][5] == spot[5], "nor moved")
+	host.rect = { 16, 976, 900 }
+	host.scripts.OnDragStop(host)
+	-- closed on Floating: the Auction House does not bring it back by itself
+	f.close:Click()
+	T.eq(Window.S.mode, "hidden", "Floating, closed: away"); T.check(not f:IsShown() and not tab:IsShown(), "window and tab")
+	host.scripts.OnDragStop(host)
+	T.eq(Window.S.mode, "hidden", "and stays away")
+	-- /gear with the Auction House up on Floating: out on its own, and put away again (Dock says
+	-- "none" to a pane it does not place only when its answer changes; 1.8.1 with docking off did
+	-- nothing here)
+	Window.Toggle()
+	T.eq(Window.S.mode, "free", "/gear on Floating, Auction House open: on its own"); T.check(f:IsShown() and not tab:IsShown(), "shown, no tab")
+	T.eq(f:GetParent(), screen, "on the screen")
+	Window.Toggle()
+	T.eq(Window.S.mode, "hidden", "/gear again: away"); T.check(not f:IsShown(), "hidden")
+	-- Snap again with the Auction House open: docked beside it
+	w.set("winPlace", "snap")
+	T.eq(Window.S.mode, "docked", "Snap: docked again"); T.eq(f:GetParent(), host, "the host's child again")
+	T.eq(hosted[f].room(), false, "docked: not in the window room")
 
 	-- the Auction House closes: gone with it; /gear then opens it on its own, where it is dragged to
 	host.shown = false
@@ -987,6 +1020,11 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(Window.S.mode, "hidden", "gone with the Auction House"); T.check(not f:IsShown() and not tab:IsShown(), "window and tab")
 	Window.Toggle()
 	T.eq(Window.S.mode, "free", "/gear: on its own"); T.eq(f.padSecond, nil, "taking the controller's cursor")
+	T.eq(hosted[f].room(), true, "Snap, on its own: in Daylight UI's window room")
+	w.set("winPlace", "float")
+	T.eq(hosted[f].room(), false, "Floating, on its own: out of it")
+	T.eq(Window.S.mode, "free", "and still out")
+	w.set("winPlace", nil)
 	hosted[f].close()
 	T.check(not f:IsShown() and Window.S.free == false, "on its own: Escape closes it")
 	Window.Toggle()

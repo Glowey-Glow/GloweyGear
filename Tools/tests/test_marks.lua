@@ -510,7 +510,7 @@ T.case("what refreshes, and that a burst is one repaint", function()
 	T.eq(bags.repaints, n, "with the plugin off the bags are left alone")
 	set("enabled", nil); tick()
 	n = bags.repaints
-	for _, path in ipairs({ "maxPrice", "mode", "dock" }) do
+	for _, path in ipairs({ "maxPrice", "mode", "winPlace" }) do
 		set(path, settings[path])
 		tick()
 		T.eq(bags.repaints, n, path .. " is not ours: nothing")

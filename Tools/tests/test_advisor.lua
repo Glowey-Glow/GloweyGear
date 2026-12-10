@@ -1810,4 +1810,30 @@ T.case("the advisor never sits over Upgrades for Sale or another open window", f
 	screen.height = nil
 end)
 
+-- 1.9.0 (owner decision D7): Window Placement covers Gear's own Advisor window too. Snap: in Daylight
+-- UI's window room, as before; Floating: out of it, staying where dragged, as Upgrades for Sale does.
+-- Switching tells the room at once (Host.Moved), so a shown window leaves or joins it then.
+T.case("Window Placement: the advisor's own window leaves Daylight UI's window room on Floating", function()
+	T.eq(type(Advisor.InRoom), "function", "the room question Host.Window is given")
+	T.eq(Advisor.InRoom(), true, "Snap (the default): in the window room")
+	local moved = 0
+	local oldHost = NS.Host
+	NS.Host = { Moved = function(f) if f and f.name == "GloweyGearAdvisor" then moved = moved + 1 end end }
+	w.set("advisorTab", false)
+	Advisor.Open()
+	local panel
+	for _, fr in ipairs(w.frames_) do if fr.name == "GloweyGearAdvisor" then panel = fr end end
+	T.check(panel ~= nil and panel:IsShown(), "its own window is up")
+	w.set("winPlace", "float")
+	T.eq(Advisor.InRoom(), false, "Floating: out of the window room")
+	T.eq(moved, 1, "the room is told at once, while it is shown")
+	w.set("winPlace", "snap")
+	T.eq(Advisor.InRoom(), true, "Snap again: back in it")
+	T.eq(moved, 2, "told again")
+	Advisor.Close()
+	NS.Host = oldHost
+	w.set("winPlace", nil)
+	w.set("advisorTab", true)
+end)
+
 return T.done()

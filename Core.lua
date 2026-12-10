@@ -148,7 +148,9 @@ local DEFAULTS = {
 	-- item level bottom left and the equipment-set mark top right (DaylightUI_Bags\Items.lua:499-500,
 	-- :686-696 in Daylight UI 2.1.2);
 	-- bottom right holds only stack counts, which gear never has.
-	dock = true,            -- (second half) the window docks to the Auction House window
+	dock = true,            -- (until 1.9.0) "Dock to the Auction House"; read only to carry it into
+	-- winPlace (ns.Placement). winPlace ("snap" | "float") has no default here: unset, the
+	-- profile's old dock answers for it
 	questPick = true,       -- (stage 2) a chat line naming the best reward of a quest with a choice
 	questSell = false,      -- (stage 2) with no upgrade among them, which sells for most. Off: Daylight UI's
 	-- quest window already marks that reward with a coin (DaylightUI\Npc\Window.lua:32, :292)
@@ -698,6 +700,21 @@ local function CarryArrow()
 end
 ns.CarryArrow = CarryArrow
 
+-- Window Placement (1.9.0): "snap" (Upgrades for Sale docks beside the Auction House; Gear's
+-- windows are in Daylight UI's window room) or "float" (they stay where dragged, out of the room).
+-- Carried over from "Dock to the Auction House" once, per profile, by reading: a profile with no
+-- Window Placement of its own answers with its old dock switch (off = Floating) until the player
+-- picks one, which is then saved and the old switch is never read again. Nothing is written at
+-- login: any Daylight UI Set then keeps a profile its setup guide has not saved yet
+-- (DaylightUI DB.lua:1135-1143, DB.Keep fires ProfileKept), and every profile, not only the one up
+-- at login, is carried this way.
+function ns.Placement()
+	local v = ns.Get("winPlace")
+	if v == "snap" or v == "float" then return v end
+	return ns.Get("dock") == false and "float" or "snap"
+end
+function ns.Snaps() return ns.Placement() ~= "float" end
+
 me.On("Login", function()
 	ns.DB()
 	CarryArrow()
@@ -835,6 +852,8 @@ end)
 -- Options and registration
 -- ---------------------------------------------------------------------------------------------
 local MODES = { perGold = L["Most per Gold"], biggest = L["Biggest Gain"] }
+-- (Window Placement: the same words as Glowey's Recipes'.)
+local PLACEMENTS = { snap = L["Snap"], float = L["Floating"] }
 -- (The Gear Advisor's looks: Advisor.LookNames says the same words.)
 local ADVISOR_LOOKS = { cards = L["Trading Cards"], chips = L["Stat Chips"], rpg = L["Classic RPG"] }
 local CORNERS = { top_left = L["Top Left"], top_right = L["Top Right"], bottom_left = L["Bottom Left"],
@@ -915,8 +934,17 @@ local pages = {
 			{ type = "dropdown", key = "mode", label = L["Best Pick"], values = MODES, order = { "perGold", "biggest" },
 			  desc = L["Most per Gold: most gain per gold. Biggest Gain: most gain under the max price."],
 			  disabled = Off },
-			{ type = "toggle", key = "dock", label = L["Dock to the Auction House"],
-			  desc = L["Upgrades for Sale sits beside the open Auction House."], disabled = Off },
+			-- (1.9.0: Window Placement, the same row as Glowey's Recipes'. Over winPlace with get/set, so
+			-- a profile that never picked one reads its old "Dock to the Auction House": ns.Placement.)
+			{ type = "dropdown", label = L["Window Placement"], values = PLACEMENTS, order = { "snap", "float" },
+			  alsoKeys = { "winPlace" },   -- (Daylight UI's search and jumps find the row by its key)
+			  desc = L["Snap: moves beside game windows. Floating: stays where dragged."],
+			  get = function() return ns.Placement() end,
+			  set = function(value)
+				if value ~= "snap" and value ~= "float" then return false end
+				ns.SetSetting("winPlace", value)
+			  end,
+			  default = function() return "snap" end, disabled = Off },
 			{ type = "toggle", key = "alert", label = L["Chat Alert"],
 			  desc = L["A chat line when a slot has a better buy than last scan."], disabled = Off },
 		} },
