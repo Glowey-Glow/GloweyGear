@@ -1,4 +1,5 @@
 -- mods: Tooltip,AuctionHouse
+-- geometry: real
 -- luacheck: ignore 111 112 113 121 122 131 142 143 (the game stand-in's globals, set and read here)
 -- Window Placement (1.9.0, owner decision D7: Gear's "Dock to the Auction House" became the same
 -- Snap / Floating dropdown as Glowey's Recipes') on Daylight UI's REAL options window and its REAL
@@ -76,11 +77,21 @@ check("Floating: out on its own, shown", W.S.mode == "free" and f:IsVisible(), t
 check("under UIParent, off the Auction House window", f:GetParent() == UIParent)
 check("Floating: not in Daylight UI's window room", not f.room, tostring(f.room))
 local l0, t0 = f:GetLeft(), f:GetTop()
+-- Another window-room window opens right on top of it (real geometry, so Room.Lay really slides
+-- every older window it knows): Floating, Upgrades for Sale is not one of them and stays put.
 local R = D.Win and D.Win.Room
-if R and R.Lay then pcall(R.Lay) end
+local other = CreateFrame("Frame", nil, UIParent)
+other:SetSize(f:GetWidth(), f:GetHeight())
+other:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l0, t0)
+other.room = true
+other:Show()
+local opened = R and R.Opened and pcall(R.Opened, other)
 Advance(1)
-check("the window room laid out again: it stays where it is", f:GetLeft() == l0 and f:GetTop() == t0,
+check("another window opens on top of it: it stays where it is", opened and f:GetLeft() == l0 and f:GetTop() == t0,
 	tostring(l0) .. "," .. tostring(t0) .. " -> " .. tostring(f:GetLeft()) .. "," .. tostring(f:GetTop()))
+if R and R.Closed then pcall(R.Closed, other) end
+other:Hide()
+Advance(1)
 W.Toggle()
 Advance(0.5)
 check("/gear puts it away with the Auction House open", W.S.mode == "hidden" and not f:IsVisible(), tostring(W.S.mode))
