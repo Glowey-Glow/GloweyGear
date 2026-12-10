@@ -149,8 +149,10 @@ local DEFAULTS = {
 	-- :686-696 in Daylight UI 2.1.2);
 	-- bottom right holds only stack counts, which gear never has.
 	dock = true,            -- (until 1.9.0) "Dock to the Auction House"; read only to carry it into
-	-- winPlace (ns.Placement). winPlace ("snap" | "float") has no default here: unset, the
-	-- profile's old dock answers for it
+	-- winPlace (ns.Placement, MigratePlacement)
+	winPlace = "",          -- Window Placement: "snap" | "float"; "" = not picked yet (the profile's old
+	-- dock answers for it). Kept in DEFAULTS so GloweyLib Host.lua's Mirror and TakeIn, which copy
+	-- only keys the defaults have, carry the choice between Daylight UI and Gear's own copy
 	questPick = true,       -- (stage 2) a chat line naming the best reward of a quest with a choice
 	questSell = false,      -- (stage 2) with no upgrade among them, which sells for most. Off: Daylight UI's
 	-- quest window already marks that reward with a coin (DaylightUI\Npc\Window.lua:32, :292)
@@ -702,12 +704,8 @@ ns.CarryArrow = CarryArrow
 
 -- Window Placement (1.9.0): "snap" (Upgrades for Sale docks beside the Auction House; Gear's
 -- windows are in Daylight UI's window room) or "float" (they stay where dragged, out of the room).
--- Carried over from "Dock to the Auction House" once, per profile, by reading: a profile with no
--- Window Placement of its own answers with its old dock switch (off = Floating) until the player
--- picks one, which is then saved and the old switch is never read again. Nothing is written at
--- login: any Daylight UI Set then keeps a profile its setup guide has not saved yet
--- (DaylightUI DB.lua:1135-1143, DB.Keep fires ProfileKept), and every profile, not only the one up
--- at login, is carried this way.
+-- A profile with no Window Placement of its own ("") answers with its old dock switch (off =
+-- Floating).
 function ns.Placement()
 	local v = ns.Get("winPlace")
 	if v == "snap" or v == "float" then return v end
@@ -715,9 +713,24 @@ function ns.Placement()
 end
 function ns.Snaps() return ns.Placement() ~= "float" end
 
+-- "Dock to the Auction House" carried into Window Placement once, at login: a profile that turned
+-- docking off and has no Window Placement yet is written Floating. Only then: a profile on the old
+-- default (docked) already reads Snap, and writing it would make Daylight UI keep a profile its
+-- setup guide has not saved yet (DaylightUI DB.lua:1135-1143, DB.Keep); a dock switched off is a
+-- change the player made, so that profile is already kept. Once written, the old switch is never
+-- read again for it. True when it wrote.
+local function MigratePlacement()
+	local v = ns.Get("winPlace")
+	if v == "snap" or v == "float" then return false end
+	if ns.Get("dock") ~= false then return false end
+	return ns.SetSetting("winPlace", "float") == true
+end
+ns.MigratePlacement = MigratePlacement
+
 me.On("Login", function()
 	ns.DB()
 	CarryArrow()
+	MigratePlacement()
 	SpecNames()
 	ns.ReadHitMod()
 	WhoChanged()
@@ -935,9 +948,13 @@ local pages = {
 			  desc = L["Most per Gold: most gain per gold. Biggest Gain: most gain under the max price."],
 			  disabled = Off },
 			-- (1.9.0: Window Placement, the same row as Glowey's Recipes'. Over winPlace with get/set, so
-			-- a profile that never picked one reads its old "Dock to the Auction House": ns.Placement.)
+			-- a profile that never picked one ("") reads its old "Dock to the Auction House":
+			-- ns.Placement. saves and the "scope:key" alsoKeys are what Daylight UI gives a keyed plugin
+			-- row (DaylightUI API.lua pluginRow); a get/set row names them itself (Options/Registry.lua
+			-- Options.Saves), so Options.FindRow, API.SettingRows and jumps find it. The bare key is
+			-- for the page's own Find.)
 			{ type = "dropdown", label = L["Window Placement"], values = PLACEMENTS, order = { "snap", "float" },
-			  alsoKeys = { "winPlace" },   -- (Daylight UI's search and jumps find the row by its key)
+			  saves = { ADDON, "winPlace" }, alsoKeys = { ADDON .. ":winPlace", "winPlace" },
 			  desc = L["Snap: moves beside game windows. Floating: stays where dragged."],
 			  get = function() return ns.Placement() end,
 			  set = function(value)

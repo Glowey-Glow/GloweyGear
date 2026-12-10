@@ -59,7 +59,9 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
     m = re.match(r"--\s*mods:\s*([\w,]+)", src)
     mods = tuple(m.group(1).split(",")) if m else MODS
     # (A test's "-- addons: A,B" line: our own other addons loaded after this one, from E:/daylight/<A>;
-    # "-- geometry: real": the harness works out where frames stand from their anchors, REAL_GEOMETRY.)
+    # "-- geometry: real": the harness works out where frames stand from their anchors, REAL_GEOMETRY;
+    # "-- seed: <Lua>" lines: saved variables as the game would have read them from disk, run before
+    # any addon loads, e.g. GloweyGearSettings made without Daylight UI.)
     a = re.search(r"^--\s*addons:\s*([\w,]+)", src, re.M)
     extra = tuple(a.group(1).split(",")) if a else ()
     L = l51.LuaRuntime(unpack_returned_tuples=True)
@@ -69,6 +71,8 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
         L.execute("REAL_GEOMETRY = true")
     comp(text(os.path.join(HARNESS, "wow.lua")), "@wow.lua")()
     comp(text(os.path.join(HERE, "stand_in.lua")), "@stand_in.lua")()
+    for seed in re.findall(r"^--\s*seed:\s*(.+)$", src, re.M):
+        comp(seed, "@seed")()
     files = []
     for d in sorted(os.listdir(ADDONS)):
         if d.startswith("DaylightUI"):

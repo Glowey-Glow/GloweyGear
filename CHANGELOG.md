@@ -2,9 +2,9 @@
 
 ## 1.9.0
 
-- Upgrades for Sale: Dock to the Auction House is now Window Placement (Gear Advice page, Upgrades for Sale), the same choice as Glowey's Recipes: Snap docks Upgrades for Sale beside the Auction House, as before; Floating leaves Gear's windows where they were dragged. Each profile keeps its old choice: docking off reads as Floating.
+- Upgrades for Sale: Dock to the Auction House is now Window Placement (Gear Advice page, Upgrades for Sale), the same choice as Glowey's Recipes: Snap docks Upgrades for Sale beside the Auction House, as before; Floating leaves Gear's windows where they were dragged. Each profile keeps its old choice: docking off becomes Floating. The choice is kept with or without Daylight UI.
 - Floating: Upgrades for Sale and the Gear Advisor's own window stay out of Daylight UI's window room, so other windows no longer slide them aside. Switching to Floating while Upgrades for Sale is docked puts it back at its own spot.
-- Fixed: with docking off (now Floating), /gear and the window's X did nothing while the Auction House was open.
+- Fixed: /gear and the window's X did nothing while the Auction House was open with docking off (now Floating) or with Daylight Mogul's Auction House window up.
 - Uses GloweyLib v1.4.0.
 
 ## 1.8.1

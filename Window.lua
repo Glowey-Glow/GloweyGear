@@ -2504,8 +2504,10 @@ function Window.PlacementChanged()
 	local f = Window.frame
 	if not f then return end
 	if not ns.Snaps() and S.mode == "docked" and f:IsShown() then S.free = true end
+	local docked = S.wasDocked
 	Place()
-	if f:IsShown() then HostCall("Moved", f) end
+	-- (Apply has told the room already when the window docked or undocked: once is enough.)
+	if f:IsShown() and S.wasDocked == docked then HostCall("Moved", f) end
 end
 
 -- Places the window and its tab: the dock works it out again now and calls Apply (no dock: the

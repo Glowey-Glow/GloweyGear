@@ -1058,7 +1058,10 @@ end)
 
 -- 1.9.0 (owner decision D7): "Dock to the Auction House" is now Window Placement, the same dropdown
 -- and words as Glowey's Recipes' (Snap / Floating, Snap first and the default). A profile that never
--- picked one reads its old dock switch (off = Floating); nothing is written for it at login.
+-- picked one ("") reads its old dock switch (off = Floating); at login a profile with docking off
+-- and no pick is written Floating once (a docked one writes nothing: DaylightUI DB.lua:1135-1143).
+-- winPlace is in DEFAULTS so GloweyLib Host.lua's Mirror / TakeIn carry it (they copy only keys the
+-- defaults have), and the get/set row names what it saves, as Daylight UI does for a keyed row.
 T.case("Window Placement: the dropdown that replaced Dock to the Auction House, carried over once", function()
 	local row, group, oldDock
 	for _, g in ipairs(registered.module.def.options.pages[1].groups) do
@@ -1079,6 +1082,15 @@ T.case("Window Placement: the dropdown that replaced Dock to the Auction House, 
 	T.check(#row.desc <= 70, "one line")
 	T.eq(row.disabled(function(k) if k == "enabled" then return false end end), true, "grayed with Gear Advice off")
 	T.eq(row.disabled(function() return nil end), false, "and live with it on")
+	T.eq(NS.DEFAULTS.winPlace, "", "winPlace has a default (\"\": not picked), so Host's Mirror and TakeIn carry it")
+	T.eq(type(row.saves) == "table" and (row.saves[1] .. ":" .. row.saves[2]), "GloweyGear:winPlace",
+		"saves = { scope, key }: Options.FindRow / API.SettingRows find the row")
+	local hasScoped, hasBare = false, false
+	for _, k in ipairs(row.alsoKeys or {}) do
+		if k == "GloweyGear:winPlace" then hasScoped = true end
+		if k == "winPlace" then hasBare = true end
+	end
+	T.check(hasScoped, "found by \"GloweyGear:winPlace\" for a jump"); T.check(hasBare, "and by its key on the page")
 	local old = {}
 	for k, v in pairs(settings) do old[k] = v end
 	local function changed(path) dui("SettingChanged", "GloweyGear", path) end
@@ -1087,11 +1099,11 @@ T.case("Window Placement: the dropdown that replaced Dock to the Auction House, 
 	T.eq(NS.Placement(), "snap", "nothing saved: Snap"); T.eq(row.get(), "snap", "the row reads Snap")
 	settings.dock = true; changed("dock")
 	T.eq(NS.Placement(), "snap", "an old profile with docking on: Snap"); T.eq(NS.Snaps(), true, "it snaps")
+	settings.winPlace = ""; changed("winPlace")
+	T.eq(NS.Placement(), "snap", "not picked (\"\"), docking on: Snap")
 	settings.dock = false; changed("dock")
 	T.eq(NS.Placement(), "float", "an old profile with docking off reads Floating"); T.eq(row.get(), "float", "so does the row")
 	T.eq(NS.Snaps(), false, "and does not snap")
-	-- login writes nothing (Daylight UI's Set at login would keep a profile its setup guide has not
-	-- saved: DaylightUI DB.lua:1135-1143)
 	local wrote = {}
 	DaylightUI.Set = function(_, scope, path, value)
 		if scope ~= "GloweyGear" then return false end
@@ -1100,8 +1112,25 @@ T.case("Window Placement: the dropdown that replaced Dock to the Auction House, 
 		changed(path)
 		return true
 	end
+	-- login: docking off, nothing picked -> Floating written, once
 	dui("Login")
-	T.eq(#wrote, 0, "nothing written at login"); T.eq(settings.winPlace, nil, "the old switch still answers")
+	T.eq(table.concat(wrote, ","), "winPlace", "docking off: Window Placement written at login")
+	T.eq(settings.winPlace, "float", "as Floating")
+	dui("Login")
+	T.eq(#wrote, 1, "once: the next login writes nothing")
+	-- login: docking on (the old default), nothing picked -> nothing written (Daylight UI's Set at
+	-- login would keep a profile its setup guide has not saved: DaylightUI DB.lua:1135-1143)
+	settings.winPlace = ""; settings.dock = true; changed("dock")
+	dui("Login")
+	T.eq(#wrote, 1, "docking on: nothing written at login"); T.eq(NS.Placement(), "snap", "it reads Snap")
+	settings.winPlace = nil; changed("winPlace")
+	dui("Login")
+	T.eq(#wrote, 1, "nothing saved at all: nothing written")
+	-- a pick already made is never overwritten by the old switch
+	settings.winPlace = "snap"; settings.dock = false; changed("dock")
+	dui("Login")
+	T.eq(#wrote, 1, "Snap picked, docking off: nothing written"); T.eq(NS.Placement(), "snap", "Snap stays")
+	settings.winPlace = nil; settings.dock = false; changed("winPlace")
 	-- the player's pick is saved and wins over the old switch from then on
 	T.eq(row.set("snap"), nil, "the row writes a choice"); T.eq(settings.winPlace, "snap", "Snap saved")
 	T.eq(NS.Placement(), "snap", "it wins over the old switch (still off)")

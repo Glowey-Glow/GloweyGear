@@ -983,7 +983,7 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	T.eq(f:GetParent(), screen, "no longer the Auction House window's child")
 	T.check(f.points[1][2] == screen, "placed on the screen, not on the host")
 	T.eq(hosted[f].room(), false, "Floating: not in Daylight UI's window room (it stays where dragged)")
-	T.check((hosted.moved or 0) > movedBefore, "the window room is told")
+	T.eq((hosted.moved or 0) - movedBefore, 1, "the window room is told, once")
 	-- the Auction House window dragged, resized, slid: a floating window stays where it is
 	local spot = { unpack(f.points[1]) }
 	host.rect = { 900, 1860, 900 }
@@ -1008,9 +1008,38 @@ T.case("the frames: built, placed and pressed on stand-in widgets", function()
 	Window.Toggle()
 	T.eq(Window.S.mode, "hidden", "/gear again: away"); T.check(not f:IsShown(), "hidden")
 	-- Snap again with the Auction House open: docked beside it
+	movedBefore = hosted.moved or 0
 	w.set("winPlace", "snap")
 	T.eq(Window.S.mode, "docked", "Snap: docked again"); T.eq(f:GetParent(), host, "the host's child again")
+	T.eq((hosted.moved or 0) - movedBefore, 1, "Snap: the window room told once")
 	T.eq(hosted[f].room(), false, "docked: not in the window room")
+
+	-- DaylightMogul's Auction House window up, on Snap: the dock leaves Gear out (accept: not
+	-- "mogul"), and /gear and the X still open and close it on its own (1.8.1 did nothing here:
+	-- Dock says "none" only when a pane's answer changes, Window.lua Place)
+	local mogul = hookable(w.widget())
+	mogul.rect = { 16, 976, 900 }
+	function mogul:GetLeft() return self.rect[1] end
+	function mogul:GetRight() return self.rect[2] end
+	function mogul:GetTop() return self.rect[3] end
+	function mogul.GetEffectiveAlpha() return 1 end
+	rawset(_G, "DaylightMogulMain", mogul)
+	w.fire("AUCTION_HOUSE_SHOW"); w.frames(1)
+	local mogulMode = Window.S.mode
+	T.check(mogulMode ~= "docked", "DaylightMogul's window up: never docked to it (" .. tostring(mogulMode) .. ")")
+	if f:IsShown() then Window.Toggle() end
+	T.eq(Window.S.mode, "hidden", "Mogul up, Snap: put away"); T.check(not f:IsShown(), "hidden")
+	Window.Toggle()
+	T.eq(Window.S.mode, "free", "Mogul up, Snap: /gear opens Upgrades for Sale on its own")
+	T.check(f:IsShown() and f:GetParent() == screen, "shown, on the screen")
+	f.close:Click()
+	T.eq(Window.S.mode, "hidden", "Mogul up, Snap: the X closes it"); T.check(not f:IsShown(), "hidden")
+	Window.Toggle()
+	T.eq(Window.S.mode, "free", "Mogul up, Snap: /gear opens it again")
+	f.close:Click()
+	rawset(_G, "DaylightMogulMain", nil)
+	w.fire("AUCTION_HOUSE_SHOW"); w.frames(1)
+	T.eq(Window.S.mode, "docked", "DaylightMogul's window gone: docked to Daylight UI's again")
 
 	-- the Auction House closes: gone with it; /gear then opens it on its own, where it is dragged to
 	host.shown = false
