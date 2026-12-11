@@ -6,9 +6,11 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.8.1
-- **Train at a City:** never names a continent ("Train at Kalimdor"); a later visit to the weapon master names the city.
-- **Train at level 20:** "level" in lowercase, in all six languages.
+## New in 1.9.0
+- **Window Placement:** **Snap** docks Upgrades for Sale beside the Auction House, as before; **Floating** leaves Gear's windows where they were dragged. Each profile keeps its old choice.
+- **Floating windows** stay put when other windows open.
+- **Fixed:** /gear and the window's X did nothing while the Auction House was open with docking off or Daylight Mogul's window up.
+- **Tours:** the dimmed screen between two steps no longer blocks clicks; a step that hits an error ends the tour.
 
 ---
 
