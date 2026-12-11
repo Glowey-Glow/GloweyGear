@@ -490,6 +490,40 @@ function Game.BagLinks(out, keep)
 	return out
 end
 
+-- The first carried item (bags 0-4) whose link passes match(link) put in worn slot `inv`; true when
+-- the game was asked. The game's own equipment manager's steps (FX Blizzard_FrameXML\Mainline\
+-- EquipmentManager.lua:96-117: the cursor cleared, the bag slot picked up, the cursor checked against
+-- the slot, the slot "picked up" to swap): it names one exact copy, and an item that binds when
+-- equipped gets the game's own question (EQUIP_BIND_CONFIRM), as a drag onto the slot does. Never in
+-- a fight, nor with a spell waiting for an item (the pick-up would put the spell on it).
+function Game.EquipCarried(match, inv)
+	local C, P = C_Container, rawget(_G, "C_PaperDollInfo")
+	local clear, holds, pick = rawget(_G, "ClearCursor"), rawget(_G, "CursorHasItem"), rawget(_G, "PickupInventoryItem")
+	local locked, aiming = rawget(_G, "IsInventoryItemLocked"), rawget(_G, "SpellIsTargeting")
+	if not (C and C.PickupContainerItem and P and P.CursorCanGoInSlot and clear and holds and pick) then return false end
+	if Game.InCombat() or (aiming and aiming()) or (locked and locked(inv)) then return false end
+	for bag = 0, (NUM_BAG_SLOTS or 4) do
+		for slot = 1, tonumber(Plain(C.GetContainerNumSlots(bag))) or 0 do
+			local link = Plain(C.GetContainerItemLink(bag, slot))
+			if type(link) == "string" and match(link) then
+				local info = C.GetContainerItemInfo and C.GetContainerItemInfo(bag, slot)
+				if not (type(info) == "table" and Plain(info.isLocked) == true) then
+					clear()
+					C.PickupContainerItem(bag, slot)
+					if not holds() then return false end
+					if not P.CursorCanGoInSlot(inv) then
+						clear()
+						return false
+					end
+					pick(inv)
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- The frame's time in seconds: the same value for everything that runs in one frame (GetTime,
 -- the global every part of the client's UI uses for it).
 function Game.Time()

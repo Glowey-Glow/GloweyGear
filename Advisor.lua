@@ -749,7 +749,7 @@ function Advisor.Collect(extra)
 			far = set.far, empty = set.empty, price = set.price, set = set }
 	end
 	local minGain = tonumber(ns.Get("minGain")) or 0
-	-- What is in the bags already (each its own copy left out of what it is weighed against).
+	-- What is in the bags already (each item's own copies left out of what it is weighed against).
 	for i = #bagBuf, 1, -1 do bagBuf[i] = nil end
 	Game.BagLinks(bagBuf, gearID)
 	local seen = {}

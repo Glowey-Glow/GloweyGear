@@ -169,22 +169,30 @@ w.dui("Login")
 
 local Advisor, Guide = NS.Advisor, NS.Guide
 local NEWS = NS.GuideNews
+-- 1.10.0: the Best Gear window, with its card as the tour, and the two tooltip fixes.
+T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.10.0", "the newest news entry is 1.10.0")
+T.check(type(NEWS[1].lines) == "table" and #NEWS[1].lines == 3, "1.10.0: three lines")
+for i, line in ipairs(NEWS[1].lines) do
+	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.10.0 line " .. i .. " is filled in")
+end
+T.check(NEWS[1].lines[1]:find("Best Gear in Bags", 1, true) ~= nil, "1.10.0 names the switch")
+T.check(type(NEWS[1].tour) == "table" and #NEWS[1].tour.steps == 1 and NEWS[1].tour.steps[1].title == NS.L["Best Gear"], "1.10.0's tour: the Best Gear card")
 -- 1.9.0 (owner decision D7): one line naming Window Placement, the row that replaced Dock to the
 -- Auction House, and its two choices.
-T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.9.0", "the newest news entry is 1.9.0")
-T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 1, "1.9.0: one line, no tour")
-local l190 = NEWS[1].lines[1]
+T.check(NEWS[2] and NEWS[2].version == "1.9.0", "1.9.0's entry next")
+T.check(NEWS[2].tour == nil and type(NEWS[2].lines) == "table" and #NEWS[2].lines == 1, "1.9.0: one line, no tour")
+local l190 = NEWS[2].lines[1]
 T.check(type(l190) == "string" and not l190:find("%%s") and l190:find("Window Placement", 1, true) ~= nil
 	and l190:find("Snap", 1, true) ~= nil and l190:find("Floating", 1, true) ~= nil
 	and l190:find("Dock to the Auction House", 1, true) ~= nil, "1.9.0 names Window Placement, its choices and the old row: " .. tostring(l190))
-local N180 = NEWS[2]
+local N180 = NEWS[3]
 T.check(N180 and N180.version == "1.8.0", "1.8.0's entry next")
 T.check(N180.tour == nil and type(N180.lines) == "table" and #N180.lines == 4, "1.8.0: four lines, no tour")
 for i, line in ipairs(N180.lines) do
 	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.8.0 line " .. i .. " is filled in")
 end
 T.check(N180.lines[3]:find("Include Poor Items", 1, true) ~= nil, "1.8.0 names the new switch: " .. tostring(N180.lines[3]))
-T.check(NEWS[3] and NEWS[3].version == "1.7.0" and #NEWS[3].lines == 5, "1.7.0's entry next, five lines")
+T.check(NEWS[4] and NEWS[4].version == "1.7.0" and #NEWS[4].lines == 5, "1.7.0's entry next, five lines")
 local entry
 for _, n in ipairs(NEWS) do if n.version == "1.6.0" then entry = n end end
 T.check(entry ~= nil, "1.6.0's entry is still there")

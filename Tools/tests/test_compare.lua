@@ -109,12 +109,65 @@ T.case("the verdict on a carried item leaves its own copy out", function()
 	T.near(eval(inBag, c).gain, 0, "counted against itself it gains nothing")
 	local v = eval(inBag, c, { exclude = Stats.Key(inBag) })
 	T.near(v.gain, 6, "left out, it is measured against the worn boots"); T.near(v.pct, 60, "percent")
-	-- two copies in the bags: one is left out, the other still counts
-	c = ctx({ [8] = worn }, { inBag, inBag })
-	T.near(eval(inBag, c, { exclude = Stats.Key(inBag) }).gain, 0, "a second copy is still owned")
+	-- any number of copies in the bags: none of them counts against it (players' reports, 2026-12-11)
+	for n = 2, 5 do
+		local bags = {}
+		for i = 1, n do bags[i] = inBag end
+		c = ctx({ [8] = worn }, bags)
+		v = eval(inBag, c, { exclude = Stats.Key(inBag) })
+		T.near(v.gain, 6, n .. " copies: the same gain as one"); T.near(v.pct, 60, n .. " copies: the same percent")
+		T.eq(v.replaces.key, Stats.Key(worn), n .. " copies: it replaces the worn boots")
+	end
+	T.near(eval(piece("INVTYPE_FEET", 12), c).gain, -4, "another item is still measured against them")
 	-- the worn item is never the copy left out
 	c = ctx({ [8] = inBag }, {})
 	T.near(eval(inBag, c, { exclude = Stats.Key(inBag) }).gain, 0, "the same item already worn gains nothing")
+end)
+
+T.case("every kind of slot: five carried copies read as one does", function()
+	local ROGUE = { class = "ROGUE", level = 60, weights = W }
+	-- what is worn, the item carried
+	local CASES = {
+		{ "chest", { [5] = { "INVTYPE_CHEST", 10 } }, { "INVTYPE_CHEST", 16 } },
+		{ "chest, worse than worn", { [5] = { "INVTYPE_CHEST", 10 } }, { "INVTYPE_CHEST", 7 } },
+		{ "chest, nothing worn", {}, { "INVTYPE_CHEST", 7 } },
+		{ "ring", { [11] = { "INVTYPE_FINGER", 10 }, [12] = { "INVTYPE_FINGER", 4 } }, { "INVTYPE_FINGER", 9 } },
+		{ "ring, one finger empty", { [11] = { "INVTYPE_FINGER", 10 } }, { "INVTYPE_FINGER", 9 } },
+		{ "unique ring", { [11] = { "INVTYPE_FINGER", 10 }, [12] = { "INVTYPE_FINGER", 4 } }, { "INVTYPE_FINGER", 9, { unique = true } } },
+		{ "trinket", { [13] = { "INVTYPE_TRINKET", 10 }, [14] = { "INVTYPE_TRINKET", 4 } }, { "INVTYPE_TRINKET", 12 } },
+		{ "one-hander, both hands full", { [16] = { "arm", 28 }, [17] = { "arm", 18 } }, { "arm", 30 } },
+		{ "one-hander, for the off hand", { [16] = { "arm", 28 }, [17] = { "arm", 18 } }, { "arm", 26 } },
+		{ "one-hander, off hand empty", { [16] = { "arm", 28 } }, { "arm", 26 } },
+		{ "one-hander, a two-hander worn", { [16] = { "two", 40 } }, { "arm", 30 } },
+		{ "two-hander", { [16] = { "arm", 28 }, [17] = { "arm", 18 } }, { "two", 60 } },
+	}
+	local function make(d)
+		if d[1] == "arm" then return arm("INVTYPE_WEAPON", d[2], d[3]) end
+		if d[1] == "two" then return arm("INVTYPE_2HWEAPON", d[2], d[3]) end
+		return piece(d[1], d[2], d[3])
+	end
+	for _, k in ipairs(CASES) do
+		T.reset()
+		local worn = {}
+		for slot, d in pairs(k[2]) do worn[slot] = make(d) end
+		local item = make(k[3])
+		local opts = { exclude = Stats.Key(item) }
+		local function read(n)
+			local bags = {}
+			for i = 1, n do bags[i] = item end
+			local c = ctx(worn, bags, nil, ROGUE)
+			local v = eval(item, c, opts)
+			local ins, outs = Compare.Pieces(Stats.Of(item), c, v, opts)
+			local said = { v.gain, tostring(v.pct), tostring(v.group), tostring(v.empty), v.replaces and v.replaces.key or "none" }
+			for _, list in ipairs({ ins, outs }) do
+				for _, p in ipairs(list) do said[#said + 1] = p.rec.key .. (p.off and "/off" or "") .. (p.slot or "") end
+				said[#said + 1] = "|"
+			end
+			return table.concat(said, " ")
+		end
+		local one = read(1)
+		for n = 2, 5 do T.eq(read(n), one, k[1] .. ": " .. n .. " copies") end
+	end
 end)
 
 T.case("rings: the weaker of the two is replaced", function()
@@ -734,6 +787,107 @@ T.case("HandPieces: the hands held today", function()
 	local two = arm("INVTYPE_2HWEAPON", 30)
 	T.eq(keys(Compare.HandPieces(ctx({ [16] = two }, {}, nil, PALADIN))), Stats.Key(two), "a two-hander")
 	T.eq(#Compare.HandPieces(ctx({}, {}, nil, PALADIN)), 0, "bare hands")
+end)
+
+-- Compare.BagSet (Best Gear, BagBest.lua): what in the bags belongs on, for the whole set.
+-- Each row as "SLOT:gain" with its item's Strength name, in order.
+local function set(c, minGain)
+	local out = {}
+	for _, r in ipairs(Compare.BagSet(c, minGain)) do out[#out + 1] = r end
+	return out
+end
+local function is(r, link, slot, gain, what)
+	T.check(r ~= nil, what .. ": listed")
+	if not r then return end
+	T.eq(r.key, Stats.Key(link), what .. ": the item"); T.eq(r.slot, slot, what .. ": the slot"); T.near(r.gain, gain, what .. ": the gain")
+end
+
+T.case("the bag set: one-slot places", function()
+	T.reset()
+	local worn, good, better, worse = piece("INVTYPE_HEAD", 10), piece("INVTYPE_HEAD", 13), piece("INVTYPE_HEAD", 15), piece("INVTYPE_HEAD", 8)
+	local legs = piece("INVTYPE_LEGS", 4)
+	local got = set(ctx({ [1] = worn }, { good, better, better, better, worse, legs }))
+	T.eq(#got, 2, "one row a slot, however many copies")
+	is(got[1], better, 1, 5, "the best helm"); T.near(got[1].pct, 50, "its percent"); T.eq(got[1].empty, false, "not empty")
+	T.eq(got[1].replaces.key, Stats.Key(worn), "over the worn one")
+	is(got[2], legs, 7, 4, "bare legs"); T.eq(got[2].empty, true, "an empty slot")
+	T.eq(#set(ctx({ [1] = worn }, { worse, worn })), 0, "nothing better: nothing listed (a copy of the worn one too)")
+	T.eq(#set(ctx({ [1] = worn }, { better }), 60), 0, "under the smallest gain")
+	T.eq(#set(nil), 0, "no context")
+	local poor = piece("INVTYPE_HEAD", 30, { quality = 0 })
+	T.eq(#set(ctx({ [1] = worn }, { poor })), 0, "Poor: never")
+	local mailed = ctx({ [1] = worn }, {}, { bought = { Stats.Key(better) } })
+	T.eq(#set(mailed), 0, "bought and still in the mail: can't be put on")
+	local cloth, plate = piece("INVTYPE_CHEST", 9, { subclassID = 1 }), piece("INVTYPE_CHEST", 5, { subclassID = 4 })
+	is(set(ctx({}, { cloth, plate }, { bestArmor = true }))[1], plate, 5, 5, "Best Armor Type Only")
+end)
+
+T.case("the bag set: rings and trinkets", function()
+	T.reset()
+	local r10, r4, r6, r8 = piece("INVTYPE_FINGER", 10), piece("INVTYPE_FINGER", 4), piece("INVTYPE_FINGER", 6), piece("INVTYPE_FINGER", 8)
+	local got = set(ctx({ [11] = r10, [12] = r4 }, { r6, r8 }))
+	T.eq(#got, 1, "the best of two goes on, the other no longer beats anything")
+	is(got[1], r8, 12, 4, "over the weaker ring")
+	got = set(ctx({ [11] = r4, [12] = r6 }, { r10, r8 }))
+	T.eq(#got, 2, "two good rings fill both fingers")
+	is(got[1], r10, 11, 6, "the best over the weakest"); is(got[2], r8, 12, 2, "the next over the other")
+	got = set(ctx({ [11] = r6 }, { r8, r8, r8 }))
+	T.eq(#got, 2, "two copies, one finger empty")
+	is(got[1], r8, 12, 8, "the empty finger first"); T.eq(got[1].empty, true, "empty"); is(got[2], r8, 11, 2, "then over the worn one")
+	local u = piece("INVTYPE_FINGER", 12, { unique = true })
+	got = set(ctx({ [11] = r4, [12] = r6 }, { u, u, u, u, u, u, r8 }))
+	T.eq(#got, 2, "unique-equipped: one copy, and the copies don't crowd out the next best")
+	is(got[1], u, 11, 8, "the unique one"); is(got[2], r8, 12, 2, "and the next best")
+	T.eq(#set(ctx({ [11] = u, [12] = r8 }, { u })), 0, "a copy of a worn unique one is no pick")
+end)
+
+T.case("the bag set: the hands", function()
+	T.reset()
+	local two, main, shield = arm("INVTYPE_2HWEAPON", 10), arm("INVTYPE_WEAPONMAINHAND", 7), piece("INVTYPE_SHIELD", 9, { subclassID = 6 })
+	local got = set(ctx({ [16] = two }, { main, shield }))          -- 20 held; 14 + 9 = 23
+	T.eq(#got, 2, "a pair that beats the two-hander: both")
+	is(got[1], main, 16, 3, "main hand, the pair's gain"); is(got[2], shield, 17, 3, "off hand, the pair's gain")
+	T.eq(got[1].together, true, "said to be together"); T.eq(got[2].together, true, "both")
+	T.eq(#set(ctx({ [16] = two }, { main })), 0, "the main hand alone is worse")
+	got = set(ctx({ [16] = main, [17] = shield }, { arm("INVTYPE_2HWEAPON", 11), arm("INVTYPE_2HWEAPON", 12) }))
+	T.eq(#got, 1, "the better two-hander against the pair, once")
+	T.near(got[1].gain, 1, "24 over 23"); T.eq(got[1].twoHand, true, "a two-hander"); T.eq(got[1].slot, 16, "main hand slot")
+	local better, buckler = arm("INVTYPE_WEAPONMAINHAND", 9), piece("INVTYPE_SHIELD", 12, { subclassID = 6 })
+	got = set(ctx({ [16] = main, [17] = shield }, { better, buckler }))
+	T.eq(#got, 2, "both hands better on their own")
+	is(got[1], better, 16, 4, "its own gain"); is(got[2], buckler, 17, 3, "its own gain"); T.eq(got[1].together, nil, "not a pair")
+	got = set(ctx({}, { main, shield }))
+	T.eq(got[1].empty, true, "bare hands")
+end)
+
+T.case("the bag set: two one-handers, each row honest on its own", function()
+	T.reset()
+	-- The better weapon in the off hand (triage 2026-12-11): the best pair moves it to the main hand,
+	-- which one click can't do; the bag weapon went over it and the set got worse.
+	local w10, w15, w20 = arm("INVTYPE_WEAPON", 10), arm("INVTYPE_WEAPON", 15), arm("INVTYPE_WEAPON", 20)
+	local got = set(ctx({ [16] = w10, [17] = w20 }, { w15 }, nil, ROGUE))   -- 20 + 20 held
+	T.eq(#got, 1, "one row")
+	is(got[1], w15, 16, 10, "over the weak main hand (30 + 20), not over the best weapon")
+	T.eq(got[1] and got[1].replaces.key, Stats.Key(w10), "and it says so")
+	got = set(ctx({ [16] = w15 }, { w20 }, nil, ROGUE))                      -- 30 held
+	T.eq(#got, 1, "the off hand empty: one row")
+	is(got[1], w20, 17, 20, "into the empty off hand (30 + 20), the worn one left where it is")
+	T.eq(got[1] and got[1].empty, true, "an empty slot")
+end)
+
+T.case("the bag set never lists what a verdict calls no better", function()
+	T.reset()
+	local worn = { [1] = piece("INVTYPE_HEAD", 10), [11] = piece("INVTYPE_FINGER", 7), [16] = arm("INVTYPE_2HWEAPON", 10) }
+	local bags = {}
+	for i = 1, 14 do
+		bags[#bags + 1] = piece("INVTYPE_HEAD", i); bags[#bags + 1] = piece("INVTYPE_FINGER", i)
+		bags[#bags + 1] = arm("INVTYPE_2HWEAPON", i)
+	end
+	local c = ctx(worn, bags)
+	for _, r in ipairs(set(c)) do
+		local v = eval(r.link, c, { wornOnly = true })
+		T.check(v.gain > 0, r.group .. " beats what is worn")
+	end
 end)
 
 return T.done()

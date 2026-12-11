@@ -21,8 +21,10 @@
 --   Compare.Arrived(ctx)                      -> true when an owned link ctx was waiting for
 --                                                reads now
 --   Compare.Evaluate(rec, ctx, opts, out)     -> out
---        opts = { exclude = key }   leave one copy of this item out of what is owned: for a
---                                   verdict on an item that is itself in the bags
+--        opts = { exclude = key }   leave every carried copy of this item out of what is owned:
+--                                   for a verdict on an item that is itself in the bags (one of
+--                                   five is worth what a single one is, never "no better" than
+--                                   its own copies); a worn copy still counts
 --               { wornOnly = true } compare with what is worn, ignoring the bags
 --        out  = { usable, reason, atLevel, group, slot, score, base, gain, pct, far, empty,
 --                 replaces (a record or nil), twoHand, offHand,
@@ -433,47 +435,23 @@ function Compare.FromGame(who, opts)
 	return ctx
 end
 
--- The nth best owned entry of a group (pools are sorted best first), passing over one copy of
--- `exclude` (a carried one: a worn item is never the one being judged), everything that is not
--- worn when wornOnly is set, and the physical item `notItem`.
-local function nth(ctx, group, n, exclude, wornOnly, notItem, notID)
+-- The nth best owned entry of a group (pools are sorted best first), passing over every carried
+-- copy of `exclude` (an item's key; a worn copy stays: it is what is worn), everything that is not
+-- worn when wornOnly is set, and the item ID `notID`.
+local function nth(ctx, group, n, exclude, wornOnly, notID)
 	local pool = ctx.pools[group]
 	if not pool then return nil end
-	local skippedItem
 	for i = 1, #pool do
 		local e = pool[i]
-		local take = true
-		if wornOnly and not e.slot then
-			take = false
-		elseif notID and e.rec.id == notID then
-			take = false
-		elseif notItem and e.item == notItem then
-			take = false
-		elseif exclude and not e.slot and e.rec.key == exclude and (skippedItem == nil or skippedItem == e.item) then
-			skippedItem, take = e.item, false
-		end
-		if take then
+		local skip = (wornOnly and not e.slot) or (notID and e.rec.id == notID)
+			or (exclude and not e.slot and e.rec.key == exclude)
+		if not skip then
 			n = n - 1
 			if n == 0 then return e end
 		end
 	end
 	return nil
 end
-
--- Which carried physical item `exclude` stands for, so the same one is passed over in every
--- pool it sits in (a one-hander is in two).
-local function excludedItem(ctx, exclude)
-	if not exclude then return nil end
-	for _, group in ipairs({ "MAINHAND", "OFFHAND", "TWOHAND" }) do
-		local pool = ctx.pools[group]
-		for i = 1, pool and #pool or 0 do
-			local e = pool[i]
-			if not e.slot and e.rec.key == exclude then return e.item end
-		end
-	end
-	return nil
-end
-
 
 -- What a main hand and an off hand (entries; either may be nil) are worth held together.
 local function pairWorth(ctx, m, o)
@@ -483,12 +461,12 @@ end
 
 -- The best main hand and off hand that are two different items: main, off (either may be nil),
 -- and what they are worth together.
-local function bestPair(ctx, wornOnly, gone)
+local function bestPair(ctx, wornOnly, exclude)
 	local best, bestMain, bestOff = nil, nil, nil
 	for i = 1, 2 do
-		local m = nth(ctx, "MAINHAND", i, nil, wornOnly, gone)
+		local m = nth(ctx, "MAINHAND", i, exclude, wornOnly)
 		for j = 1, 2 do
-			local o = nth(ctx, "OFFHAND", j, nil, wornOnly, gone)
+			local o = nth(ctx, "OFFHAND", j, exclude, wornOnly)
 			if not (m and o and m.item == o.item) and (m or o) then
 				local sum = pairWorth(ctx, m, o)
 				if best == nil or sum > best then best, bestMain, bestOff = sum, m, o end
@@ -502,11 +480,11 @@ end
 -- (the larger of the best two-hander and the best pair), the pair's entries, the two-hander's
 -- entry, whether the two-hander is the set in use, and the worth of the outfit with both hands
 -- empty (what is left of the hit's worth), which every weapon verdict measures from.
-local function handsNow(ctx, wornOnly, gone)
+local function handsNow(ctx, wornOnly, exclude)
 	local w = ctx.wornRec
 	local empty = outfit(ctx, w[16], w[17], false)
-	local two = nth(ctx, "TWOHAND", 1, nil, wornOnly, gone)
-	local main, off, pair = bestPair(ctx, wornOnly, gone)
+	local two = nth(ctx, "TWOHAND", 1, exclude, wornOnly)
+	local main, off, pair = bestPair(ctx, wornOnly, exclude)
 	local twoWorth = two and outfit(ctx, w[16], w[17], false, two.rec, two.raw) or nil
 	local usingTwo = twoWorth ~= nil and (pair == nil or twoWorth >= pair)
 	local set = usingTwo and twoWorth or pair or empty
@@ -604,8 +582,7 @@ function Compare.Evaluate(rec, ctx, opts, out)
 		score = outfit(ctx, l1, l2, dualNow, kept and kept.rec, kept and kept.raw, rec, raw) - empty
 		base = replaces and (outfit(ctx, l1, l2, dualNow, kept and kept.rec, kept and kept.raw, replaces.rec, replaces.raw) - empty) or 0
 	elseif WEAPONS[group] then
-		local gone = excludedItem(ctx, exclude)
-		local set, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, gone)
+		local set, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, exclude)
 		if usingTwo then
 			out.against = "TWOHAND"
 		elseif group == "TWOHAND" then
@@ -624,7 +601,7 @@ function Compare.Evaluate(rec, ctx, opts, out)
 			-- both, and the hand it gains more in stands (the main hand on a tie).
 			local mainScore, mainBase, offValue, offBase
 			if group == "MAINHAND" then
-				local p = nth(ctx, "OFFHAND", 1, nil, wornOnly, gone, notID)
+				local p = nth(ctx, "OFFHAND", 1, exclude, wornOnly, notID)
 				local dual = isDual(ctx, p and p.rec)
 				local empty = outfit(ctx, w16, w17, dual, nil, nil, p and p.rec, p and p.raw)
 				mainScore = outfit(ctx, w16, w17, dual, rec, raw, p and p.rec, p and p.raw) - empty
@@ -632,7 +609,7 @@ function Compare.Evaluate(rec, ctx, opts, out)
 			end
 			if group == "OFFHAND" or (rec.equipLoc == ONE_HAND and ctx.dual) then
 				local asOff = group == "MAINHAND" and offScore(rec, ctx.weights, raw) or raw
-				local p = nth(ctx, "MAINHAND", 1, nil, wornOnly, gone, notID)
+				local p = nth(ctx, "MAINHAND", 1, exclude, wornOnly, notID)
 				local empty = outfit(ctx, w16, w17, false, p and p.rec, p and p.raw)
 				offValue = outfit(ctx, w16, w17, isDual(ctx, rec), p and p.rec, p and p.raw, rec, asOff) - empty
 				offBase = set - empty
@@ -689,9 +666,9 @@ local function piece(list, e, off, new)
 end
 
 -- The hands as they are held today, as outs: the two-hander, or the pair's main and off hand.
-local function handsOut(ctx, wornOnly, gone)
+local function handsOut(ctx, wornOnly, exclude)
 	local outs = {}
-	local _, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, gone)
+	local _, pairMain, pairOff, two, usingTwo = handsNow(ctx, wornOnly, exclude)
 	if usingTwo then
 		piece(outs, two, false)
 	else
@@ -720,17 +697,16 @@ function Compare.Pieces(rec, ctx, v, opts)
 		piece(ins, rec, false, true)
 		piece(outs, replaces, false)
 	elseif WEAPONS[group] then
-		local gone = excludedItem(ctx, exclude)
-		outs = handsOut(ctx, wornOnly, gone)
+		outs = handsOut(ctx, wornOnly, exclude)
 		local notID = rec.unique and rec.id or nil
 		if group == "TWOHAND" then
 			piece(ins, rec, false, true)
 		elseif v.offHand then
-			piece(ins, nth(ctx, "MAINHAND", 1, nil, wornOnly, gone, notID), false)
+			piece(ins, nth(ctx, "MAINHAND", 1, exclude, wornOnly, notID), false)
 			piece(ins, rec, true, true)
 		else
 			piece(ins, rec, false, true)
-			piece(ins, nth(ctx, "OFFHAND", 1, nil, wornOnly, gone, notID), true)
+			piece(ins, nth(ctx, "OFFHAND", 1, exclude, wornOnly, notID), true)
 		end
 	else
 		piece(ins, rec, false, true)
@@ -743,4 +719,193 @@ end
 -- together (Rank.Set) take the place of.
 function Compare.HandPieces(ctx)
 	return handsOut(ctx)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The best set in the bags (BagBest.lua's list)
+-- ---------------------------------------------------------------------------------------------
+-- Compare.BagSet(ctx, minGain) -> a list in Compare.GROUPS order, one entry per carried item that
+-- belongs on:
+--   { group, slot, rec, key, link, name, quality, gain, pct, far, empty, replaces, together, twoHand }
+-- slot: the worn slot it goes in. The choice is the whole place's, not each item's alone: the best
+-- two rings (two good ones fill both fingers), the best trinkets, and for the hands the better of
+-- the best two-hander and the best main hand with an off hand. What is worn stands on a tie.
+-- Each gain is what that item adds in its turn, the bigger step first. together: a main hand and an
+-- off hand that only beat what is held as a pair (each then carries the pair's gain).
+-- Left out: Poor and unusable items (never in the pools), lighter armor under Best Armor Type Only,
+-- gains under minGain percent, and what was bought and is still in the mail.
+local TRIES = 5   -- the best so many of a pool are tried against each other, besides what is worn
+local EPS = 1e-9
+
+local function percent(ctx, gain, base)
+	local over = math.max(base, (ctx.typical or 0) / 2)
+	if over <= 0 then return nil, false end
+	local pct = gain / over * 100
+	return pct, pct > Compare.FAR
+end
+
+-- The pool's worn entries and its best few carried ones that may be put on.
+local function choices(ctx, group)
+	local out, carried, copies = {}, 0, {}
+	for _, e in ipairs(ctx.pools[group] or {}) do
+		local n = copies[e.rec.key] or 0
+		if e.slot then
+			out[#out + 1] = e
+		-- (Two copies at most: a third can't be worn, and must not crowd out the next best.)
+		elseif carried < TRIES and n < 2 and not (ctx.bought and ctx.bought[e.rec.key]) and ns.Score.Usable(e.rec, ctx, ctx) then
+			carried, copies[e.rec.key] = carried + 1, n + 1
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+local function apart(a, b)
+	if not (a and b) then return true end
+	return a.item ~= b.item and not (a.rec.id == b.rec.id and (a.rec.unique or b.rec.unique))
+end
+
+function Compare.BagSet(ctx, minGain)
+	local out = {}
+	if type(ctx) ~= "table" then return out end
+	minGain = tonumber(minGain) or 0
+	local w = ctx.wornRec
+	local dualNow = ctx.hit ~= nil and ctx.hit.dual or false
+	local function add(group, slot, e, gain, base, replaces, more)
+		if gain <= EPS then return end
+		local pct, far = percent(ctx, gain, base)
+		if replaces and pct and pct < minGain then return end
+		local r = { group = group, slot = slot, rec = e.rec, key = e.rec.key, link = e.rec.link, name = e.rec.name,
+			quality = e.rec.quality, gain = gain, pct = pct, far = far, empty = replaces == nil,
+			replaces = replaces and replaces.rec or nil }
+		for k, v in pairs(more or {}) do r[k] = v end
+		out[#out + 1] = r
+	end
+
+	local function one(group)
+		local list, slot = choices(ctx, group), Compare.SLOT_OF[group]
+		local worn, best
+		for _, e in ipairs(list) do if e.slot then worn = e end end
+		local l1 = w[slot]
+		local function worth(e) return outfit(ctx, l1, nil, dualNow, e and e.rec, e and e.raw) end
+		local empty = worth(nil)
+		local base = worn and worth(worn) - empty or 0
+		local top = worn and base or 0
+		for _, e in ipairs(list) do
+			if not e.slot and worth(e) - empty > top + EPS then best, top = e, worth(e) - empty end
+		end
+		if best then add(group, slot, best, top - base, base, worn) end
+	end
+
+	local function pair(group)
+		local list, s1 = choices(ctx, group), Compare.SLOT_OF[group]
+		local at = {}
+		for _, e in ipairs(list) do if e.slot then at[e.slot] = e end end
+		local l1, l2 = w[s1], w[s1 + 1]
+		local function worth(a, b) return outfit(ctx, l1, l2, dualNow, a and a.rec, a and a.raw, b and b.rec, b and b.raw) end
+		local held = { [s1] = at[s1], [s1 + 1] = at[s1 + 1] }
+		local top, a, b = worth(held[s1], held[s1 + 1]), held[s1], held[s1 + 1]
+		for i = 1, #list do
+			-- (On its own too: with one finger's worth of rings owned, the other stays as it is.)
+			if worth(list[i]) > top + EPS then top, a, b = worth(list[i]), list[i], nil end
+			for j = i + 1, #list do
+				if apart(list[i], list[j]) and worth(list[i], list[j]) > top + EPS then
+					top, a, b = worth(list[i], list[j]), list[i], list[j]
+				end
+			end
+		end
+		local new = {}
+		for _, e in ipairs({ a or false, b or false }) do if e and not e.slot then new[#new + 1] = e end end
+		table.sort(new, byScore)
+		for _, e in ipairs(new) do
+			-- Where it goes: over a copy of itself (unique-equipped), an empty slot, or the weaker
+			-- worn piece that is not staying.
+			local to
+			for slot = s1, s1 + 1 do
+				local h = held[slot]
+				if h and not apart(h, e) then to = slot break end
+			end
+			if not to then
+				for slot = s1, s1 + 1 do
+					local h = held[slot]
+					if h == nil then
+						if not (to and held[to] == nil) then to = slot end
+					elseif h ~= a and h ~= b and (to == nil or (held[to] and h.score < held[to].score)) then
+						to = slot
+					end
+				end
+			end
+			if to then
+				local keep, off = held[to == s1 and s1 + 1 or s1], held[to]
+				local none = worth(keep)
+				local base = off and worth(keep, off) - none or 0
+				add(group, to, e, worth(keep, e) - none - base, base, off)
+				held[to] = e
+			end
+		end
+	end
+
+	local function hands()
+		-- (What is worn counts in the hand it is in: a click puts one bag item on, it never moves a worn
+		-- weapon to the other hand, so a pair that needs that move isn't one a row can give.)
+		local function inHand(group, other)
+			local list = choices(ctx, group)
+			for i = #list, 1, -1 do if list[i].slot == other then table.remove(list, i) end end
+			return list
+		end
+		local mains, offs, twos = inHand("MAINHAND", 17), inHand("OFFHAND", 16), choices(ctx, "TWOHAND")
+		local l1, l2 = w[16], w[17]
+		local heldMain, heldOff, heldTwo
+		for _, e in ipairs(mains) do if e.slot == 16 then heldMain = e end end
+		for _, e in ipairs(offs) do if e.slot == 17 then heldOff = e end end
+		for _, e in ipairs(twos) do if e.slot == 16 then heldTwo = e end end
+		local empty = outfit(ctx, l1, l2, false)
+		local function two(e) return outfit(ctx, l1, l2, false, e.rec, e.raw) - empty end
+		local function both(m, o) return pairWorth(ctx, m, o) - empty end
+		local base = heldTwo and two(heldTwo) or both(heldMain, heldOff)
+		local top, t, m, o = base, heldTwo, heldMain, heldOff
+		for _, e in ipairs(twos) do
+			if two(e) > top + EPS then top, t, m, o = two(e), e, nil, nil end
+		end
+		for i = 0, #mains do
+			for j = 0, #offs do
+				local a, b = mains[i], offs[j]
+				if (a or b) and apart(a, b) and both(a, b) > top + EPS then top, t, m, o = both(a, b), nil, a, b end
+			end
+		end
+		if t then
+			if not t.slot then
+				add("MAINHAND", 16, t, top - base, base, heldTwo or heldMain or heldOff, { twoHand = true })
+			end
+			return
+		end
+		local newMain, newOff = m and not m.slot and m or nil, o and not o.slot and o or nil
+		if newMain and newOff then
+			-- One at a time, when each step is a gain on its own.
+			if not heldTwo then
+				local step = both(newMain, heldOff)
+				if step > base + EPS and top > step + EPS then
+					add("MAINHAND", 16, newMain, step - base, base, heldMain)
+					add("OFFHAND", 17, newOff, top - step, step, heldOff)
+					return
+				end
+			end
+			local was = heldTwo or heldMain
+			local wasOff = heldTwo or heldOff
+			-- (Nothing held at all: both fill empty hands. Else the pair's one gain, on both.)
+			add("MAINHAND", 16, newMain, top - base, base, was or wasOff, { together = true })
+			add("OFFHAND", 17, newOff, top - base, base, wasOff or was, { together = true })
+		elseif newMain then
+			add("MAINHAND", 16, newMain, top - base, base, heldTwo or heldMain)
+		elseif newOff then
+			add("OFFHAND", 17, newOff, top - base, base, heldTwo or heldOff)
+		end
+	end
+
+	for _, group in ipairs(Compare.GROUPS) do
+		if PAIR[group] then pair(group)
+		elseif group == "MAINHAND" then hands()
+		elseif group ~= "OFFHAND" then one(group) end
+	end
+	return out
 end

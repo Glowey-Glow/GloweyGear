@@ -167,12 +167,14 @@ Advance(0.5)
 
 -- With a pick: the character window as before the tour.
 A.Collect = function() return { PICK } end
-check("a pick: the tour starts on the Gear Advisor tab", start() and C.window.current == A.PAGE and C.Window.IsOpen(), charState())
+-- (1.10.0's Best Gear card comes first, on the options: Next goes on to 1.6.0's.)
+local function startPast() local ok1 = start() and optionsOpen() Guide.Next() Advance(1.5) return ok1 and not optionsOpen() end
+check("a pick: past Best Gear, the tour goes on to the Gear Advisor tab", startPast() and C.window.current == A.PAGE and C.Window.IsOpen(), charState())
 check("Next to the end", walk())
 check("Done: the character window shut, as before", not C.Window.IsOpen() and not CharacterFrame:IsShown(), charState())
 check("and no options", not optionsOpen())
 openChar("ReputationFrame")
-check("a pick, Reputation open: the tour starts", start() and C.window.current == A.PAGE, charState())
+check("a pick, Reputation open: the tour goes on there", startPast() and C.window.current == A.PAGE, charState())
 Guide.Skip()
 Advance(1.5)
 check("skipped: back on Reputation, still open", C.Window.IsOpen() and C.window.current == "reputation", charState())

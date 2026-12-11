@@ -400,7 +400,29 @@ T.case("the tooltip row's contract", function()
 	WORLD.bags = { better }
 	owned()
 	T.eq(tooltip(better)[1].value, "50% better than Equipped", "hovering the carried copy: still an upgrade over what is worn")
-	T.eq(tooltip(worse)[1].value, "67% worse than Equipped", "others are compared with the best owned")
+	T.eq(tooltip(worse)[1].value, "50% worse than Equipped", "others are compared with what is worn, not the better one in the bags")
+	-- better than worn, with a better one in the bags: the row says how it compares with Equipped
+	-- (owner, 2026-12-11), the bag mark stays with the best owned
+	local middle = helm(12)
+	WORLD.bags = { better, middle, middle }
+	owned()
+	T.eq(tooltip(middle)[1].value, "20% better than Equipped", "better than worn, whatever else is carried")
+	T.eq(tooltip(better)[1].value, "50% better than Equipped", "the best one the same: against the worn helm")
+	T.eq(M.Lookup("bag", middle).mark, false, "no mark: a better one is carried")
+	T.eq(M.Lookup("bag", better).mark, true, "the best one is marked")
+	-- what another addon is told: an upgrade over all that is owned, in the tooltip row's words
+	local best = helm(18)
+	local up, text = GloweyGearAPI.Upgrade(best)
+	T.eq(up, true, "an upgrade over the carried 15 too"); T.eq(text, "80% better than Equipped", "measured against the worn 10")
+	T.eq(GloweyGearAPI.Upgrade(helm(13)), false, "no better than the carried one: not an upgrade to get")
+	-- however many of it are carried (players' reports: five read "No better than Equipped", one "50% better")
+	for n = 5, 1, -1 do
+		WORLD.bags = {}
+		for i = 1, n do WORLD.bags[i] = better end
+		owned()
+		T.eq(tooltip(better)[1].value, "50% better than Equipped", n .. " carried: the same words")
+		T.eq(M.Lookup("bag", better).mark, true, n .. " carried: marked in the bags")
+	end
 
 	-- the switches
 	set("tooltips", false)
@@ -608,7 +630,7 @@ T.case("in a fight nothing is worked out", function()
 	combat = false
 	fire("PLAYER_REGEN_ENABLED"); tick()
 	T.eq(bags.repaints, repaints + 1, "the fight ends: one repaint")
-	T.eq(tooltip(other)[1].value, "20% better than Equipped", "and the answers come (against the best owned, the carried helm)")
+	T.eq(tooltip(other)[1].value, "80% better than Equipped", "and the answers come (against the worn helm)")
 	T.eq(slot("bottom_right", other, 0), true, "on the bags too")
 	local n = bags.repaints
 	fire("PLAYER_REGEN_ENABLED"); tick()

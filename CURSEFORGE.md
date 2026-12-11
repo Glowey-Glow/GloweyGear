@@ -6,11 +6,10 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.9.0
-- **Window Placement:** **Snap** docks Upgrades for Sale beside the Auction House, as before; **Floating** leaves Gear's windows where they were dragged. Each profile keeps its old choice.
-- **Floating windows** stay put when other windows open.
-- **Fixed:** /gear and the window's X did nothing while the Auction House was open with docking off or Daylight Mogul's window up.
-- **Tours:** the dimmed screen between two steps no longer blocks clicks; a step that hits an error ends the tour.
+## New in 1.10.0
+- **Best Gear in Bags** (off until turned on: Gear Advice page, Shows On): a list beside the open bag, Daylight UI's or the game's, of what to equip. **Click to Equip** puts an item on, out of combat; **Find in Bag** dims every other item while you point at a row.
+- **Fixed:** with several copies of one item in the bags, its tooltip said "No better than Equipped" even when it was an upgrade.
+- **Fixed:** the tooltip row now compares with what is equipped only, not with gear in the bags.
 
 ---
 
@@ -39,6 +38,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ### Bag slots
 - **A green plus** in a corner of bag and bank slots that hold an upgrade, on Daylight UI's bags. **Bag Corner** moves it to the corner you like.
+- **Best Gear in Bags** (off by default): a list beside the open bag of what to equip from it. Click a row to equip the item, out of combat; pointing at a row dims every other item in the bag. Works with Daylight UI's bags and the game's.
 
 ### Your spec
 - **Your own stat weights:** the Stat Weights page has a box for each stat; only the ones you change are yours, the rest keep following Glowey's recommendation.

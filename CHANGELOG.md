@@ -1,5 +1,11 @@
 # Glowey's Gear
 
+## 1.10.0
+
+- Best Gear in Bags (Gear Advice page, Shows On; off by default): a list on the side of the open bag, Daylight UI's or the game's, with what to equip from the bags, one row an item. It picks the best for each slot and for the whole set: the best two rings and trinkets, and the better of a two-hander and a main hand with an off hand. Click to Equip: a click on a row equips that item, out of combat. Find in Bag: pointing at a row uses the bag's search to dim every other item. Both can be turned off. The tour shows the switch.
+- Fixed: with two or more of the same item in the bags, its tooltip read "No better than Equipped" even when it was an upgrade, and the bag mark and the Gear Advisor left it out: each copy was compared with the other copies. Now five copies read the same as one.
+- Fixed: the tooltip row says "Equipped" and now compares with what is equipped. With a better item in the bags, a piece better than the equipped one could read "12% worse than Equipped". The bag mark, Upgrades for Sale, the Gear Advisor and quest rewards still go by the best gear owned, worn or in the bags.
+
 ## 1.9.0
 
 - Upgrades for Sale: Dock to the Auction House is now Window Placement (Gear Advice page, Upgrades for Sale), the same choice as Glowey's Recipes: Snap docks Upgrades for Sale beside the Auction House, as before; Floating leaves Gear's windows where they were dragged. Each profile keeps its old choice: docking off becomes Floating. The choice is kept with or without Daylight UI.

@@ -38,6 +38,13 @@
 --   nil     not gear, or gear the class cannot wear: no row at all.
 -- The bag mark shows for up, better and empty.
 --
+-- AGAINST WHAT. The row says "Equipped", so it is measured against what is worn, whatever else is
+-- in the bags (owner, 2026-12-11: a piece better than the worn one read "12% worse than Equipped"
+-- beside a better one in the bags). The bag mark, Upgrades for Sale, the Gear Advisor and quest
+-- rewards still go by the best owned, worn or carried: they suggest, the row compares. A marked
+-- item never reads as worse: a weapon that is an upgrade only beside an off hand (or main hand)
+-- from the bags takes that answer (Compared, below).
+--
 -- WHAT IS ALREADY WORN gets no row and no mark: the row is advice about what could be put on,
 -- and an item compared with itself would only read "No better than Equipped". That also
 -- covers the compare tooltip (the worn item shown beside a hovered one): Daylight UI runs the
@@ -229,9 +236,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- One answer per link, kept until something changes
 -- ---------------------------------------------------------------------------------------------
--- Three views of a link: on a tooltip (worn gear says nothing; an item that is in the bags is
--- compared with the rest of what is owned), in a bag (the same, known from the bag's number
--- alone) and in the bank (not owned in the plan's sense: compared with everything worn and
+-- Three views of a link: on a tooltip (worn gear says nothing; anything else is compared with
+-- what is worn), in a bag (compared with the rest of what is owned) and in the bank (not owned in the plan's sense: compared with everything worn and
 -- carried). An entry is { kind, text, color, mark }, or false for "nothing to say".
 local tipCache, bagCache, bankCache = {}, {}, {}
 local pendingSeen = false     -- an answer was missing because item data had not arrived
@@ -255,9 +261,23 @@ local function Index(ctx)
 	end
 end
 
-local function Judge(link, carried)
+-- The tooltip's verdict: against what is worn. A weapon that is no better alone is asked again
+-- with the bags counted: an upgrade there (a one-hander with the off hand carried for it, over a
+-- worn two-hander) beats what is worn too. (ns.Verdict's table is a shared one, so the worn answer
+-- is worked out again when it stands.)
+local HANDS = { MAINHAND = true, OFFHAND = true }
+local function Compared(link, carried)
+	local v, why = ns.Verdict(link, carried, true)
+	if not (v and v.usable and HANDS[v.group] and v.gain <= 0) then return v, why end
+	v, why = ns.Verdict(link, carried)
+	if v and v.gain > 0 then return v, why end
+	return ns.Verdict(link, carried, true)
+end
+
+local function Judge(link, carried, worn)
 	stats.computed = stats.computed + 1
-	local v, why = ns.Verdict(link, carried)
+	local v, why
+	if worn then v, why = Compared(link, carried) else v, why = ns.Verdict(link, carried) end
 	if not v then
 		if why == "pending" then
 			pendingSeen = true
@@ -298,7 +318,7 @@ local function Lookup(view, link)
 			carried = key ~= nil and carriedKeys[key] == true
 		end
 	end
-	local entry = Judge(link, carried)
+	local entry = Judge(link, carried, view == "tip")
 	if entry ~= nil then cache[link] = entry end
 	return entry
 end
@@ -452,6 +472,9 @@ local function PublicUpgrade(link)
 	local entry = Lookup("bank", link)
 	if entry == nil then return nil end
 	if not entry or not entry.mark then return false end
+	-- (Its words say "Equipped": the tooltip row's, measured against what is worn.)
+	local tip = Lookup("tip", link)
+	if tip and tip.mark then entry = tip end
 	return true, entry.text, entry.color
 end
 -- (Worked out on hover only: one verdict, the same call the tooltip row makes.)

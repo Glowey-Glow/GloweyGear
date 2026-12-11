@@ -142,6 +142,9 @@ local DEFAULTS = {
 	mode = "perGold",       -- "perGold" | "biggest"
 	tooltips = true,        -- (second half) a row on item tooltips
 	bagMarks = true,        -- (second half) a corner mark on bag slots
+	bestGear = false,       -- Best Gear, the list beside the open bag (BagBest.lua)
+	bestGearClick = true,   -- a click on its row equips the item
+	bestGearFind = true,    -- pointing at its row searches the bag for the item
 	recipeArrow = true,     -- the upgrade arrow on Glowey's Recipes' list (GloweyGearAPI.ShowArrow); until
 	-- 2026-12-08 that arrow followed Recipes' "Mark the Route Step" (CarryArrow below)
 	bagCorner = "bottom_right", -- one of Daylight UI's four corner names. Its bags draw the bind tag top left, the
@@ -430,11 +433,13 @@ end
 
 -- The verdict on one item: Compare.Evaluate's table (a shared one: read it, do not keep it), or
 -- nil and why ("off", "noweights"..., "pending", "notgear", "busy" in a fight with nothing kept).
--- carried = true for an item that is itself in the bags: its own copy is left out of what it is
--- compared with.
+-- carried = true for an item that is itself in the bags: it and every other copy of it there are
+-- left out of what it is compared with.
+-- worn = true: compared with what is worn alone, nothing in the bags (the tooltip row's "Equipped").
 local verdict = {}
 local excludeOpts = {}
-function ns.Verdict(link, carried)
+local WORN_ONLY = { wornOnly = true }
+function ns.Verdict(link, carried, worn)
 	if ns.Get("enabled") == false then return nil, "off" end
 	local ctx = ns.Context()
 	if not ctx then
@@ -448,7 +453,9 @@ function ns.Verdict(link, carried)
 	end
 	ns.lastSeen = rec
 	local opts
-	if carried then
+	if worn then
+		opts = WORN_ONLY
+	elseif carried then
 		excludeOpts.exclude = rec.key
 		opts = excludeOpts
 	end
@@ -992,6 +999,14 @@ local pages = {
 			  desc = L["Where the mark sits in the slot."],
 			  hidden = NoDaylight,
 			  disabled = function(get) return get("enabled") == false or get("bagMarks") == false or NoBags() end },
+			{ type = "toggle", key = "bestGear", label = L["Best Gear in Bags"],
+			  desc = L["A list beside the open bag: items that beat what is equipped."], disabled = Off },
+			{ type = "toggle", key = "bestGearClick", label = L["Click to Equip"],
+			  desc = L["Best Gear: a click on a row equips the item."],
+			  disabled = function(get) return get("enabled") == false or get("bestGear") ~= true end },
+			{ type = "toggle", key = "bestGearFind", label = L["Find in Bag"],
+			  desc = L["Best Gear: pointing at a row dims every other item in the bag."],
+			  disabled = function(get) return get("enabled") == false or get("bestGear") ~= true end },
 			{ type = "toggle", key = "recipeArrow", label = L["Arrow in Glowey's Recipes"],
 			  desc = L["An arrow on recipes in Glowey's Recipes that make an upgrade."],
 			  disabled = function(get) return get("enabled") == false or NoRecipes() end },

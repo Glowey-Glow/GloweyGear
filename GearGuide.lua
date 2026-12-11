@@ -278,6 +278,20 @@ local TOUR_160 = {
 	  key = function() return L["The talents decide: a %s weapon or two %s weapons."]:format(TwoHand(), OneHand()) end },
 }
 
+-- The Best Gear card (BagBest.lua, off until switched on), lighting its switch: in the first tour
+-- and in 1.10.0's What's New.
+local function BestGearCard()
+	return { title = L["Best Gear"], options = true,
+	  text = function()
+		return string.format(L["%s adds a list beside the open bag: items that beat what is equipped."],
+			Pop(L["Best Gear in Bags"]))
+	  end,
+	  key = L["Point at a row to find the item in the bag. Click to equip it."],
+	  open = function() Guide.OpenOption("gear", "bestGear") end,
+	  close = Leaving("options"),
+	  target = function() return Guide.OptionRow("bestGear", L["Best Gear in Bags"]) end }
+end
+
 -- 1.6.0's lines, keywords in the accent: made as the file loads and again at login, when the
 -- look's accent is known (the same table, refilled; Fishing's and Addon Skins' guides do the same).
 local news160 = {}
@@ -338,6 +352,16 @@ local function NewsLines190()
 		P(L["Window Placement"]), P(L["Snap"]), P(L["Floating"]))
 	return news190
 end
+-- 1.10.0's lines, made the same way; its tour is the Best Gear card.
+local news1100 = {}
+local function NewsLines1100()
+	news1100[1] = string.format(L["%s adds a list beside the open bag: items that beat what is equipped."],
+		P(L["Best Gear in Bags"]))
+	news1100[2] = L["Fixed: several copies of one item now show the same upgrade as one."]
+	news1100[3] = string.format(L["Fixed: the tooltip row compares with %s only, not with gear in the bags."],
+		P(rawget(_G, "EQUIPPED") or "Equipped"))
+	return news1100
+end
 do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
@@ -347,6 +371,7 @@ do
 		NewsLines170()
 		NewsLines180()
 		NewsLines190()
+		NewsLines1100()
 	end)
 end
 
@@ -354,6 +379,7 @@ end
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.10.0", tour = { steps = { BestGearCard() } }, lines = NewsLines1100() },
 	{ version = "1.9.0", lines = NewsLines190() },
 	{ version = "1.8.0", lines = NewsLines180() },
 	{ version = "1.7.0", lines = NewsLines170() },
@@ -439,6 +465,7 @@ Guide.AddTour("gear", {
 		return string.format(L["%s in the options moves the mark."], Pop(L["Bag Corner"]))
 	  end,
 	  key = L["Green plus on a bag or bank slot: an upgrade. Equip it."] },
+	BestGearCard(),
 	{ title = L["Quest Rewards"],
 	  text = L["Reward choices: the best one is named in chat and on its tooltip."],
 	  key = L["Pick the named reward: the biggest upgrade."] },
