@@ -6,10 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.10.0
-- **Best Gear in Bags** (off until turned on: Gear Advice page, Shows On): a list beside the open bag, Daylight UI's or the game's, of what to equip. **Click to Equip** puts an item on, out of combat; **Find in Bag** dims every other item while you point at a row.
-- **Fixed:** with several copies of one item in the bags, its tooltip said "No better than Equipped" even when it was an upgrade.
-- **Fixed:** the tooltip row now compares with what is equipped only, not with gear in the bags.
+## New in 1.10.1
+- **Best Gear Flyout:** the tab at the bag's corner slides the Best Gear list away and back out, and it stays the way it was left.
+- **Fixed:** the list's round corners covered the edge of Daylight UI's bag.
 
 ---
 

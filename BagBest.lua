@@ -4,8 +4,11 @@
 --   * Point at a row: the item's tooltip with what it replaces, and (Find in Bag) the bag's own
 --     search set to its name, which dims everything else; off the list, the search is what it was.
 --   * Click a row (Click to Equip): that one item goes on. Out of a fight only.
+--   * The fold tab, at the bag's corner on the list's side: the list slides in behind the bag's edge
+--     and out again (a fight too: none of it is protected). Kept per account.
 --
--- THE BAG is one of two, and the window is its child, so it opens, fades, moves and hides with it:
+-- THE BAG is one of two, and the window is inside it (its child's child), so it opens, fades, moves
+-- and hides with it:
 --   Daylight UI's   API.GetFrame("bags") (DaylightUIBag); its search box is .search, written the way
 --                   Daylight UI itself searches for an item (DaylightUI_Bags\OpenClose.lua OC.ShowItem);
 --                   it empties when the bag closes (Window.lua OnHide)
@@ -20,8 +23,8 @@
 -- No other addon's bags: the window then does not show.
 --
 -- NO POLLING: painted when it comes on screen and when what is owned, the spec or a setting changed
--- while it is there; its side is looked at again when it opens and when a drag may have ended
--- (GLOBAL_MOUSE_UP, heard only while it is out).
+-- while it is there; its side is looked at again when the bag opens and when a drag may have ended
+-- (GLOBAL_MOUSE_UP, heard only while the bag is out). A frame script runs only while it slides.
 --
 -- luacheck: read globals CreateFrame UIParent C_Timer C_Item C_Container GameTooltip geterrorhandler
 -- luacheck: read globals ERR_NOT_IN_COMBAT
@@ -38,6 +41,9 @@ ns.BagBest = Best
 local WIDTH, EDGE, ICON = 236, 10, 28
 local MIN_H = 220        -- beside a small bag the window may be this tall
 local LEAVE = 0.15       -- between two rows the search stays
+local TAB_W, TAB_H, TAB_IN = 14, 34, 12   -- the fold tab, and how far from the bag's corner (the dock's)
+local MARGIN = 6         -- room round the list for its shadow, inside the clip
+local SLIDE = 0.3
 
 local S = { hosted = nil, kind = nil, side = nil, list = {}, stale = true }
 Best.S = S
@@ -220,7 +226,6 @@ local function Row(i)
 	if r then return r end
 	r = CreateFrame("Button", nil, Best.frame.child)
 	r.hover = r:CreateTexture(nil, "BACKGROUND")
-	r.hover:SetAllPoints(r)
 	r.hover:SetColorTexture(1, 1, 1, 0.06)
 	r.hover:Hide()
 	r.icon = r:CreateTexture(nil, "ARTWORK")
@@ -272,6 +277,10 @@ local function FillRow(r, e, y, C)
 	r:ClearAllPoints()
 	r:SetPoint("TOPLEFT", r:GetParent(), "TOPLEFT", 0, -y)
 	r:SetSize(WIDTH, h)
+	-- (Inside the border, which the bag's covers on one side.)
+	r.hover:ClearAllPoints()
+	r.hover:SetPoint("TOPLEFT", r, "TOPLEFT", S.seam or 0, 0)
+	r.hover:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -(S.seam or 0), 0)
 	r:Show()
 	return h
 end
@@ -307,6 +316,131 @@ function Best.Thumb()
 	if H and H.Grip then H.Grip(f.thumb, f.scroll, gripCtl, -3) end
 end
 
+-- The slide: 0 folded, 1 out. The clip is as wide as the list is out, its one side at the bag's edge,
+-- and the list rides its other side, the tab the list's (S.geo, worked out by Best.Place).
+local function Saved()
+	local db = ns.DB()
+	if type(db.bestGear) ~= "table" then db.bestGear = {} end
+	return db.bestGear
+end
+function Best.Folded() return Saved().folded == true end
+
+function Best.Slid()
+	local f, g = Best.frame, S.geo
+	if not (f and g) then return end
+	local p = S.p or 1
+	f.clip:SetWidth(math.max(0.01, p * g.width))
+	f.clip:SetHeight(math.max(1, f:GetHeight() + g.ot + g.ob + 2 * MARGIN))
+	f:SetAlpha(p)
+	f.clip:SetShown(p > 0)
+	local t, out = f.tab, p * g.out
+	t:ClearAllPoints()
+	if S.side == "right" then
+		t:SetPoint(g.v .. "LEFT", S.hosted, g.v .. "RIGHT", out - g.tuck, g.tabY)
+	else
+		t:SetPoint(g.v .. "RIGHT", S.hosted, g.v .. "LEFT", g.tuck - out, g.tabY)
+	end
+	t:Show()
+end
+
+local slider
+local function SlideTo(goal)
+	local ok, motion = pcall(API.MotionOn or function() return true end)
+	if (ok and motion == false) or S.p == nil then
+		S.p = goal
+		if slider then slider:Hide() end
+		return Best.Slid()
+	end
+	S.from, S.goal, S.t = S.p, goal, 0
+	if not slider then
+		slider = CreateFrame("Frame")
+		slider:Hide()
+		slider:SetScript("OnUpdate", function(self, dt)
+			S.t = math.min(1, S.t + (dt or 0) / SLIDE)
+			S.p = S.from + (S.goal - S.from) * S.t * S.t * (3 - 2 * S.t)
+			if S.t >= 1 then
+				S.p = S.goal
+				self:Hide()
+			end
+			Best.Slid()
+		end)
+	end
+	slider:Show()
+end
+
+function Best.Fold(on)
+	Saved().folded = on and true or nil
+	GameTooltip:Hide()
+	SlideTo(on and 0 or 1)
+end
+
+local function PaintGrip(t, hover)
+	local r, g, b
+	if hover and type(API.Accent) == "function" then
+		r, g, b = API.Accent()
+	else
+		local c = Colors().LABEL or { 0.76, 0.71, 0.62 }
+		r, g, b = c[1], c[2], c[3]
+	end
+	for i = 1, 3 do t.bars[i]:SetColorTexture(r, g, b, 1) end
+end
+
+-- (As Upgrades for Sale's tab: Window.lua BuildTab.)
+local function BuildTab(root)
+	local t = CreateFrame("Button", "GloweyGearBestTab", root)
+	t:SetSize(TAB_W, TAB_H)
+	t:Hide()
+	local ok, shell = HostCall("Skin", t, { noBevel = true })
+	if not ok then shell = API.Skin(t, { noBevel = true }) end
+	t.shell = shell
+	t.bars = {}
+	for i = 1, 3 do
+		t.bars[i] = t:CreateTexture(nil, "OVERLAY")
+		t.bars[i]:SetSize(6, 2)
+	end
+	PaintGrip(t, false)
+	t:SetScript("OnClick", function() Best.Fold(not Best.Folded()) end)
+	t:SetScript("OnEnter", function(self)
+		PaintGrip(self, true)
+		local title = Best.Folded() and L["Show Best Gear"] or L["Hide Best Gear"]
+		local at = S.side == "right" and "ANCHOR_RIGHT" or "ANCHOR_LEFT"
+		if not HostCall("Tip", self, title, nil, nil, at) then
+			GameTooltip:SetOwner(self, at)
+			GameTooltip:SetText(title)
+			GameTooltip:Show()
+		end
+	end)
+	t:SetScript("OnLeave", function(self)
+		PaintGrip(self, false)
+		GameTooltip:Hide()
+	end)
+	return t
+end
+
+-- A frame's level, kept: the bag is raised by every click on it, and its children's levels with it
+-- (the way Blizzard holds one: FX Blizzard_SharedTalentUI\Blizzard_SharedTalentFrame.lua:816-821).
+-- Daylight UI's shell is a child one level under its frame, which a raise does not keep there
+-- (DaylightUI\Style.lua LevelShell): put back with it.
+local function Level(f, level)
+	f:SetFixedFrameLevel(false)
+	f:SetFrameLevel(level)
+	f:SetFixedFrameLevel(true)
+	local s = f.shell
+	if type(s) == "table" and type(s.SetFrameLevel) == "function" then
+		s:SetFrameLevel(math.max(0, level - 1))
+		if type(s.over) == "table" and type(s.over.SetFrameLevel) == "function" then s.over:SetFrameLevel(level + 10) end
+	end
+end
+
+local function Dress(f)
+	local ok, shell = HostCall("Skin", f, { window = true })
+	if not ok then
+		ok, shell = pcall(API.Skin, f, { window = true })
+		shell = ok and shell or nil
+	end
+	f.shell = shell or f.shell
+end
+
 local function Build()
 	if Best.frame or Best.failed then return Best.frame end
 	for _, name in ipairs({ "Skin", "Text", "Colors" }) do
@@ -315,16 +449,24 @@ local function Build()
 			return nil
 		end
 	end
-	local f = CreateFrame("Frame", "GloweyGearBest", UIParent)
+	-- root: the bag's child, shown while the list is wanted. In it the tab and the clip, which holds
+	-- the list.
+	local root = CreateFrame("Frame", nil, UIParent)
+	root:Hide()
+	local clip = CreateFrame("Frame", nil, root)
+	clip:SetClipsChildren(true)
+	clip:SetSize(1, 1)
+	clip:Hide()
+	local f = CreateFrame("Frame", "GloweyGearBest", clip)
+	f.root, f.clip = root, clip
 	f:SetSize(WIDTH, 80)
 	f:EnableMouse(true)
-	f:Hide()
 	f.title = API.Text(f, "head", "LEFT")
 	f.title:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -10)
 	f.title:SetWidth(WIDTH - 2 * EDGE)
 	f.title:SetWordWrap(true)
 	f.title:SetText(L["Best Gear"])
-	if not HostCall("Skin", f, { window = true }) then API.Skin(f, { window = true }) end
+	Dress(f)
 	HostCall("Chrome", f, { title = "Glowey's Gear" })
 	f.scroll = CreateFrame("ScrollFrame", nil, f)
 	f.child = CreateFrame("Frame", nil, f.scroll)
@@ -343,19 +485,22 @@ local function Build()
 	f.empty:SetPoint("TOPLEFT", f.child, "TOPLEFT", EDGE, -4)
 	f.empty:SetWidth(WIDTH - 2 * EDGE)
 	f.empty:SetWordWrap(true)
-	f:SetScript("OnShow", function(self)
+	-- (Out again from the fold: what changed meanwhile.)
+	f:SetScript("OnShow", function() if S.stale then Best.Soon() end end)
+	f:SetScript("OnHide", function()
+		S.over = nil
+		Find.Off(not root:IsVisible())
+	end)
+	root:SetScript("OnShow", function(self)
 		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_UP")
 		-- (The bag has its size and place by the next frame.)
 		C_Timer.After(0, Best.Refresh)
 	end)
-	f:SetScript("OnHide", function(self)
-		pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_UP")
-		S.over = nil
-		Find.Off(true)
+	root:SetScript("OnHide", function(self) pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_UP") end)
+	root:SetScript("OnEvent", function()
+		C_Timer.After(0, function() if root:IsVisible() then Best.Place() end end)
 	end)
-	f:SetScript("OnEvent", function()
-		C_Timer.After(0, function() if f:IsVisible() then Best.Place() end end)
-	end)
+	f.tab = BuildTab(root)
 	-- A controller: nothing of its own to follow. The game's cursor stops on every button in the
 	-- window it is in, its children's children too (FX Blizzard_GamepadSmartNavigation\Utility.lua
 	-- :279-335 FindButtons), so the D-pad walks from the bag's slots onto the rows, A clicks one and B
@@ -405,9 +550,13 @@ local function Obstacles(host)
 	return out
 end
 
--- Flush against the bag, sharing Daylight UI's border line with it. The edge that stays put when the
--- bag grows is the one to line up with (the bag's filters come with a search, and the list must not
--- slide away under the mouse): Daylight UI's bag is held by one corner, the game's stand on the bottom.
+-- Flush against the bag. Beside Daylight UI's border the list tucks in behind it, a border's width, so
+-- the bag's border and round corner stay whole over the list's end, as Daylight UI's threat meter does
+-- beside its meter (DaylightUI_InfoPanel\ThreatMeter.lua TM.Layout, :456-475). A bag too low in its
+-- layer to get behind (level 1 or 2) keeps the list off its border instead: the clip ends at its edge.
+-- The edge that stays put when the bag grows is the one to line up with (the bag's filters come with a
+-- search, and the list must not slide away under the mouse): Daylight UI's bag is held by one corner,
+-- the game's stand on the bottom.
 function Best.Place()
 	local f, host, D = Best.frame, S.hosted, ns.Dock
 	if not (f and host and D) or Game.InCombat() then return end
@@ -415,27 +564,57 @@ function Best.Place()
 	if not box then return end
 	local ol, o2, ot, ob = 0, 0, 0, 0
 	if ns.Host and ns.Host.Outset then ol, o2, ot, ob = ns.Host.Outset(f) end
+	local seam = D.Seam(host, S.kind)
+	local span = WIDTH + ol + o2          -- the list as it is seen
 	local k = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
-	local side = Best.Side(box, (WIDTH + ol + o2) * k, UIParent:GetWidth(), Obstacles(host), S.side)
+	local side = Best.Side(box, (span - seam + TAB_W) * k, UIParent:GetWidth(), Obstacles(host), S.side)
 	local ok, point = pcall(host.GetPoint, host, 1)
 	local low = S.kind == "game" or (ok and type(point) == "string" and point:find("BOTTOM", 1, true) ~= nil)
-	local seam = D.Seam(host, S.kind)
-	local sig = side .. tostring(low) .. seam .. ":" .. ol .. ":" .. o2 .. ":" .. ot .. ":" .. ob .. tostring(host)
+	local level = host:GetFrameLevel() or 0
+	local behind = seam > 0 and level >= 3
+	local base = behind and level - 2 or level + 1
+	local strata = host:GetFrameStrata()
+	local sig = table.concat({ side, tostring(low), seam, ol, o2, ot, ob, base, tostring(strata), tostring(host) }, ":")
 	S.side = side
-	if sig == S.sig then return end
-	S.sig = sig
-	local v, dy = low and "BOTTOM" or "TOP", low and ob or -ot
-	f:ClearAllPoints()
-	if side == "right" then
-		f:SetPoint(v .. "LEFT", host, v .. "RIGHT", ol - seam, dy)
-	else
-		f:SetPoint(v .. "RIGHT", host, v .. "LEFT", seam - o2, dy)
+	-- (The levels each time: a click since may have raised them.)
+	if f.clip:GetFrameLevel() ~= base or f:GetFrameLevel() ~= base + 1 or f.tab:GetFrameLevel() ~= base or sig ~= S.sig then
+		Level(f.clip, base)
+		Level(f, base + 1)
+		Level(f.tab, base)
 	end
+	if sig == S.sig then return end
+	S.sig, S.seam = sig, seam
+	local right = side == "right"
+	local tuck = behind and seam or 0
+	local v = low and "BOTTOM" or "TOP"
+	local up = low and 1 or -1            -- into the bag's height from that edge
+	S.geo = { v = v, tuck = tuck, ot = ot, ob = ob,
+		width = MARGIN + span - seam + tuck,
+		out = span - 2 * seam + tuck,     -- how far the tab goes: it tucks behind the list's border too
+		tabY = up * TAB_IN }
+	local inner, outer = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT"
+	f.clip:ClearAllPoints()
+	f.clip:SetPoint(v .. inner, host, v .. outer, right and -tuck or tuck, -up * MARGIN)
+	f:ClearAllPoints()
+	if right then
+		f:SetPoint(v .. "RIGHT", f.clip, v .. "RIGHT", -MARGIN - o2, up * (MARGIN + (low and ob or ot)))
+	else
+		f:SetPoint(v .. "LEFT", f.clip, v .. "LEFT", MARGIN + ol, up * (MARGIN + (low and ob or ot)))
+	end
+	local t = f.tab
+	t:SetWidth(TAB_W + seam)
+	for i = 1, 3 do
+		t.bars[i]:ClearAllPoints()
+		t.bars[i]:SetPoint("CENTER", t, "CENTER", (right and seam or -seam) / 2, (2 - i) * 4)
+	end
+	if S.p == nil then S.p = Best.Folded() and 0 or 1 end
+	Best.Slid()
 end
 
 function Best.Paint()
 	local f, host = Best.frame, S.hosted
-	if not (f and host and f:IsVisible()) then return end
+	-- (Folded: filled once, so a fold opened in a fight has a list, and then as it comes out.)
+	if not (f and host and f.root:IsVisible()) or (S.count and not f:IsVisible()) then return end
 	local ctx = ns.Context()
 	if ctx then S.list = Compare.BagSet(ctx, ns.Get("minGain")) end
 	S.stale = false
@@ -467,8 +646,9 @@ function Best.Paint()
 	f:SetHeight(height)
 	if height ~= f.dressed then
 		f.dressed = height
-		if not HostCall("Skin", f, { window = true }) then pcall(API.Skin, f, { window = true }) end
+		Dress(f)
 	end
+	Best.Slid()
 	Best.Thumb()
 	-- The row under the mouse now holds another item, or none: its tooltip and search follow.
 	local over = S.over
@@ -485,23 +665,25 @@ end
 function Best.Refresh()
 	S.stale = true
 	if not Wanted() then
-		if Best.frame then Best.frame:Hide() end
+		if Best.frame then Best.frame.root:Hide() end
 		return
 	end
 	if Game.InCombat() then return end
 	local host, kind = Best.Host()
 	local f = host and Build()
 	if not f then
-		if Best.frame and S.kind == "game" then Best.frame:Hide() end
+		if Best.frame and S.kind == "game" then Best.frame.root:Hide() end
 		return
 	end
 	if host ~= S.hosted then
 		Find.Off()
 		S.hosted, S.kind, S.side, S.sig = host, kind, nil, nil
-		f:SetParent(host)
+		f.root:SetParent(host)
+		f.root:ClearAllPoints()
+		f.root:SetAllPoints(host)
 	end
-	if not f:IsShown() then f:Show() end
-	if not f:IsVisible() then return end
+	if not f.root:IsShown() then f.root:Show() end
+	if not f.root:IsVisible() then return end
 	Best.Place()
 	Best.Paint()
 end
@@ -537,7 +719,10 @@ ns.me.On("Login", function()
 end)
 pcall(ns.me.On, "StyleChanged", function()
 	S.sig = nil
-	if Best.frame then Best.frame.dressed = nil end
+	if Best.frame then
+		Best.frame.dressed = nil
+		PaintGrip(Best.frame.tab, false)
+	end
 	Soon()
 end)
 -- (A fight's end: Daylight UI's bag, made then when the login was in one, and what changed in it.)

@@ -645,3 +645,5 @@ L["%s adds a list beside the open bag: items that beat what is equipped."] = "%s
 L["Point at a row to find the item in the bag. Click to equip it."] = "Pointer une ligne pour trouver l'objet dans le sac. Cliquer pour l'équiper."
 L["Fixed: several copies of one item now show the same upgrade as one."] = "Corrigé : plusieurs exemplaires d'un objet affichent désormais la même amélioration qu'un seul."
 L["Fixed: the tooltip row compares with %s only, not with gear in the bags."] = "Corrigé : la ligne de l'infobulle compare seulement avec %s, pas avec l'équipement des sacs."
+L["Show Best Gear"] = "Afficher « Meilleur équipement »"
+L["Hide Best Gear"] = "Masquer « Meilleur équipement »"

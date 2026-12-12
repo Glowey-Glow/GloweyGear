@@ -645,3 +645,5 @@ L["%s adds a list beside the open bag: items that beat what is equipped."] = "%s
 L["Point at a row to find the item in the bag. Click to equip it."] = "줄을 가리키면 가방에서 아이템을 찾습니다. 클릭하면 착용합니다."
 L["Fixed: several copies of one item now show the same upgrade as one."] = "수정: 같은 아이템이 여러 개여도 하나일 때와 같은 향상이 표시됩니다."
 L["Fixed: the tooltip row compares with %s only, not with gear in the bags."] = "수정: 툴팁 줄은 가방의 장비가 아닌 %s 아이템하고만 비교합니다."
+L["Show Best Gear"] = "최고의 장비 보이기"
+L["Hide Best Gear"] = "최고의 장비 숨기기"

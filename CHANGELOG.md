@@ -1,5 +1,10 @@
 # Glowey's Gear
 
+## 1.10.1
+
+- Best Gear: the list is a flyout. The tab at the bag's corner slides it away and back out, and it stays the way it was left.
+- Fixed: the list's round corners covered the edge of Daylight UI's bag. The list now tucks in behind it.
+
 ## 1.10.0
 
 - Best Gear in Bags (Gear Advice page, Shows On; off by default): a list on the side of the open bag, Daylight UI's or the game's, with what to equip from the bags, one row an item. It picks the best for each slot and for the whole set: the best two rings and trinkets, and the better of a two-hander and a main hand with an off hand. Click to Equip: a click on a row equips that item, out of combat. Find in Bag: pointing at a row uses the bag's search to dim every other item. Both can be turned off. The tour shows the switch.

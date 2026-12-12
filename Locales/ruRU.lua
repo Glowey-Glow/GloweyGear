@@ -653,3 +653,5 @@ L["%s adds a list beside the open bag: items that beat what is equipped."] = "%s
 L["Point at a row to find the item in the bag. Click to equip it."] = "Наведите на строку, чтобы найти предмет в сумке. Щелчок наденет его."
 L["Fixed: several copies of one item now show the same upgrade as one."] = "Исправлено: несколько копий предмета показывают то же улучшение, что и одна."
 L["Fixed: the tooltip row compares with %s only, not with gear in the bags."] = "Исправлено: строка подсказки сравнивает только с «%s», а не с вещами в сумках."
+L["Show Best Gear"] = "Показать «Лучшее снаряжение»"
+L["Hide Best Gear"] = "Скрыть «Лучшее снаряжение»"

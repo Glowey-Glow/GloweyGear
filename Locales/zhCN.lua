@@ -645,3 +645,5 @@ L["%s adds a list beside the open bag: items that beat what is equipped."] = "%s
 L["Point at a row to find the item in the bag. Click to equip it."] = "指向一行可在背包中找到该物品。点击即可装备。"
 L["Fixed: several copies of one item now show the same upgrade as one."] = "修复：同一物品有多件时，现在显示与单件相同的提升。"
 L["Fixed: the tooltip row compares with %s only, not with gear in the bags."] = "修复：提示行只与%s比较，不再与背包里的装备比较。"
+L["Show Best Gear"] = "显示“最佳装备”"
+L["Hide Best Gear"] = "隐藏“最佳装备”"
