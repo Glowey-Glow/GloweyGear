@@ -45,7 +45,7 @@ check("a row Daylight UI built for it, on a shown card", type(row) == "table" an
 	and (not row.IsVisible or row:IsVisible() == true), tostring(row))
 
 local api = _G.GloweyGearAPI
-check("GloweyGearAPI version 4 with ShowArrow", api and api.version == 4 and type(api.ShowArrow) == "function")
+check("GloweyGearAPI version 4+ with ShowArrow", api and api.version >= 4 and type(api.ShowArrow) == "function")
 check("on by default", api.ShowArrow() == true)
 D:Set("GloweyGear", "recipeArrow", false)
 Advance(0.5)

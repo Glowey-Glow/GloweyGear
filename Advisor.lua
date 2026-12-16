@@ -2392,6 +2392,31 @@ local PAGE_IN = { l = 3, r = 3, b = 3 }     -- inside the frame's border
 local PORTRAIT_R, PORTRAIT_B = 58, 56       -- the portrait's corner: right 57, bottom -55
 local PAGE_LIFT = 5                         -- frame levels above the highest the frame draws there
 
+-- Another addon's dressers for the parts made here on the game's character window, from the game's
+-- template and art (GloweyGearAPI.OnDress, version 5: Marks.lua). Each is fn(part, kind, ...), pcall'd:
+--   "sideTab"  (tab, lastTab, characterFrame)  each time the tab is placed (lastTab: the game's last
+--              shown mode tab, or nil). A dresser returning true has placed it; Gear's own anchor is
+--              then left out.
+--   "page"     (page, characterFrame)           each time the Advisor's page shows.
+--   "gameTabs" (characterFrame, unlit)          after the game's mode tabs were unlit (true: our page
+--              shows) or lit again (false) by GameLook below.
+-- Nothing is called while no dresser is registered: Gear's own look is unchanged.
+local dressers = {}
+local function Dress(part, kind, ...)
+	local placed = false
+	for _, fn in ipairs(dressers) do
+		local ok, done = pcall(fn, part, kind, ...)
+		if ok and done == true then placed = true end
+	end
+	return placed
+end
+-- (Registered after the parts were made: the page and tab handed over again at their next use.)
+function Advisor.OnDress(fn)
+	if type(fn) ~= "function" then return false end
+	dressers[#dressers + 1] = fn
+	return true
+end
+
 local function GameTitle(cf)
 	local tc = type(cf) == "table" and cf.TitleContainer or nil
 	return type(tc) == "table" and type(tc.TitleText) == "table" and tc.TitleText or nil, tc
@@ -2411,6 +2436,7 @@ local function GameLook(cf, on)
 		local sel = type(t) == "table" and t.SelectedTexture or nil
 		if type(sel) == "table" and type(sel.SetAlpha) == "function" then pcall(sel.SetAlpha, sel, a) end
 	end
+	if dressers[1] then Dress(cf, "gameTabs", on and true or false) end
 end
 
 local function PageLevel(cf)
@@ -2479,6 +2505,7 @@ local function BuildPage(cf)
 		if c then
 			pcall(self.SetFrameLevel, self, PageLevel(c))
 			GameLook(c, true)
+			if dressers[1] then Dress(self, "page", c) end
 		end
 		Advisor.PaintSideTab()
 	end)
@@ -2571,13 +2598,15 @@ function Advisor.PaintSideTab()
 	for _, t in ipairs(ModeTabs(cf)) do
 		if type(t) == "table" and t.IsShown and t:IsShown() then last = t end
 	end
-	tab:ClearAllPoints()
-	if last then
-		tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
-	else
-		tab:SetPoint("TOPLEFT", cf, "TOPRIGHT", 0, -30)
-	end
 	tab:SetScale((Num(cf, "GetEffectiveScale") or 1) / (Num(UIParent, "GetEffectiveScale") or 1))
+	if not (dressers[1] and Dress(tab, "sideTab", last, cf)) then
+		tab:ClearAllPoints()
+		if last then
+			tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
+		else
+			tab:SetPoint("TOPLEFT", cf, "TOPRIGHT", 0, -30)
+		end
+	end
 	-- (The strata can be secret on this client: a plain one, else MEDIUM.)
 	local ok, strata = pcall(cf.GetFrameStrata, cf)
 	local isSecret = rawget(_G, "issecretvalue")

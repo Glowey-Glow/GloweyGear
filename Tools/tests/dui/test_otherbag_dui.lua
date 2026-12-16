@@ -23,8 +23,8 @@ ns.SetSetting("bestGear", true)
 Advance(0.5)
 local Best = ns.BagBest
 local api = rawget(_G, "GloweyGearAPI")
-check("GloweyGearAPI version 4 with AddBag and BagChanged",
-	api and api.version == 4 and type(api.AddBag) == "function" and type(api.BagChanged) == "function")
+check("GloweyGearAPI version 4+ with AddBag and BagChanged",
+	api and api.version >= 4 and type(api.AddBag) == "function" and type(api.BagChanged) == "function")
 
 local win = CreateFrame("Frame", "OtherBagWindow", UIParent)
 win:SetSize(400, 300)

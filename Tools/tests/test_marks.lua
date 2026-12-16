@@ -1122,10 +1122,25 @@ T.case("GloweyGearAPI: another addon's question, answered and kept", function()
 	T.eq(api.Upgrade(better), false, "and the helm now worn is no upgrade over itself")
 end)
 
+T.case("GloweyGearAPI.OnDress (version 5): handed to the Advisor's dressers, false without it", function()
+	boot({ shim = "own" })
+	local api = rawget(_G, "GloweyGearAPI")
+	T.eq(api.version, 5, "version 5")
+	local old = NS.Advisor
+	NS.Advisor = nil
+	T.eq(api.OnDress(function() end), false, "no Advisor: false")
+	local got
+	NS.Advisor = { OnDress = function(fn) got = fn return true end }
+	local fn = function() end
+	T.eq(api.OnDress(fn), true, "handed over")
+	T.eq(got, fn, "the same function")
+	NS.Advisor = old
+end)
+
 T.case("GloweyGearAPI.Compare: Gear's comparison beside another addon's tooltip", function()
 	local M = boot({ shim = "own" })
 	local api = rawget(_G, "GloweyGearAPI")
-	T.eq(api.version, 4, "version 4")
+	T.eq(api.version, 5, "version 5")
 	T.check(type(api.Compare) == "function" and type(api.HideCompare) == "function", "Compare and HideCompare")
 	local shown, hidden = {}, 0
 	NS.CompareTip = { Show = function(tip, row) shown[#shown + 1] = { tip = tip, row = row } end,
@@ -1176,7 +1191,7 @@ end)
 T.case("Arrow in Glowey's Recipes: its own setting (ShowArrow); the old Mark the Route Step carried over once", function()
 	boot({ shim = "own" })
 	local api = rawget(_G, "GloweyGearAPI")
-	T.eq(api.version, 4, "version 4")
+	T.eq(api.version, 5, "version 5")
 	T.eq(api.ShowArrow(), true, "on by default")
 	settings.recipeArrow = false
 	dui("SettingChanged", "GloweyGear", "recipeArrow", false)

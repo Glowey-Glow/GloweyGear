@@ -485,6 +485,12 @@ end
 --                                  shown); spec.search(text) sets its search, spec.text() -> its
 --                                  search now (both optional: without them, no Find in Bag).
 --   GloweyGearAPI.BagChanged()     that window opened, closed or moved: Best Gear looks again.
+--   GloweyGearAPI.OnDress(fn) -> true   (version 5) fn(part, kind, ...) dresses the parts the Gear
+--                                  Advisor puts on the game's character window from the game's own
+--                                  template and art: "sideTab" (the tab, the game's last shown mode
+--                                  tab, the window; return true when fn placed it), "page" (the
+--                                  Advisor's page as it shows, the window), "gameTabs" (the window,
+--                                  true while the game's tabs are unlit for our page). Advisor.lua.
 --
 -- link: an item link or "item:12345". The item is judged as one you don't own yet (BagMark: as one
 -- carried in that bag). The answer for a link is kept, as the bags' is, so asking for every row of a
@@ -518,7 +524,7 @@ local function PublicCompare(tooltip, link)
 	return true
 end
 rawset(_G, "GloweyGearAPI", {
-	version = 4,
+	version = 5,
 	ShowArrow = function()
 		return ns.Get("enabled") ~= false and ns.Get("recipeArrow") ~= false
 	end,
@@ -553,6 +559,12 @@ rawset(_G, "GloweyGearAPI", {
 	end,
 	HideCompare = function()
 		if ns.CompareTip then pcall(ns.CompareTip.Hide) end
+	end,
+	-- (Advisor.lua loads after this file: looked up when called.)
+	OnDress = function(fn)
+		local A = ns.Advisor
+		if not (A and type(A.OnDress) == "function") then return false end
+		return A.OnDress(fn) == true
 	end,
 })
 

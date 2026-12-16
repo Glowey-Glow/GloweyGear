@@ -1836,4 +1836,62 @@ T.case("Window Placement: the advisor's own window leaves Daylight UI's window r
 	w.set("advisorTab", true)
 end)
 
+-- GloweyGearAPI v5 OnDress: another addon dresses the tab, the page and the game's tabs that the
+-- Advisor uses on the game's character window. Without a dresser nothing changes (the cases above);
+-- with one, each part is handed over at its use, and a dresser that placed the tab keeps its anchor.
+T.case("GloweyGearAPI.OnDress: the side tab, the page and the game's tabs handed to a dresser", function()
+	T.reset()
+	w.DUI.Char = nil
+	Advisor.S.mode = nil
+	local cf = gameCharacterWindow()
+	rawset(_G, "CharacterFrame", cf)
+	rawset(_G, "ToggleCharacter", function(frameName)
+		cf:ShowSubFrame(frameName)
+		cf:Show()
+	end)
+	T.eq(Advisor.OnDress("not a function"), false, "a function only")
+	local active, seen, placeIt = true, {}, true
+	T.eq(Advisor.OnDress(function(part, kind, a, b)
+		if not active then return end
+		seen[#seen + 1] = { part = part, kind = kind, a = a, b = b }
+		if kind == "sideTab" and placeIt then
+			part:ClearAllPoints()
+			part:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 0, -1)
+			return true
+		end
+	end), true, "registered")
+	Advisor.AttachGame()
+	cf:Show()
+	Advisor.PaintSideTab()
+	local side, page
+	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorSideTab" then side = f end end
+	local function last(kind)
+		for i = #seen, 1, -1 do if seen[i].kind == kind then return seen[i] end end
+	end
+	local s = last("sideTab")
+	T.check(s ~= nil, "the tab handed over as it is placed")
+	T.eq(s.part, side, "the tab"); T.eq(s.a, cf.ModeTabs.Tabs[6], "with the last shown mode tab"); T.eq(s.b, cf, "and the window")
+	T.eq(#side.points, 1, "the dresser's anchor only"); T.eq(side.points[1][5], -1, "kept (Gear's -2 left out)")
+	-- a dresser that does not place it: Gear's own anchor
+	placeIt = false
+	Advisor.PaintSideTab()
+	T.eq(side.points[1][5], -2, "not placed by the dresser: Gear's anchor")
+	placeIt = true
+	-- the page shows: handed over, and the game's tabs unlit, then lit again as it goes
+	seen = {}
+	Advisor.ShowPage()
+	for _, f in ipairs(w.frames_) do if f.name == "GloweyGearAdvisorCharPage" then page = f end end
+	local p = last("page")
+	T.check(p ~= nil and p.part == page and p.a == cf, "the page handed over as it shows, with the window")
+	local g = last("gameTabs")
+	T.check(g ~= nil and g.part == cf and g.a == true, "the game's tabs: unlit")
+	cf.ModeTabs.Tabs[2].scripts.OnMouseUp(cf.ModeTabs.Tabs[2], "LeftButton", true)
+	g = last("gameTabs")
+	T.check(g ~= nil and g.a == false, "lit again as the page goes")
+	active = false
+	cf:Hide()
+	rawset(_G, "CharacterFrame", false); rawset(_G, "ToggleCharacter", false)
+	rawset(_G, "CHARACTERFRAME_SUBFRAMES", nil)
+end)
+
 return T.done()
