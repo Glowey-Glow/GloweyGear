@@ -386,20 +386,27 @@ end
 -- again in a moment" (Plugins.lua:95-117). details: itemLink, bagID, slotID (:85-88).
 -- One widget is registered per corner and only the corner picked in the options ever answers
 -- true: the calls have no way to move or drop a widget, and this way Bag Corner works at once.
+-- Whether a bag slot's item carries the mark: true, false, or nil for "ask again in a moment".
+-- Daylight UI's bags (UpdaterFor below) and another addon's (GloweyGearAPI.BagMark) ask the same.
+local function MarkFor(link, bag)
+	if ns.Get("enabled") == false or ns.Get("bagMarks") == false then return false end
+	-- (Another addon marks bag upgrades and the player chose it: Overlap.lua.)
+	if ns.Overlap and ns.Overlap.Yields("bags") then return false end
+	if type(link) ~= "string" then return false end
+	-- (The backpack and the four bags are "carried", as Game.BagLinks reads them: Game.lua.)
+	local carried = type(bag) == "number" and bag >= 0 and bag <= (NUM_BAG_SLOTS or 4)
+	local entry = Lookup(carried and "bag" or "bank", link)
+	if entry == nil then return nil end
+	return (entry and entry.mark) and true or false
+end
+
 local function UpdaterFor(corner)
 	return function(frame, details)
 		if corner ~= Corner() then return false end
-		if ns.Get("enabled") == false or ns.Get("bagMarks") == false then return false end
-		-- (Another addon marks bag upgrades and the player chose it: Overlap.lua.)
-		if ns.Overlap and ns.Overlap.Yields("bags") then return false end
-		local link = type(details) == "table" and details.itemLink or nil
-		if type(link) ~= "string" then return false end
-		-- (The backpack and the four bags are "carried", as Game.BagLinks reads them: Game.lua.)
-		local bag = details.bagID
-		local carried = type(bag) == "number" and bag >= 0 and bag <= (NUM_BAG_SLOTS or 4)
-		local entry = Lookup(carried and "bag" or "bank", link)
-		if entry == nil then return nil end
-		if not (entry and entry.mark) then return false end
+		if type(details) ~= "table" then return false end
+		local mark = MarkFor(details.itemLink, details.bagID)
+		if mark == nil then return nil end
+		if not mark then return false end
 		if not frame.drawn then Draw(frame) end
 		return true
 	end
@@ -465,8 +472,23 @@ end
 --                                  isn't gear, nor in a fight. It goes with that
 --                                  tooltip; GloweyGearAPI.HideCompare() takes it away sooner.
 --
--- link: an item link or "item:12345". The item is judged as one you don't own yet. The answer
--- for a link is kept, as the bags' is, so asking for every row of a list each repaint is fine.
+--   GloweyGearAPI.BagMark(link, bagID) -> true | false | nil   (version 4) for another addon's
+--                                  bag or bank window: whether the item in that bag would carry
+--                                  Gear's bag mark (the same answer Daylight UI's bags are given:
+--                                  Gear Advice and Marks in Bags on, the "bags" overlap not handed to
+--                                  another addon, up/far/better/empty against the rest of what is
+--                                  owned for bags 0-4, against worn and carried for any other bag).
+--                                  nil: the item's data has not arrived; ask again after Watch.
+--                                  Draw it the bag addon's own way; repaint on Watch.
+--   GloweyGearAPI.AddBag(spec) -> true   (version 4) Best Gear beside another addon's bag window.
+--                                  spec.frame() -> the window (Best Gear sits on it while it is
+--                                  shown); spec.search(text) sets its search, spec.text() -> its
+--                                  search now (both optional: without them, no Find in Bag).
+--   GloweyGearAPI.BagChanged()     that window opened, closed or moved: Best Gear looks again.
+--
+-- link: an item link or "item:12345". The item is judged as one you don't own yet (BagMark: as one
+-- carried in that bag). The answer for a link is kept, as the bags' is, so asking for every row of a
+-- list each repaint is fine.
 local function PublicUpgrade(link)
 	if type(link) ~= "string" or ns.Get("enabled") == false then return false end
 	local entry = Lookup("bank", link)
@@ -496,7 +518,7 @@ local function PublicCompare(tooltip, link)
 	return true
 end
 rawset(_G, "GloweyGearAPI", {
-	version = 3,
+	version = 4,
 	ShowArrow = function()
 		return ns.Get("enabled") ~= false and ns.Get("recipeArrow") ~= false
 	end,
@@ -504,6 +526,21 @@ rawset(_G, "GloweyGearAPI", {
 		local ok, up, text, color = pcall(PublicUpgrade, link)
 		if not ok then return false end
 		return up, text, color
+	end,
+	AddBag = function(spec)
+		local B = ns.BagBest
+		if not (B and type(B.AddBag) == "function") then return false end
+		local ok, taken = pcall(B.AddBag, spec)
+		return ok and taken == true
+	end,
+	BagChanged = function()
+		local B = ns.BagBest
+		if B and type(B.Wanted) == "function" and B.Wanted() and type(B.Soon) == "function" then B.Soon() end
+	end,
+	BagMark = function(link, bag)
+		local ok, mark = pcall(MarkFor, link, bag)
+		if not ok then return false end
+		return mark
 	end,
 	Watch = function(fn)
 		if type(fn) ~= "function" then return false end

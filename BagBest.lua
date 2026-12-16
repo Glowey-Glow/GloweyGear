@@ -20,7 +20,10 @@
 --                   keeps the table it makes (:2615), and made by us it would taint the game's bags.
 --                   Search: C_Container.SetItemSearch (DOC ContainerDocumentation.lua:503), what the
 --                   game's box calls (its box holds 15 letters, too few for many names).
--- No other addon's bags: the window then does not show.
+-- Another addon's, handed over through GloweyGearAPI.AddBag (Marks.lua; Best.AddBag below): its window,
+--                   its search set and read through the calls it gave. Looked for before the game's
+--                   (a bag addon may keep the game's frames out but hidden).
+-- No other addon's bags otherwise: the window then does not show.
 --
 -- NO POLLING: painted when it comes on screen and when what is owned, the spec or a setting changed
 -- while it is there; its side is looked at again when the bag opens and when a drag may have ended
@@ -99,10 +102,30 @@ local function GameBag()
 	return best
 end
 
+-- Other addons' bags: { frame = fn() -> its bag window, search = fn(text), text = fn() -> its search }.
+local others = {}
+Best.others = others
+function Best.AddBag(spec)
+	if type(spec) ~= "table" or type(spec.frame) ~= "function" then return false end
+	others[#others + 1] = spec
+	if Best.Soon then Best.Soon() end
+	return true
+end
+local function OtherBag()
+	for _, o in ipairs(others) do
+		local ok, f = pcall(o.frame)
+		if ok and Out(f) then return f, o end
+	end
+	return nil
+end
+
 -- The bag to sit on: Daylight UI's whenever it has one (also while shut: its child shows with it).
 function Best.Host()
 	local f = DuiBag()
 	if f then return f, "daylight" end
+	local o
+	f, o = OtherBag()
+	if f then return f, "other", o end
 	f = GameBag()
 	if f then return f, "game" end
 	return nil
@@ -130,6 +153,16 @@ local function GameSearch(text)
 	local set = C_Container and C_Container.SetItemSearch
 	if set then pcall(set, text) end
 end
+local function OtherText()
+	local o = S.kind == "other" and S.other or nil
+	if not (o and type(o.text) == "function") then return "" end
+	local ok, t = pcall(o.text)
+	return ok and type(t) == "string" and t or ""
+end
+local function OtherSearch(text)
+	local o = S.kind == "other" and S.other or nil
+	if o and type(o.search) == "function" then pcall(o.search, text) end
+end
 
 function Find.On(name)
 	if ns.Get("bestGearFind") == false or Game.InCombat() or type(name) ~= "string" or name == "" then return end
@@ -144,6 +177,12 @@ function Find.On(name)
 	elseif S.kind == "game" then
 		Find.text = name
 		GameSearch(name)
+	elseif S.kind == "other" then
+		if Find.text == nil then Find.before = OtherText() end
+		if Find.text ~= name then
+			Find.text = name
+			OtherSearch(name)
+		end
 	end
 end
 
@@ -159,6 +198,9 @@ function Find.Off(closing)
 		if box:GetText() == text then box:SetText(closing and "" or before) end
 	elseif S.kind == "game" then
 		GameSearch(closing and "" or GameText())
+	elseif S.kind == "other" then
+		-- (Typed over meanwhile: the player's own search stays.)
+		if OtherText() == text or type(S.other.text) ~= "function" then OtherSearch(closing and "" or before) end
 	end
 end
 
@@ -686,7 +728,7 @@ function Best.Refresh()
 		return
 	end
 	if Game.InCombat() then return end
-	local host, kind = Best.Host()
+	local host, kind, other = Best.Host()
 	local f = host and Build()
 	if not f then
 		if Best.frame and S.kind == "game" then Best.frame.root:Hide() end
@@ -694,7 +736,7 @@ function Best.Refresh()
 	end
 	if host ~= S.hosted then
 		Find.Off()
-		S.hosted, S.kind, S.side, S.sig = host, kind, nil, nil
+		S.hosted, S.kind, S.side, S.sig, S.other = host, kind, nil, nil, other
 		f.root:SetParent(host)
 		f.root:ClearAllPoints()
 		f.root:SetAllPoints(host)
