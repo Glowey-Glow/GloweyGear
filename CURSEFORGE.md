@@ -6,11 +6,11 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.10.1
-- **Best Gear Flyout:** the tab at the bag's corner slides the Best Gear list away and back out, and it stays the way it was left.
-- **Fixed:** the list's round corners covered the edge of Daylight UI's bag.
-
----
+## New in 1.11.0
+- **Missing Enchants:** a mark on character window slots that can take an enchant and have none (off by default).
+- **Fixed:** tooltips no longer stay on "Retrieving item information".
+- **Fold Tabs:** a new look on Upgrades for Sale and Best Gear.
+- **Wait for Two Players:** an optional, safer update notice.
 
 ## What's in it
 

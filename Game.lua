@@ -15,7 +15,7 @@
 --
 -- luacheck: read globals C_Item C_Traits C_SpecializationInfo C_SkillInfo C_SpellBook C_Container C_Spell
 -- luacheck: read globals GetInventoryItemLink UnitClass UnitRace UnitLevel InCombatLockdown debugprofilestop
--- luacheck: read globals issecretvalue NUM_BAG_SLOTS IsSpellKnown C_TooltipInfo Enum UnitGUID
+-- luacheck: read globals issecretvalue NUM_BAG_SLOTS IsSpellKnown C_TooltipInfo Enum UnitGUID GameTooltip CreateFrame
 -- luacheck: read globals GetProfessions GetProfessionInfo C_TradeSkillUI
 -- luacheck: read globals UnitName UnitFactionGroup GetRealmName GetRealmID GetTimePreciseSec GetTime
 
@@ -64,6 +64,19 @@ function Game.ItemInstant(link)
 	local ok, id, _, _, equipLoc, _, classID, subclassID = pcall(f, link)
 	if ok and id then return equipLoc, classID, subclassID end
 	return nil
+end
+
+-- The item's inventory type as a number (Enum.InventoryType: 1 Head ... 16 Cloak, 20 Robe, 23 Held
+-- In Off-hand; DOC ItemConstantsDocumentation.lua), or nil. C_Item.GetItemInventoryTypeByID (DOC
+-- ItemDocumentation.lua:726-738), as the client's own Item mixin and dressing room call it (FX
+-- Blizzard_ObjectAPI\Mainline\Item.lua:278, Blizzard_SharedXMLGame\DressUpModelFrameMixin.lua:508).
+-- The numbers are the bits of the client's SpellEquippedItems.EquippedItemInvTypes (Data/Enchantable.lua).
+function Game.ItemInvType(link)
+	local f = C_Item and C_Item.GetItemInventoryTypeByID
+	if not f then return nil end
+	local ok, inv = pcall(f, link)
+	inv = ok and Plain(inv) or nil
+	return type(inv) == "number" and inv or nil
 end
 
 -- name, quality, minLevel, sellPrice; nil while the item is not cached
@@ -222,6 +235,35 @@ end
 function Game.RequestItem(itemID)
 	local f = C_Item and C_Item.RequestLoadItemDataByID
 	if f and type(itemID) == "number" then pcall(f, itemID) end
+end
+
+-- An item tooltip shown before the game had the item ("Retrieving item information", in red): the
+-- game itself fills it in again when the item arrives (TOOLTIP_DATA_UPDATE), but only while the
+-- tooltip's owner has no UpdateTooltip of its own (FX Blizzard_GameTooltip\Mainline\GameTooltip.lua
+-- 455-462), and Gear's rows have one (it keeps the comparison placed). So: when `link`'s item is not
+-- in yet, it is asked for (ITEM_DATA_LOAD_RESULT, DOC ItemDocumentation.lua) and `redraw(owner)` runs
+-- once when it lands, while `owner` still holds the tooltip. One wait at a time (one tooltip); the
+-- event is only listened to while waiting.
+local waitTip, tipFrame
+function Game.TipWhenLoaded(owner, link, redraw)
+	if type(link) ~= "string" or type(redraw) ~= "function" then return end
+	local itemID = tonumber(link:match("item:(%-?%d+)"))
+	if not itemID or Game.ItemCached(link) ~= false then return end
+	if not tipFrame then
+		if type(CreateFrame) ~= "function" then return end
+		tipFrame = CreateFrame("Frame")
+		tipFrame:SetScript("OnEvent", function(self, _, id, success)
+			local w = waitTip
+			if not w or Plain(id) ~= w.itemID then return end
+			waitTip = nil
+			self:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+			if Plain(success) == false then return end
+			if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == w.owner then w.redraw(w.owner) end
+		end)
+	end
+	waitTip = { owner = owner, itemID = itemID, redraw = redraw }
+	tipFrame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+	Game.RequestItem(itemID)
 end
 
 -- The player's class token ("WARRIOR"): UnitClass's second return, classFilename, which is not a

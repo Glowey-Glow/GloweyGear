@@ -80,6 +80,20 @@ function Game.ItemInstant(link)
 	return it.equipLoc, it.classID, it.subclassID
 end
 
+-- Enum.InventoryType's number for the item's equip slot (DOC ItemConstantsDocumentation.lua), as
+-- C_Item.GetItemInventoryTypeByID answers it; it.inv overrides.
+local INV_TYPE = { INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_BODY = 4, INVTYPE_CHEST = 5,
+	INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_FINGER = 11,
+	INVTYPE_TRINKET = 12, INVTYPE_WEAPON = 13, INVTYPE_SHIELD = 14, INVTYPE_RANGED = 15, INVTYPE_CLOAK = 16,
+	INVTYPE_2HWEAPON = 17, INVTYPE_TABARD = 19, INVTYPE_ROBE = 20, INVTYPE_WEAPONMAINHAND = 21,
+	INVTYPE_WEAPONOFFHAND = 22, INVTYPE_HOLDABLE = 23, INVTYPE_THROWN = 25, INVTYPE_RANGEDRIGHT = 26, INVTYPE_RELIC = 28 }
+function Game.ItemInvType(link)
+	called("ItemInvType")
+	local it = item(link)
+	if not it then return nil end
+	return it.inv or INV_TYPE[it.equipLoc]
+end
+
 function Game.ItemInfo(link)
 	called("ItemInfo")
 	local it = item(link)
@@ -136,6 +150,8 @@ function Game.RequestItem(itemID)
 	called("RequestItem")
 	WORLD.requested[#WORLD.requested + 1] = itemID
 end
+-- (Redraws a tooltip once its item lands: test_game.lua tests the real one.)
+function Game.TipWhenLoaded() called("TipWhenLoaded") end
 -- (The game has an item's data once it is "loaded" here; an item it knows nothing of is not.)
 function Game.ItemCached(link)
 	called("ItemCached")

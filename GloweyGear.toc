@@ -34,6 +34,7 @@ Data\Speeds.lua
 Data\BonusArmor.lua
 Data\Limits.lua
 Data\ItemStats.lua
+Data\Enchantable.lua
 Game.lua
 Stats.lua
 Spec.lua
@@ -61,6 +62,7 @@ Check.lua
 CompareTip.lua
 Window.lua
 BagBest.lua
+Enchants.lua
 Advisor.lua
 Looks.lua
 Quest.lua

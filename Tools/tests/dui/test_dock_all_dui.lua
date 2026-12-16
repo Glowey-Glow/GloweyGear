@@ -4,8 +4,9 @@
 -- luacheck: ignore 111 112 113 121 122 131 142 143 (the game stand-in's globals, set and read here)
 -- All three around Daylight UI's REAL Auction House window (GloweyLib's Dock, the owner's decisions
 -- of 2026-12-08): Glowey's Gear's Upgrades for Sale flush on its right edge, sharing one border line,
--- full height; Glowey's Recipes' shop strip flush under it at its whole width with its list under
--- that at the same width; Recipes' profession window beside the group, tops level, a window gap
+-- full height; Glowey's Recipes' shop strip flush under its bottom right corner, as wide as its row
+-- needs (owner, 2026-12-15: "too wide" at the window's whole width), with its list under that at the
+-- same width; Recipes' profession window beside the group, tops level, a window gap
 -- away, and home again when the Auction House closes. Where frames stand is worked out from their
 -- anchors (the harness's REAL_GEOMETRY), in UIParent units, as the player sees them.
 -- Then the owner's screenshot of 2026-12-08 (checks card gear-ah-dock: "some windows still
@@ -89,8 +90,8 @@ local function Look(when)
 	check(when .. ": Gear flush, one shared border line", g and near(g.l, h.r - seam), g and (g.l - h.r))
 	check(when .. ": Gear full height, tops and feet level", g and near(g.t, h.t) and near(g.b, h.b))
 	check(when .. ": the strip is up", strip and strip:IsVisible())
-	check(when .. ": the strip under the window at its whole width", s and near(s.l, h.l) and near(s.r, h.r) and near(s.t, h.b + seam, 1),
-		str(s))
+	check(when .. ": the strip under the window's bottom right corner, narrower than it", s and near(s.r, h.r) and s.l > h.l + 1
+		and near(s.t, h.b + seam, 1), str(s))
 	if list then
 		check(when .. ": the list under the strip, the same width, sharing its border line", near(list.l, s.l) and near(list.r, s.r) and near(list.t, s.b + seam, 1), str(list))
 	end
@@ -161,7 +162,10 @@ local h = Box(host)
 out[#out + 1] = "narrow: screen " .. UIParent:GetWidth() .. " host " .. str(h)
 check("narrow: Gear folds to its tab", gearNS.Window.S.mode == "tab" and not gear:IsVisible() and tab:IsVisible(), gearNS.Window.S.mode)
 local tb = Box(tab)
-check("narrow: the tab at the host's top right corner", tb and near(tb.l, h.r - 1, 1) and tb.t <= h.t + 0.6 and tb.t >= h.t - 40, str(tb))
+-- (Tucked under the host's whole border, 14 of it out: GloweyLib Host.FoldFit, MINOR 19.)
+local hostSeam = DaylightUI.Style.BorderPx(host) * 768 / select(2, GetPhysicalScreenSize()) / host:GetEffectiveScale() * host:GetEffectiveScale()
+check("narrow: the tab at the host's top right corner", tb and near(tb.l, h.r - hostSeam, 0.05) and near(tb.r, h.r + 14, 0.05)
+	and tb.t <= h.t + 0.6 and tb.t >= h.t - 40, str(tb))
 check("narrow: the player's own fold is untouched", not (GloweyGearDB and GloweyGearDB.window and GloweyGearDB.window.folded))
 local w = Box(recWin)
 check("narrow: the profession window on the left of it, clear", w and w.r <= h.l - 7.4 and near(w.t, h.t, 1), str(w))

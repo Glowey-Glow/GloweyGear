@@ -523,4 +523,49 @@ T.case("the race ID (for an item's race limit)", function()
 	issecretvalue = nil
 end)
 
+-- A row's item tooltip shown before the game had the item: the game redraws it only for an owner
+-- without UpdateTooltip, and Gear's rows have one, so "Retrieving item information" stayed (owner,
+-- 2026-12-15). Game.TipWhenLoaded asks for the item and redraws once when it lands, still hovered.
+T.case("an item tooltip shown before the item was in: drawn again once it lands", function()
+	local cached, asked, frames = false, {}, {}
+	C_Item = { IsItemDataCachedByID = function() return cached end,
+		RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end }
+	CreateFrame = function()
+		local f = { events = {} }
+		function f:RegisterEvent(e) self.events[e] = true end
+		function f:UnregisterEvent(e) self.events[e] = nil end
+		function f:SetScript(_, fn) self.onEvent = fn end
+		frames[#frames + 1] = f
+		return f
+	end
+	local owner, other = {}, {}
+	local tipOwner, shown = owner, true
+	GameTooltip = { IsShown = function() return shown end, GetOwner = function() return tipOwner end }
+	local G = load()
+	if type(G.TipWhenLoaded) ~= "function" then return T.check(false, "Game.TipWhenLoaded is there") end
+	local drawn = 0
+	G.TipWhenLoaded(owner, "|cffffffff|Hitem:2589::::|h[Linen Cloth]|h|r", function(o) drawn = drawn + 1; T.eq(o, owner, "redrawn for its owner") end)
+	T.eq(asked[1], 2589, "the item is asked for")
+	local f = frames[1]
+	T.check(f and f.events.ITEM_DATA_LOAD_RESULT, "listening while it waits")
+	f.onEvent(f, "ITEM_DATA_LOAD_RESULT", 999, true)
+	T.eq(drawn, 0, "another item landing: nothing")
+	f.onEvent(f, "ITEM_DATA_LOAD_RESULT", 2589, true)
+	T.eq(drawn, 1, "it landed while hovered: drawn again")
+	T.check(not f.events.ITEM_DATA_LOAD_RESULT, "and no longer listening")
+	f.onEvent(f, "ITEM_DATA_LOAD_RESULT", 2589, true)
+	T.eq(drawn, 1, "only once")
+	-- (The mouse moved on before it landed: nothing drawn over the other row's tooltip.)
+	G.TipWhenLoaded(owner, "item:4306", function() drawn = drawn + 1 end)
+	tipOwner = other
+	f.onEvent(f, "ITEM_DATA_LOAD_RESULT", 4306, true)
+	T.eq(drawn, 1, "left before it landed: not drawn")
+	-- (An item the game already has: nothing asked.)
+	cached = true
+	local n = #asked
+	G.TipWhenLoaded(owner, "item:4306", function() drawn = drawn + 1 end)
+	T.eq(#asked, n, "already in: not asked for")
+	C_Item, CreateFrame, GameTooltip = nil, nil, nil
+end)
+
 return T.done()

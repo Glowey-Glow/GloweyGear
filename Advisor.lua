@@ -967,6 +967,8 @@ local function ItemTip(owner, link, replaces)
 		GameTooltip:Hide()
 		return
 	end
+	-- (An item the game has not got yet: drawn again when it lands, Game.TipWhenLoaded.)
+	Game.TipWhenLoaded(owner, link, function(o) ItemTip(o, link, replaces) end)
 	GameTooltip:Show()
 	local compare = type(replaces) == "table"
 	if not HostCall("PlaceTip", GameTooltip, owner, { frame = HostFrame(), extra = compare and COMPARE_ROOM or 0 }) then

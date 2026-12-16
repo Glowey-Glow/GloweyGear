@@ -1241,6 +1241,8 @@ local function RowEnter(self)
 		ns.CompareTip.Hide()
 		return GameTooltip:Hide()
 	end
+	-- (An item the game has not got yet: drawn again when it lands, Game.TipWhenLoaded.)
+	Game.TipWhenLoaded(self, e.row.link, RowEnter)
 	-- (A price a search confirmed since the scan says so, and how long ago.)
 	local checked = Window.CheckedText(e.row.checkedAt)
 	local lr, lg, lb = Rgb("LABEL", 0.72, 0.70, 0.66)
@@ -2083,13 +2085,11 @@ local function ScanClick()
 	Paint()
 end
 
--- The fold tab: a small bordered tab with a grip, at the top corner of the side the window
--- hangs from (on the window's outer edge while it is open, on the host's while folded).
+-- The fold tab: Daylight UI's own tab (GloweyLib Host.FoldTab, MINOR 19: a thin border, its
+-- chevron), at the top corner of the side the window hangs from (on the window's outer edge while it
+-- is open, on the host's while folded), tucked under that edge's border (Window.FitTab).
 local function PaintGrip(t, hover)
-	-- (Host.Tint: the grip follows a look change as well, in LABEL, or the accent on hover.)
-	local tinted = true
-	for i = 1, 3 do tinted = HostCall("Tint", t.bars[i], hover and "pop" or "LABEL", 1) and tinted end
-	if tinted then return end
+	if t.__fold and HostCall("FoldLit", t, hover) then return end
 	local r, g, b
 	if hover then
 		r, g, b = API.Accent()
@@ -2101,19 +2101,22 @@ local function PaintGrip(t, hover)
 end
 
 local function BuildTab()
-	local t = CreateFrame("Button", "GloweyGearWindowTab", UIParent)
-	t:SetSize(14, 34)
+	local okTab, t = HostCall("FoldTab", UIParent, "GloweyGearWindowTab")
+	if not (okTab and t) then
+		-- (A Host older than MINOR 19: the old tab, thin-bordered.)
+		t = CreateFrame("Button", "GloweyGearWindowTab", UIParent)
+		t:SetSize(14, 34)
+		if not HostCall("Skin", t, { borderPx = 3 }) then pcall(API.Skin, t, { borderPx = 3 }) end
+		t.bars = {}
+		for i = 1, 3 do
+			local bar = t:CreateTexture(nil, "OVERLAY")
+			bar:SetSize(6, 2)
+			bar:SetPoint("CENTER", t, "CENTER", 0, (2 - i) * 4)
+			t.bars[i] = bar
+		end
+	end
 	t:SetFrameStrata("MEDIUM")
 	t:Hide()
-	-- (Host.Skin: dressed again after a look change.)
-	if not HostCall("Skin", t, { noBevel = true }) then pcall(API.Skin, t, { noBevel = true }) end
-	t.bars = {}
-	for i = 1, 3 do
-		local bar = t:CreateTexture(nil, "OVERLAY")
-		bar:SetSize(6, 2)
-		bar:SetPoint("CENTER", t, "CENTER", 0, (2 - i) * 4)
-		t.bars[i] = bar
-	end
 	PaintGrip(t, false)
 	t:SetScript("OnClick", function()
 		GameTooltip:Hide()
@@ -2423,6 +2426,43 @@ Window.Adopt = Adopt
 local pane
 local function DockLib() return type(ns.Dock) == "table" and ns.Dock or nil end
 
+-- The tab placed again after the dock's own placing (GloweyLib Dock.lua Place: 1 tucked, 12 down):
+-- tucked under the border of the edge it hangs from by that border's whole width (Host.FoldFit, as
+-- Daylight UI's own tab: DaylightUI_InfoPanel/Panel.lua:1000-1016), 14 down from the top corner (the
+-- Docked Pane's, Glowey's Recipes Pane.lua). Docked: the window's outer edge (past a Blizzard Style
+-- frame's outset); folded: the host's edge, past anything docked there (res.x: the dock's tab rect
+-- starts 1 inside the group's outer edge, Dock.lua SolveSides at(side, TAB_W, 1)).
+local TAB_DROP = 14
+local function Num(v)
+	local secret = rawget(_G, "issecretvalue")
+	if type(v) ~= "number" or (secret and secret(v)) then return nil end
+	return v
+end
+local function FitTab(tab, f, res, docked)
+	if not (tab and tab.__fold and res.host and ns.Host and ns.Host.FoldFit) then return end
+	local right = res.side ~= "left"
+	local edge = docked and f or res.host
+	local tuck = ns.Host.FoldFit(tab, edge, right and "right" or "left", docked) or 0
+	local out
+	if docked then
+		local ol, or_ = 0, 0
+		if ns.Host.Outset then ol, or_ = ns.Host.Outset(f) end
+		out = (right and or_ or ol) or 0
+	else
+		-- (res.x is in UIParent units: in the host's own, as the dock does, Dock.lua Place.)
+		local hk, ui = Num(res.host:GetEffectiveScale()), Num(UIParent:GetEffectiveScale())
+		local k = (hk and ui and ui > 0) and hk / ui or 1
+		out = ((res.x or -1) + 1) / k
+	end
+	tab:ClearAllPoints()
+	if right then
+		tab:SetPoint("TOPLEFT", edge, "TOPRIGHT", out - tuck, -TAB_DROP)
+	else
+		tab:SetPoint("TOPRIGHT", edge, "TOPLEFT", tuck - out, -TAB_DROP)
+	end
+end
+Window.FitTab = FitTab
+
 -- The dock's answer (res.mode: "docked" | "tab" | "loose" | "none"), shown. Our frames are never
 -- protected, so this is allowed in a fight; the host is a plain frame too (the top of this file).
 local function Apply(res)
@@ -2459,6 +2499,7 @@ local function Apply(res)
 		-- (Beside the Auction House it never takes the controller's cursor as it shows.)
 		f.padSecond = true
 		if mode == "docked" then ShowWin(f) else HideWin(f) end
+		FitTab(tab, f, res, mode == "docked")
 		tab:Show()
 	elseif mode == "free" then
 		tab:Hide()

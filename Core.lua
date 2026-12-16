@@ -145,6 +145,7 @@ local DEFAULTS = {
 	bestGear = false,       -- Best Gear, the list beside the open bag (BagBest.lua)
 	bestGearClick = true,   -- a click on its row equips the item
 	bestGearFind = true,    -- pointing at its row searches the bag for the item
+	enchantMarks = false,   -- Missing Enchants: a mark on character-window slots missing an enchant (Enchants.lua)
 	recipeArrow = true,     -- the upgrade arrow on Glowey's Recipes' list (GloweyGearAPI.ShowArrow); until
 	-- 2026-12-08 that arrow followed Recipes' "Mark the Route Step" (CarryArrow below)
 	bagCorner = "bottom_right", -- one of Daylight UI's four corner names. Its bags draw the bind tag top left, the
@@ -1007,6 +1008,8 @@ local pages = {
 			{ type = "toggle", key = "bestGearFind", label = L["Find in Bag"],
 			  desc = L["Best Gear: pointing at a row dims every other item in the bag."],
 			  disabled = function(get) return get("enabled") == false or get("bestGear") ~= true end },
+			{ type = "toggle", key = "enchantMarks", label = L["Missing Enchants"],
+			  desc = L["Marks character window slots that can take an enchant and have none."], disabled = Off },
 			{ type = "toggle", key = "recipeArrow", label = L["Arrow in Glowey's Recipes"],
 			  desc = L["An arrow on recipes in Glowey's Recipes that make an upgrade."],
 			  disabled = function(get) return get("enabled") == false or NoRecipes() end },

@@ -202,6 +202,8 @@ local function RowEnter(self)
 	Find.On(e.name)
 	GameTooltip:SetOwner(self, "ANCHOR_NONE")
 	if not pcall(GameTooltip.SetHyperlink, GameTooltip, e.link) then return GameTooltip:Hide() end
+	-- (An item the game has not got yet: drawn again when it lands, Game.TipWhenLoaded.)
+	Game.TipWhenLoaded(self, e.link, RowEnter)
 	local c = Colors().LABEL or { 0.72, 0.70, 0.66 }
 	if ns.Get("bestGearClick") ~= false then
 		GameTooltip:AddLine(Game.InCombat() and (ERR_NOT_IN_COMBAT or "") or L["Click to equip."], c[1], c[2], c[3], true)
@@ -368,13 +370,29 @@ local function SlideTo(goal)
 	slider:Show()
 end
 
+-- The tab fitted to the border it tucks under (the bag's: S.seam) on the list's side, its chevron
+-- toward the bag while the list is out (it folds in), away while folded.
+function Best.FitTab()
+	local t = Best.frame and Best.frame.tab
+	if not (t and S.side) then return end
+	if t.__fold and HostCall("FoldFit", t, S.seam or 0, S.side, not Best.Folded()) then return end
+	local seam, right = S.seam or 0, S.side == "right"
+	t:SetWidth(TAB_W + seam)
+	for i = 1, 3 do
+		t.bars[i]:ClearAllPoints()
+		t.bars[i]:SetPoint("CENTER", t, "CENTER", (right and seam or -seam) / 2, (2 - i) * 4)
+	end
+end
+
 function Best.Fold(on)
 	Saved().folded = on and true or nil
+	Best.FitTab()
 	GameTooltip:Hide()
 	SlideTo(on and 0 or 1)
 end
 
 local function PaintGrip(t, hover)
+	if t.__fold and HostCall("FoldLit", t, hover) then return end
 	local r, g, b
 	if hover and type(API.Accent) == "function" then
 		r, g, b = API.Accent()
@@ -385,19 +403,23 @@ local function PaintGrip(t, hover)
 	for i = 1, 3 do t.bars[i]:SetColorTexture(r, g, b, 1) end
 end
 
--- (As Upgrades for Sale's tab: Window.lua BuildTab.)
+-- (As Upgrades for Sale's tab: Window.lua BuildTab. GloweyLib Host.FoldTab, MINOR 19: Daylight UI's
+-- own tab's thin border and chevron; fitted in Best.Place and as it folds, Best.FitTab.)
 local function BuildTab(root)
-	local t = CreateFrame("Button", "GloweyGearBestTab", root)
-	t:SetSize(TAB_W, TAB_H)
-	t:Hide()
-	local ok, shell = HostCall("Skin", t, { noBevel = true })
-	if not ok then shell = API.Skin(t, { noBevel = true }) end
-	t.shell = shell
-	t.bars = {}
-	for i = 1, 3 do
-		t.bars[i] = t:CreateTexture(nil, "OVERLAY")
-		t.bars[i]:SetSize(6, 2)
+	local okTab, t = HostCall("FoldTab", root, "GloweyGearBestTab")
+	if not (okTab and t) then
+		t = CreateFrame("Button", "GloweyGearBestTab", root)
+		t:SetSize(TAB_W, TAB_H)
+		local ok, shell = HostCall("Skin", t, { borderPx = 3 })
+		if not ok then shell = API.Skin(t, { borderPx = 3 }) end
+		t.shell = shell
+		t.bars = {}
+		for i = 1, 3 do
+			t.bars[i] = t:CreateTexture(nil, "OVERLAY")
+			t.bars[i]:SetSize(6, 2)
+		end
 	end
+	t:Hide()
 	PaintGrip(t, false)
 	t:SetScript("OnClick", function() Best.Fold(not Best.Folded()) end)
 	t:SetScript("OnEnter", function(self)
@@ -601,12 +623,7 @@ function Best.Place()
 	else
 		f:SetPoint(v .. "LEFT", f.clip, v .. "LEFT", MARGIN + ol, up * (MARGIN + (low and ob or ot)))
 	end
-	local t = f.tab
-	t:SetWidth(TAB_W + seam)
-	for i = 1, 3 do
-		t.bars[i]:ClearAllPoints()
-		t.bars[i]:SetPoint("CENTER", t, "CENTER", (right and seam or -seam) / 2, (2 - i) * 4)
-	end
+	Best.FitTab()
 	if S.p == nil then S.p = Best.Folded() and 0 or 1 end
 	Best.Slid()
 end

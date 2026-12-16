@@ -1,5 +1,12 @@
 # Glowey's Gear
 
+## 1.11.0
+- Updates: new Wait for Two Players switch (off by default). On, the newer-version notice waits until two different players have the newer version, so one player's test build never sets it off.
+- Upgrades for Sale and Best Gear: the fold tab on the window's edge has a new look, a thin rim with Daylight UI's chevron (gray, the accent color on hover), flush with the window's edge.
+- Tooltips: an item the game hadn't loaded yet no longer stays on "Retrieving item information"; the tooltip fills in as soon as the item arrives (sale list, Gear Advisor, Looks, Best Gear).
+- Missing Enchants (Gear Advice page, Shows On; off by default): a small mark on each slot of the character window, Daylight UI's or the game's, whose item can take an enchant and has none. Pointing at the mark names the slot. Which items can take one comes from the game's own data: rings and trinkets never, a belt only for an Engineer at 250 (tinkers). With Daylight UI's own Missing Enchants on, its window shows its line instead.
+- Daylight UI 3.0: the Home page's search finds Gear's settings while Glowey's plugins share the "Glowey's" entry, and picking one opens its page.
+
 ## 1.10.1
 
 - Best Gear: the list is a flyout. The tab at the bag's corner slides it away and back out, and it stays the way it was left.

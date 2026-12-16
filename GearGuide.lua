@@ -362,6 +362,16 @@ local function NewsLines1100()
 		P(rawget(_G, "EQUIPPED") or "Equipped"))
 	return news1100
 end
+-- 1.11.0's lines, made the same way: Missing Enchants, and the tooltip fix (the game's own
+-- "Retrieving item information" text, RETRIEVING_ITEM_INFO in GlobalStrings).
+local news1110 = {}
+local function NewsLines1110()
+	news1110[1] = string.format(L["%s (%s > %s): a mark on each slot that can take an enchant and has none. Off until turned on."],
+		P(L["Missing Enchants"]), P(L["Gear Advice"]), P(L["Shows On"]))
+	news1110[2] = string.format(L["Fixed: tooltips no longer stay on %s."],
+		P(rawget(_G, "RETRIEVING_ITEM_INFO") or "Retrieving item information"))
+	return news1110
+end
 do
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
@@ -372,6 +382,7 @@ do
 		NewsLines180()
 		NewsLines190()
 		NewsLines1100()
+		NewsLines1110()
 	end)
 end
 
@@ -379,6 +390,7 @@ end
 -- them again). The first version's notes only ever show from that button: a new player gets
 -- the welcome, which marks them as read.
 local NEWS = {
+	{ version = "1.11.0", lines = NewsLines1110() },
 	{ version = "1.10.0", tour = { steps = { BestGearCard() } }, lines = NewsLines1100() },
 	{ version = "1.9.0", lines = NewsLines190() },
 	{ version = "1.8.0", lines = NewsLines180() },
