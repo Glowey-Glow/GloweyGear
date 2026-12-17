@@ -6,11 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.11.0
-- **Missing Enchants:** a mark on character window slots that can take an enchant and have none (off by default).
-- **Fixed:** tooltips no longer stay on "Retrieving item information".
-- **Fold Tabs:** a new look on Upgrades for Sale and Best Gear.
-- **Wait for Two Players:** an optional, safer update notice.
+## New in 1.11.1
+- **Newer Version Alert:** the update notice's new name; once off, it can be turned on again.
+- **Welcome and Tours:** shown once a fight or another guide ends, with no timer check.
 
 ## What's in it
 
