@@ -1025,7 +1025,7 @@ ns.OptionsPages = pages   -- (read by the tests: every option is registered and 
 -- Stat Weights: the player's own, and the way back to Glowey's recommendation (MyWeights.lua).
 if ns.MyWeights then table.insert(pages, ns.MyWeights.Page()) end
 
--- The "Tell Me When a Newer Version Is Out" switch (Update.lua), on the first page.
+-- The "Newer Version Alert" switch (GloweyLib Update.lua), on the first page.
 if ns.UpdateGroup then table.insert(pages[1].groups, ns.UpdateGroup()) end
 -- "Overlaps With Other Addons" (GloweyLib Clash.lua: the window of other addons doing the same jobs), there too.
 -- Under its "Found now" line, the two choices of who shows upgrades: each switch names the addons
