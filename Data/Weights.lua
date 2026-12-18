@@ -1,5 +1,6 @@
--- Glowey's Gear: stat weights. GENERATED FILE (pure data; see Data/README.md for sources, method and how to regenerate).
--- Shape: design/data-format.md, format 1. Units: percent keys are per 1%, everything else per point.
+-- Glowey's Gear: stat weights. GENERATED FILE (pure data; sources, method and how to regenerate: Data/README.md in the
+-- GitHub repository, github.com/Glowey-Glow/GloweyGear; it is not in the download).
+-- Shape: design/data-format.md (same repository), format 1. Units: percent keys are per 1%, everything else per point.
 -- Entries with source = "wowsims" are derived from EP presets of the wowsims/forever simulator,
 -- Copyright (c) 2022 wowsims team, MIT License (full text in CREDITS.md), https://github.com/wowsims/forever
 -- commit 21377c070b5ea111a9bb5e36eb766193270b0cc7. Entries with source = "authored" and ALL "brackets" tables

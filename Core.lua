@@ -1055,8 +1055,9 @@ end
 if ns.Guide and ns.Guide.HelpGroup then table.insert(pages[1].groups, ns.Guide.HelpGroup()) end
 
 local ok, err = pcall(function()
-	-- (With Daylight UI and another of Glowey's plugins on, its pages go under one "Glowey's" entry
-	-- on the options rail: Hub.lua.)
+	-- (Daylight UI 3.0.1 and later (API 1.30+) give each plugin its own section on the options rail,
+	-- under this title; an older one with another of Glowey's plugins on folds them under one
+	-- "Glowey's" entry: GloweyLib Hub.lua MINOR 6.)
 	local spec = { addon = ADDON, dui = DUI,
 		plugin = {
 			title = "Glowey's Gear",

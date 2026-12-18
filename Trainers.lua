@@ -6,7 +6,7 @@
 --   Trainers.SEED, Trainers.CITY, Trainers.LINE_OF, Trainers.CAPITAL   (for the tests)
 --
 -- WHY IT IS LEARNED IN GAME. Which master teaches which weapon is server data: the client's
--- tables have no trainer lists (E:\daylight\tools\gamedata\README.md, "Not in the client"), and
+-- tables have no trainer lists (a full export of them holds none), and
 -- Creature holds 179 rows only. So each time a trainer window opens or changes, the weapon skills
 -- it offers are read from the game and kept for the whole account (GloweyGearDB.trainers). One
 -- class sees only part of a master's list (the window lists what that character can still learn),

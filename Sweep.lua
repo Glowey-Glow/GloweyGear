@@ -41,7 +41,7 @@
 -- are in the link's bonus ID, which the key does not carry (Forever's itemSuffix is a number of
 -- the Auction House's own: "4567:14303", seen by Daylight UI). Its link comes, in this order:
 --   1. GetItemKeySampleLink: what the game's own browse list shows in the row's tooltip;
---   2. a link learned before for this item and suffix (saved: GloweyGearDB.akeys);
+--   2. a link learned before for this item and suffix (saved: GloweyGearDB.alinks);
 --   3. the same suffix on two other items with the same bonus and never a different one
 --      (GloweyGearDB.atails). A guess, not a rule: on this client one suffix number can come
 --      with several bonus lists of different stat sizes (client ItemBonus, build 71309: 49 of
@@ -188,34 +188,84 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Links of rolled keys, learned and kept
 -- ---------------------------------------------------------------------------------------------
--- Each is kept with the day it was last met (GloweyGearDB.aseen for the links, .d on a suffix's
--- roll), so what the house no longer sells goes after KEEP_DAYS (Sweep.Prune, at login) instead
--- of growing the saved file for ever.
+-- Each is kept with the day it was last met, so what the house no longer sells goes after
+-- KEEP_DAYS (Sweep.Prune, at login) instead of growing the saved file for ever.
+--
+-- SAVED SHAPE (since the audit of 2026-12-17, OPT-B-1). GloweyGearDB.alinks["<item>:<suffix>"] =
+-- "<day><tail>": the day number it was last met, then the link's item string after the item ID
+-- (Stats.Key: the ID, then "::::::<suffix>..." or nothing, so the tail is empty or starts with
+-- ":" and the day's digits end where it starts). The item ID is in the entry's own name, so it is
+-- not saved twice. A roll by suffix keeps its day in .d (GloweyGearDB.atails).
+-- Before it, the link was saved whole in GloweyGearDB.akeys and its day apart in .aseen (two
+-- entries per link, the ID twice). Whenever those are found they are moved over and removed
+-- (Migrate), whoever wrote them: an older release run after this one makes its own akeys again
+-- and leaves alinks alone, since it never reads it. (Under the old name the new values would be
+-- read as whole links by such a release: item IDs made of days.)
 local s            -- the scan: nil, or see Start
-
-local function Learned()
-	local db = ns.DB()
-	if type(db.akeys) ~= "table" then db.akeys = {} end
-	if type(db.atails) ~= "table" then db.atails = {} end
-	if type(db.aseen) ~= "table" then db.aseen = {} end
-	return db.akeys, db.atails, db.aseen
-end
 
 -- Today, as a day number (the scan's own start: one clock read per scan, not one per result).
 local function Today()
 	return math.floor(((s and s.startedAt) or Market.Now()) / 86400)
 end
 
+-- One saved value for a link of item `id`: nil when the link is not that item's.
+local function Pack(id, key, day)
+	if type(key) ~= "string" then return nil end
+	local idText = tostring(id)
+	if key:sub(1, #idText) ~= idText then return nil end
+	local tail = key:sub(#idText + 1)
+	if tail ~= "" and tail:sub(1, 1) ~= ":" then return nil end
+	return math.floor(day) .. tail
+end
+-- The day and the tail of a saved value; nil for what is not one.
+local function Unpack(v)
+	if type(v) ~= "string" then return nil end
+	local day, tail = v:match("^(%d+)(.*)$")
+	if not day or (tail ~= "" and tail:sub(1, 1) ~= ":") then return nil end
+	return tonumber(day), tail
+end
+Sweep.Pack, Sweep.Unpack = Pack, Unpack
+
+-- The old akeys / aseen moved into alinks (see above). A link already in alinks keeps the newer
+-- day; an old link with no day of its own is given today, so it has its KEEP_DAYS like the rest.
+local function Migrate(db, links)
+	local old, seen = db.akeys, db.aseen
+	if type(old) ~= "table" and type(seen) ~= "table" then return 0 end
+	local today = math.floor(Market.Now() / 86400)
+	local n = 0
+	for p, key in pairs(type(old) == "table" and old or {}) do
+		local id = type(p) == "string" and p:match("^(%d+):%-?%d+$")
+		local day = type(seen) == "table" and tonumber(seen[p]) or today
+		local v = id and Pack(id, key, day)
+		if v then
+			local had = Unpack(links[p])
+			if not had or had < day then
+				links[p] = v
+				n = n + 1
+			end
+		end
+	end
+	db.akeys, db.aseen = nil, nil
+	return n
+end
+
+local function Learned()
+	local db = ns.DB()
+	if type(db.alinks) ~= "table" then db.alinks = {} end
+	if type(db.atails) ~= "table" then db.atails = {} end
+	if db.akeys ~= nil or db.aseen ~= nil then Migrate(db, db.alinks) end
+	return db.alinks, db.atails
+end
+
 -- A real link of one item with one suffix: kept for the item, and its roll for the suffix.
 local function Learn(id, suffix, key)
 	if suffix == 0 then return end
-	local keys, tails, seen = Learned()
+	local links, tails = Learned()
 	local today = Today()
-	local p = id .. ":" .. suffix
-	keys[p], seen[p] = key, today
-	local idText = tostring(id)
-	if key:sub(1, #idText) ~= idText then return end
-	local tail = key:sub(#idText + 1)
+	local v = Pack(id, key, today)
+	if not v then return end
+	links[id .. ":" .. suffix] = v
+	local _, tail = Unpack(v)
 	if tail == "" then return end
 	local t = tails[suffix]
 	if type(t) ~= "table" then
@@ -228,21 +278,14 @@ local function Learn(id, suffix, key)
 	end
 end
 
--- Learned links and rolls not met for KEEP_DAYS go. One kept from before the days were noted
--- is given today, so it has its KEEP_DAYS like the rest.
+-- Learned links and rolls not met for KEEP_DAYS go, and anything that is not one. A roll kept
+-- from before the days were noted is given today, so it has its KEEP_DAYS like the rest.
 function Sweep.Prune()
-	local keys, tails, seen = Learned()
+	local links, tails = Learned()
 	local today = math.floor(Market.Now() / 86400)
-	for p in pairs(keys) do
-		local d = tonumber(seen[p])
-		if not d then
-			seen[p] = today
-		elseif today - d > TUNE.KEEP_DAYS then
-			keys[p], seen[p] = nil, nil
-		end
-	end
-	for p in pairs(seen) do
-		if keys[p] == nil then seen[p] = nil end
+	for p, v in pairs(links) do
+		local d = Unpack(v)
+		if not d or today - d > TUNE.KEEP_DAYS then links[p] = nil end
 	end
 	for suffix, t in pairs(tails) do
 		if type(t) ~= "table" then
@@ -271,12 +314,13 @@ local function KeyFor(a, k, id, suffix, sample)
 		return key
 	end
 	if suffix == 0 then return tostring(id) end
-	local keys, tails, seen = Learned()
+	local links, tails = Learned()
 	local p = id .. ":" .. suffix
-	key = keys[p]
-	if type(key) == "string" then
-		seen[p] = Today()
-		return key
+	local day, tail = Unpack(links[p])
+	if day then
+		local today = Today()
+		if day ~= today then links[p] = today .. tail end
+		return id .. tail
 	end
 	local t = tails[suffix]
 	if type(t) == "table" and not t.bad and (t.n or 0) >= 2 and type(t.t) == "string" then
@@ -699,9 +743,9 @@ ns.me.On("Login", function() Sweep.Prune() end)
 function Sweep.Debug()
 	local out = {}
 	local function add(text, ...) out[#out + 1] = "scan: " .. text:format(...) end
-	local keys, tails = Learned()
+	local links, tails = Learned()
 	local nKeys, nTails = 0, 0
-	for _ in pairs(keys) do nKeys = nKeys + 1 end
+	for _ in pairs(links) do nKeys = nKeys + 1 end
 	for _, t in pairs(tails) do if type(t) == "table" and not t.bad and (t.n or 0) >= 2 then nTails = nTails + 1 end end
 	if not s then
 		add("none this session; rolled links known: %d items, %d rolls by suffix", nKeys, nTails)

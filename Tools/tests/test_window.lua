@@ -1316,12 +1316,13 @@ T.case("in a fight the controller's settle waits for its end (Guide.lua's ns.Pad
 	rawset(_G, "InCombatLockdown", nil)
 end)
 
--- The owner's saves, 2026-12-08: "14438 listings could not be read." (account 75337581#1, US-PvP,
--- also 20619 in an older house) and "3910 listings could not be read." (account 865818049#1, US-PvP,
--- read 2026-12-01), each a list saved before the count was fixed (0 items lost: the rows were plain
+-- The owner's saves, 2026-12-08: "14438 listings could not be read." (first account, US-PvP, also
+-- 20619 in an older house) and "3910 listings could not be read." (second account, US-PvP, read
+-- 2026-12-01), each a list saved before the count was fixed (0 items lost: the rows were plain
 -- items' further listings). Such a count is dropped (Market.lua, LOST_V): no listings line until the
--- next read. The real saved files are read when they are on this machine; the copies below are their
--- house entries' own fields (and two of their items) for anywhere else.
+-- next read. Real saved files are read too when the environment variable GLOWEY_GEAR_SAVES names
+-- them (full paths to GloweyGear.lua files, separated by ";"); the copies below are those house
+-- entries' own fields (and two of their items) for anywhere else.
 T.case("a list saved before the unread-listings fix says nothing about listings", function()
 	T.reset()
 	local copies = {
@@ -1333,9 +1334,8 @@ T.case("a list saved before the unread-listings fix says nothing about listings"
 		  items = { "10273::::::::::::1:12720#40999#4.3.59.7", "821#670#4.2.8.4" } },
 	}
 	local real = 0
-	local SV = "D:/World of Warcraft/_forever_/WTF/Account/%s/SavedVariables/GloweyGear.lua"
-	for _, account in ipairs({ "75337581#1", "865818049#1" }) do
-		local chunk = loadfile(SV:format(account))
+	for path in ((os.getenv and os.getenv("GLOWEY_GEAR_SAVES")) or ""):gmatch("[^;]+") do
+		local chunk = loadfile(path)
 		if chunk then
 			local env = {}
 			setfenv(chunk, env)

@@ -518,8 +518,11 @@ end
 --            definition 135464 (sim/core/spelldata/spells_auto_gen.go: the spell's effect is
 --            A_MOD_OFFHAND_DAMAGE_PCT with ranks 5, 10, 15, 20, 25; proto/warrior.proto:38;
 --            ui/sim/talents/trees/warrior.json)
---   ROGUE    Dual Wield Specialization, Combat tree, 2 ranks, +25% a rank  spell 13715, trait
---            definition 145965 (ranks 25, 50; proto/rogue.proto:45; trees/rogue.json)
+--   ROGUE    Dual Wield Specialization, Combat tree, 2 ranks, +50% a rank  spell 13715, trait
+--            definition 145965. NOT the simulator's 25 / 50: the client's own tables win. Trait
+--            definition 145965 -> TraitDefinitionEffectPoints CurveID 128136 -> CurvePoint
+--            (1, 50), (2, 100); TraitNodeEntry 141297 MaxRanks 2 (client 1.60.1.71542). Players'
+--            own talent tooltips (EG Link talent_scan, entry 141297) read 50% and 100%.
 --   HUNTER   Predator's Edge, Survival tree, 5 ranks, +10% a rank   spell 1310627, trait
 --            definition 142607 (its second effect: ranks 10 to 50; proto/hunter.proto:57)
 -- The simulator multiplies the off hand's half damage by (1 + the bonus) (sim/core/attack.go:174-
@@ -548,7 +551,7 @@ end
 -- The player's own OH_DPS weight (Stat Weights page) is used as they set it: never scaled.
 Spec.OFFHAND = {
 	WARRIOR = { spell = 23584, definition = 135464, bonus = 0.05, max = 5, assumed = { FURY = 5, LEVELING = 5 } },
-	ROGUE = { spell = 13715, definition = 145965, bonus = 0.25, max = 2, assumed = { COMBAT = 2, LEVELING = 2 } },
+	ROGUE = { spell = 13715, definition = 145965, bonus = 0.50, max = 2, assumed = { COMBAT = 2, LEVELING = 2 } },
 	HUNTER = { spell = 1310627, definition = 142607, bonus = 0.10, max = 5, assumed = {} },
 }
 Spec.BLEND = { 0.15, 0.45, 0.75 }   -- a, bracket by bracket (Data/README.md, "Leveling", point 6)

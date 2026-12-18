@@ -155,10 +155,12 @@ Market.OldKeys = OldKeys
 -- "realm<number>-<Faction>" (or "<Realm>-<Faction>"). Once the rules key is known, this
 -- character's old houses are merged into it (Market.MoveHouses): the newer list's every item, then
 -- the older list's items the newer one doesn't have; per item the newest correction; the newer
--- list's own facts (when it was read, by whom, how many rows). The old entries stay as they were
--- (nothing saved is deleted; they age out with Prune like any house). Done once: db.houseMoves[old]
--- = { to = key, at = the old entry's newest time }, and again only if the old entry changed since
--- (a session that had no rules key saved under the old one again).
+-- list's own facts (when it was read, by whom, how many rows). The old entry stays for the rest of
+-- the session; at the next login Prune removes it, since all of it is in the rules key's entry
+-- (audit 2026-12-17, OPT-B-2: a merged house kept for up to 30 days was about 1 MB of the saved
+-- file). Done once: db.houseMoves[old] = { to = key, at = the old entry's newest time }, and again
+-- only if the old entry changed since (a session that had no rules key saved under the old one
+-- again: Prune keeps such an entry, as it has what the merge does not).
 local function Stamp(e)
 	local t = math.max(tonumber(e.at) or 0, tonumber(e.asked) or 0, tonumber(e.readAt) or 0)
 	if type(e.fixT) == "table" then
@@ -614,13 +616,23 @@ function Market.Age()
 	return math.max(0, Now() - e.at)
 end
 
--- Houses not read (or asked) for KEEP_DAYS go; so does anything that is not a house entry.
+-- Houses not read (or asked) for KEEP_DAYS go; so does anything that is not a house entry, and an
+-- old house already merged into its rules key and unchanged since (MoveHouses: its newest time is
+-- at most the move's). The move's record stays, so the merge is never made again.
 function Market.Prune()
 	local houses = Houses()
 	local now = Now()
+	local db = ns.DB()
+	local moves = type(db.houseMoves) == "table" and db.houseMoves or {}
 	for key, e in pairs(houses) do
 		local last = type(e) == "table" and math.max(tonumber(e.at) or 0, tonumber(e.asked) or 0) or 0
-		if last <= 0 or now - last > TUNE.KEEP_DAYS * 86400 then houses[key] = nil end
+		local m = moves[key]
+		if last <= 0 or now - last > TUNE.KEEP_DAYS * 86400 then
+			houses[key] = nil
+		elseif type(m) == "table" and type(m.to) == "string" and m.to ~= key and type(houses[m.to]) == "table"
+			and Stamp(e) <= (tonumber(m.at) or -1) then
+			houses[key] = nil
+		end
 	end
 	decoded, decodedFrom = nil, nil
 end

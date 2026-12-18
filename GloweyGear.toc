@@ -13,7 +13,7 @@
 ## OptionalDeps: DaylightUI
 ## SavedVariables: GloweyGearDB, GloweyGearSettings
 # (The saved variables load before the files: Locales/Locales.lua reads the language picked in
-# Glowey's Plugins window as it loads.)
+# Glowey's Addons window as it loads.)
 ## LoadSavedVariablesFirst: 1
 
 Libs\GloweyLib\ErrorTag.lua
