@@ -16,7 +16,7 @@
 -- for Sale (the rows' Why? and Search, the money boxes), and puts back what it opened.
 
 -- luacheck: read globals CreateFrame
-local _, ns = ...
+local ADDON, ns = ...
 local Guide = ns.Guide
 if not Guide then return end
 local L = ns.L
@@ -28,16 +28,31 @@ local function P(text)
 	return ok and s or tostring(text)
 end
 
--- Where Gear's pages are in Daylight UI's options: under "Glowey's" when two or more of Glowey's
--- plugins fold there (GloweyLib Hub.lua, I.Active; the row is the plugin's short name), else
--- under Plugins.
+-- Where the Spec setting is in Daylight UI's options, asked when the text is drawn: GloweyLib Hub's
+-- Path gives the rail's own words and the page ("Plugins > Glowey's Gear > Gear Advice" on Daylight
+-- UI 3.0.1 and later, where each plugin has its own section under its title; "Plugins > Glowey's >
+-- Gear > Gear Advice" while an older one folds Glowey's plugins). nil without Daylight UI, or while
+-- Gear runs on its own (ns.standalone): then the line names Glowey's own window (/glowey).
 local function SpecPath()
+	if ns.standalone then return nil end
 	local H = ns.Hub
-	local ok, folded = pcall(function() return H and H.Active and H.Active(rawget(_G, "DaylightUI")) end)
-	if ok and folded then return "Glowey's > " .. L["Gear"] end
-	return L["Plugins > Gear"]
+	local ok, path = pcall(function() return H and H.Path and H.Path(ADDON, L["Gear Advice"]) end)
+	if ok and type(path) == "string" and path ~= "" then return path end
+	return nil
 end
 ns.GearSpecPath = SpecPath
+-- The welcome's line and the tour's last key: with the path when there is one, else /glowey.
+local function SpecLine()
+	local path = SpecPath()
+	if path then return L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."]:format(path) end
+	return L["Stat weights are a starting point and can be wrong. Set the spec in /glowey, Gear."]
+end
+local function CheckLine()
+	local path = SpecPath()
+	if path then return L["Check the spec in Daylight UI's options: %s."]:format(path) end
+	return L["Check the spec in %s, Gear."]:format("/glowey")
+end
+ns.GearSpecLines = { welcome = SpecLine, check = CheckLine }
 
 -- What the welcome lists; the first version's "what's new" is the same three lines.
 local WINDOW = L["Upgrades for Sale: each slot's best Auction House upgrade per gold. /gear opens it."]
@@ -433,8 +448,7 @@ Guide.Setup({
 			WINDOW,
 			TOOLTIP,
 			BAGS,
-			ns.standalone and L["Stat weights are a starting point and can be wrong. Set the spec in /glowey, Gear."]
-				or L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."]:format(SpecPath()),
+			SpecLine(),
 		}
 	end,
 	tour = "gear",
@@ -492,8 +506,5 @@ Guide.AddTour("gear", {
 		return string.format(L["Stat weights are a starting point and can be wrong. %s in the options replays this tour."],
 			Pop(L["Retake Tour"]))
 	  end,
-	  key = function()
-		if ns.standalone then return L["Check the spec in %s, Gear."]:format("/glowey") end
-		return L["Check the spec in Daylight UI's options: %s."]:format(SpecPath())
-	  end },
+	  key = CheckLine },
 } })

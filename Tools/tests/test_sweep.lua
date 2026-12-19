@@ -46,7 +46,8 @@ local function fresh()
 	ah.browse, ah.samples, ah.results, ah.queries = {}, {}, {}, {}
 	ah.silent, ah.searchSilent, ah.ready, ah.page, ah.delay = nil, nil, true, 3, 0.1
 	ah.calls.browse, ah.calls.more, ah.calls.search, ah.calls.ask = 0, 0, 0, 0
-	GloweyGearDB.houses, GloweyGearDB.akeys, GloweyGearDB.atails = {}, {}, {}
+	GloweyGearDB.houses, GloweyGearDB.alinks, GloweyGearDB.atails = {}, {}, {}
+	GloweyGearDB.akeys, GloweyGearDB.aseen = nil, nil
 	sent = {}
 	changed = 0
 	w.settings.AuctionHouse.enabled = false   -- the game's own window: our scan is the way
@@ -289,15 +290,43 @@ end)
 T.case("learned rolled links not met for a month are dropped at login", function()
 	fresh()
 	local today = math.floor(Market.Now() / 86400)
-	GloweyGearDB.akeys = { ["1:2"] = "1::::::2", ["3:4"] = "3::::::4", ["5:6"] = "5::::::6" }
-	GloweyGearDB.aseen = { ["1:2"] = today - 31, ["3:4"] = today - 2, ["7:8"] = today }
+	GloweyGearDB.alinks = { ["1:2"] = (today - 31) .. "::::::2", ["3:4"] = (today - 2) .. "::::::4",
+		["5:6"] = "junk", ["7:8"] = today .. "" }
 	GloweyGearDB.atails = { [2] = { t = "x", n = 2, d = today - 40 }, [4] = { t = "y", n = 2 } }
 	Sweep.Prune()
-	T.eq(GloweyGearDB.akeys["1:2"], nil, "a link not met for a month goes")
-	T.eq(GloweyGearDB.akeys["3:4"], "3::::::4", "a recent one stays")
-	T.eq(GloweyGearDB.aseen["5:6"], today, "one from before the days were noted is given today")
-	T.eq(GloweyGearDB.aseen["7:8"], nil, "a date with no link goes")
+	T.eq(GloweyGearDB.alinks["1:2"], nil, "a link not met for a month goes")
+	T.eq(GloweyGearDB.alinks["3:4"], (today - 2) .. "::::::4", "a recent one stays")
+	T.eq(GloweyGearDB.alinks["5:6"], nil, "what is not a saved link goes")
+	T.eq(GloweyGearDB.alinks["7:8"], today .. "", "a link that is the item itself stays")
 	T.eq(GloweyGearDB.atails[2], nil, "an old roll goes"); T.eq(GloweyGearDB.atails[4].d, today, "an undated roll is given today")
+end)
+
+T.case("the saved links: one string per link, the day then the item string after the ID (audit 2026-12-17 OPT-B-1)", function()
+	fresh()
+	local today = math.floor(Market.Now() / 86400)
+	-- the old shape, as 1.11.1 saved it: the whole link, its day apart
+	GloweyGearDB.akeys = { ["10273:4567"] = "10273::::::::::::1:12720", ["821:9"] = "821::::::9",
+		["30:5"] = "31::::::5", ["7:8"] = "7::::::8", bad = "x" }
+	GloweyGearDB.aseen = { ["10273:4567"] = today - 3, ["7:8"] = today - 20, ["99:1"] = today }
+	GloweyGearDB.alinks = { ["7:8"] = (today - 1) .. "::::::8" }
+	Sweep.Prune()
+	local L2 = GloweyGearDB.alinks
+	T.eq(GloweyGearDB.akeys, nil, "the old links are removed"); T.eq(GloweyGearDB.aseen, nil, "and their days")
+	T.eq(L2["10273:4567"], (today - 3) .. "::::::::::::1:12720", "moved: its day, then the item string after the ID")
+	T.eq(L2["821:9"], today .. "::::::9", "one with no day is given today")
+	T.eq(L2["30:5"], nil, "a link of another item is not moved")
+	T.eq(L2["7:8"], (today - 1) .. "::::::8", "a newer day already saved wins")
+	T.eq(L2.bad, nil, "nor what is not a link")
+	-- read back: the same key as before, and the day refreshed when met
+	local day, tail = Sweep.Unpack(L2["10273:4567"])
+	T.eq(day, today - 3, "the day reads back"); T.eq("10273" .. tail, "10273::::::::::::1:12720", "the link reads back whole")
+	T.eq(Sweep.Pack(10273, "10273::::::::::::1:12720", today), today .. "::::::::::::1:12720", "packed")
+	T.eq(Sweep.Pack(1027, "10273::::::7", today), nil, "never a link of another item that starts with the same digits")
+	T.eq(Sweep.Pack(10273, "10273", today), today .. "", "a link that is the item itself")
+	-- an older release run since made its own akeys again: moved over at the next look
+	GloweyGearDB.akeys, GloweyGearDB.aseen = { ["5:6"] = "5::::::6" }, { ["5:6"] = today }
+	Sweep.Prune()
+	T.eq(GloweyGearDB.alinks["5:6"], today .. "::::::6", "moved over again"); T.eq(GloweyGearDB.akeys, nil, "and removed")
 end)
 
 T.case("AHDB's busy flag: set while the sweep sends, cleared at the end, another addon's left alone", function()

@@ -91,7 +91,6 @@ L["A green plus on bag and bank upgrades."] = "가방과 은행의 상위 장비
 L["Stat weights for every class and talent tree, with leveling values."] = "모든 직업과 특성 트리의 능력치 가중치, 레벨업 값 포함."
 L["Glowey's Gear scores gear for the spec and names upgrades over the equipped and bag gear."] = "Glowey's Gear는 전문화에 맞춰 장비를 평가하고, 착용 중인 장비와 가방 속 장비보다 나은 것을 알려 줍니다."
 L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."] = "능력치 가중치는 출발점이며 틀릴 수 있습니다. 전문화는 Daylight UI 옵션의 %s에서 정하세요."
-L["Plugins > Gear"] = "플러그인 > 장비"
 L["What It Adds:"] = "추가되는 기능:"
 
 -- Market.lua and Window.lua (the Upgrades for Sale window).

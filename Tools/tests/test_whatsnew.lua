@@ -450,19 +450,30 @@ T.case("the engine: the What's New note offers Start Tour, and the tour walks it
 	for st, real in pairs(wrapped) do st.open = real end
 end)
 
-T.case("the options path the guide names: Glowey's when the plugins fold there (the audit of 2026-12-08)", function()
+T.case("the options path the guide names comes from GloweyLib Hub.Path when drawn (audit 2026-12-17 #9)", function()
 	T.eq(type(NS.GearSpecPath), "function", "the guide's path is there")
-	local realHub, realDui = NS.Hub, rawget(_G, "DaylightUI")
-	local dui = {}
-	rawset(_G, "DaylightUI", dui)
-	NS.Hub = { Active = function(d) return d == dui end }
-	T.eq(NS.GearSpecPath(), "Glowey's > Gear", "two or more of Glowey's plugins: under Glowey's")
-	NS.Hub = { Active = function() return false end }
-	T.eq(NS.GearSpecPath(), "Plugins > Gear", "Gear alone: under Plugins")
+	local lines = NS.GearSpecLines
+	T.eq(type(lines), "table", "the welcome and tour lines are there")
+	local realHub, realStandalone = NS.Hub, NS.standalone
+	NS.standalone = nil
+	local asked = {}
+	NS.Hub = { Path = function(name, page) asked[#asked + 1] = { name, page } return "Plugins > Glowey's Gear > " .. page end }
+	T.eq(NS.GearSpecPath(), "Plugins > Glowey's Gear > Gear Advice", "Daylight UI 3.0.1+: the plugin's own section, the Spec page")
+	T.eq(asked[1][1], "GloweyGear", "asked for this addon"); T.eq(asked[1][2], "Gear Advice", "and the page the Spec row is on")
+	T.eq(lines.welcome(), "Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: Plugins > Glowey's Gear > Gear Advice.", "welcome line")
+	T.eq(lines.check(), "Check the spec in Daylight UI's options: Plugins > Glowey's Gear > Gear Advice.", "tour key")
+	NS.Hub = { Path = function() return "Plugins > Glowey's > Gear > Gear Advice" end }
+	T.eq(NS.GearSpecPath(), "Plugins > Glowey's > Gear > Gear Advice", "an older Daylight UI that folds: Hub's words, never our own")
+	NS.Hub = { Path = function() return nil end }
+	T.eq(NS.GearSpecPath(), nil, "no Daylight UI: no path")
+	T.eq(lines.welcome(), "Stat weights are a starting point and can be wrong. Set the spec in /glowey, Gear.", "welcome: Glowey's own window")
+	T.eq(lines.check(), "Check the spec in /glowey, Gear.", "tour key: Glowey's own window")
 	NS.Hub = nil
-	T.eq(NS.GearSpecPath(), "Plugins > Gear", "no hub: under Plugins")
-	NS.Hub = realHub
-	rawset(_G, "DaylightUI", realDui)
+	T.eq(NS.GearSpecPath(), nil, "no hub: no path")
+	NS.Hub = { Path = function() return "Plugins > Glowey's Gear > Gear Advice" end }
+	NS.standalone = true
+	T.eq(lines.check(), "Check the spec in /glowey, Gear.", "Gear on its own: /glowey even with a path")
+	NS.Hub, NS.standalone = realHub, realStandalone
 end)
 
 T.case("every L[...] key in GearGuide.lua has a line in all six language files", function()

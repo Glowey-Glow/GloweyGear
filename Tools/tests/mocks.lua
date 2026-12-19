@@ -393,6 +393,8 @@ function T.world()
 	end
 	function w.advance(seconds) w.frames(math.ceil(seconds / 0.02)) end
 	def("GetServerTime", function() return 1700000000 + math.floor(w.time) end)
+	-- (GloweyLib Guide MINOR 8 times its looks at a tour step with GetTime: seconds, like w.time.)
+	def("GetTime", function() return w.time end)
 	def("time", function() return 1700000000 + math.floor(w.time) end)
 
 	-- frames and events (a frame answers any method; the few that matter are real)

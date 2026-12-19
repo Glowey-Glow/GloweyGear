@@ -4,13 +4,16 @@ Glowey's Gear is free to download and play with. You may not copy, modify,
 redistribute, re-upload or reuse any part of it (code, art or layouts),
 in whole or in part, without written permission from the author.
 
-Glowey's Gear is a plugin for DaylightUI: it needs DaylightUI installed to run,
-and it holds no copies of DaylightUI's code or art. DaylightUI belongs to
-its author and keeps its own licence.
+Glowey's Gear is a standalone addon that integrates with DaylightUI when
+installed; it holds no DaylightUI code or art. DaylightUI belongs to its
+author and keeps its own license.
+
+Glowey's Gear carries GloweyLib (Libs/GloweyLib), the author's shared
+library, under GloweyLib's own license (Libs/GloweyLib/LICENSE).
 
 Addons of your own are welcome, no permission needed: you may make, share
 and upload your own addon that runs alongside Glowey's Gear and uses what it
-offers in game. Your addon is your own work under your own licence. It
+offers in game. Your addon is your own work under your own license. It
 must not include copies of Glowey's Gear's code or art, and needs Glowey's Gear
 installed to run.
 

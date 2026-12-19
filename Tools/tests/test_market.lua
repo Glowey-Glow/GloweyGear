@@ -482,6 +482,38 @@ T.case("houses saved under the old keys move into the rules key once, newest per
 	Market.ForgetHouse()
 end)
 
+T.case("an old house merged into its rules key is pruned at the next login, unless written since (audit 2026-12-17 OPT-B-2)", function()
+	fresh()
+	local now = GetServerTime()
+	local merged = { at = now - 50, readAt = now - 60, rows = 3, by = "own", items = { "1001#900", "1005#100" } }
+	local rewritten = { at = now - 5, rows = 1, by = "own", items = { "1009#50" } }
+	local notMoved = { at = now - 10, rows = 1, by = "own", items = { "1003#1" } }
+	local lostTarget = { at = now - 20, rows = 1, by = "own", items = { "1004#1" } }
+	GloweyGearDB.houses = {
+		["realm4407-Alliance"] = merged, ["realm9-Horde"] = rewritten, ["realm4407-Horde"] = notMoved,
+		["realm7-Alliance"] = lostTarget,
+		["US-PvE"] = { at = now - 40, rows = 3, by = "dui", items = { "1001#900", "1005#100", "1002#7" } },
+	}
+	GloweyGearDB.houseMoves = {
+		["realm4407-Alliance"] = { to = "US-PvE", at = now - 50 },     -- merged, unchanged since
+		["realm9-Horde"] = { to = "US-PvE", at = now - 30 },           -- saved again after the merge
+		["realm7-Alliance"] = { to = "US-PvP", at = now - 20 },        -- its rules key's entry is gone
+	}
+	Market.Prune()
+	local h = GloweyGearDB.houses
+	T.eq(h["realm4407-Alliance"], nil, "merged and unchanged: removed")
+	T.eq(h["realm9-Horde"], rewritten, "written since the merge: kept for the next merge")
+	T.eq(h["realm4407-Horde"], notMoved, "never moved: kept")
+	T.eq(h["realm7-Alliance"], lostTarget, "its rules key has no entry: kept")
+	T.eq(#h["US-PvE"].items, 3, "the rules key's entry is untouched")
+	T.eq(GloweyGearDB.houseMoves["realm4407-Alliance"].to, "US-PvE", "the move's record stays")
+	-- and the move is never made again: nothing comes back on the next look
+	Market.ForgetHouse(); Market.House()
+	T.eq(GloweyGearDB.houses["realm4407-Alliance"], nil, "not brought back")
+	GloweyGearDB.houses, GloweyGearDB.houseMoves = {}, nil
+	Market.ForgetHouse()
+end)
+
 T.case("the rules key from the game itself, without Daylight UI's Auction House", function()
 	fresh()
 	local now = GetServerTime()

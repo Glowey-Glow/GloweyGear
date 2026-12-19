@@ -46,7 +46,7 @@ local FURY_TREES = { { name = "Arms", spent = 0 }, { name = "Fury", spent = 21 }
 T.case("the talents: spell IDs, bonus per rank, ranks, what each preset assumed", function()
 	local O = Spec.OFFHAND
 	T.eq(O.WARRIOR.spell, DWS_WARRIOR, "warrior spell"); T.near(O.WARRIOR.bonus, 0.05, "+5% a rank"); T.eq(O.WARRIOR.max, 5, "5 ranks")
-	T.eq(O.ROGUE.spell, DWS_ROGUE, "rogue spell"); T.near(O.ROGUE.bonus, 0.25, "+25% a rank"); T.eq(O.ROGUE.max, 2, "2 ranks")
+	T.eq(O.ROGUE.spell, DWS_ROGUE, "rogue spell"); T.near(O.ROGUE.bonus, 0.50, "+50% a rank (client curve 128136: 50, 100)"); T.eq(O.ROGUE.max, 2, "2 ranks")
 	T.eq(O.HUNTER.spell, PREDATORS_EDGE, "hunter spell"); T.near(O.HUNTER.bonus, 0.10, "+10% a rank"); T.eq(O.HUNTER.max, 5, "5 ranks")
 	T.eq(O.WARRIOR.assumed.FURY, 5, "Fury preset: 5 of 5"); T.eq(O.ROGUE.assumed.COMBAT, 2, "Combat preset: 2 of 2")
 	T.eq(O.ROGUE.assumed.ASSASSINATION, nil, "Assassination preset: none"); T.eq(O.ROGUE.assumed.SUBTLETY, nil, "Subtlety: none")
@@ -61,9 +61,9 @@ T.case("weight scaling at 60: no rank, part, all, and the rank the weights assum
 	T.near(Spec.OffHandFactor("WARRIOR", "FURY", 60, 5), 1, "Fury with 5 of 5: as the preset")
 	T.near(Spec.OffHandFactor("WARRIOR", "FURY", 60, 0), 1 / 1.25, "Fury with none: 1 / 1.25")
 	T.near(Spec.OffHandFactor("WARRIOR", "FURY", 60, 3), 1.15 / 1.25, "Fury with 3: 1.15 / 1.25")
-	T.near(Spec.OffHandFactor("ROGUE", "COMBAT", 60, 0), 1 / 1.5, "Combat with none")
-	T.near(Spec.OffHandFactor("ROGUE", "COMBAT", 60, 1), 1.25 / 1.5, "Combat with 1 of 2")
-	T.near(Spec.OffHandFactor("ROGUE", "ASSASSINATION", 60, 2), 1.5, "Assassination preset had none: 2 of 2 is 1.5")
+	T.near(Spec.OffHandFactor("ROGUE", "COMBAT", 60, 0), 1 / 2, "Combat with none: 1 / 2")
+	T.near(Spec.OffHandFactor("ROGUE", "COMBAT", 60, 1), 1.5 / 2, "Combat with 1 of 2: 1.5 / 2")
+	T.near(Spec.OffHandFactor("ROGUE", "ASSASSINATION", 60, 2), 2, "Assassination preset had none: 2 of 2 is 2 (+100%)")
 	T.near(Spec.OffHandFactor("HUNTER", "SURVIVAL", 60, 3), 1.3, "Predator's Edge 3: +30%")
 	T.near(Spec.OffHandFactor("HUNTER", "SURVIVAL", 60, 0), 1, "no rank, none assumed: unchanged")
 	T.eq(Spec.OffHandFactor("WARRIOR", "ARMS", 60, 5), nil, "Arms at 60 has no off-hand weight: nothing to scale")
@@ -80,10 +80,10 @@ T.case("weight scaling below 60: each bracket's assumption is the mix of the pro
 	end
 	T.near(Spec.OffHandFactor("WARRIOR", "ARMS", 10, 0), 0.8, "Arms' low-level off-hand weight is the profile's: 5 assumed")
 	T.near(Spec.OffHandFactor("WARRIOR", "LEVELING", 30, 5), 1, "the profile itself assumes 5")
-	-- rogue Assassination at its first bracket: 0.85 x 1.5 (profile, 2 assumed) + 0.15 x 2 (preset, none)
-	local none = 0.85 * 1.5 / 1.5 + 0.15 * 2
+	-- rogue Assassination at its first bracket: 0.85 x 1.5 (profile, 2 assumed: x 2) + 0.15 x 2 (preset, none)
+	local none = 0.85 * 1.5 / 2 + 0.15 * 2
 	T.near(Spec.OffHandFactor("ROGUE", "ASSASSINATION", 10, 0), none / 1.575, "Assassination at 10, none")
-	T.near(Spec.OffHandFactor("ROGUE", "ASSASSINATION", 10, 2), none * 1.5 / 1.575, "Assassination at 10, 2 of 2")
+	T.near(Spec.OffHandFactor("ROGUE", "ASSASSINATION", 10, 2), none * 2 / 1.575, "Assassination at 10, 2 of 2")
 	-- between its anchors (10 and 60) the off-hand weight and its no-talent value slide in a line
 	local t = (35 - 10) / 50
 	local oh, oh0 = 1.575 + (2 - 1.575) * t, none + (2 - none) * t
@@ -190,9 +190,9 @@ T.case("the real weights: Fury at 25, a two-hand axe against a sabre and a hamme
 	for _, level in ipairs({ 1, 10, 25, 40, 59, 60 }) do
 		T.near(Spec.OffHandFactor("WARRIOR", "FURY", level, 0), 0.8, "Fury, none, level " .. level)
 		T.near(Spec.OffHandFactor("WARRIOR", "ARMS", level < 60 and level or 59, 0), 0.8, "Arms, none, level " .. level)
-		T.near(Spec.OffHandFactor("ROGUE", "COMBAT", level, 0), 1 / 1.5, "Combat, none, level " .. level)
+		T.near(Spec.OffHandFactor("ROGUE", "COMBAT", level, 0), 1 / 2, "Combat, none, level " .. level)
 	end
-	T.near(Spec.OffHandFactor("ROGUE", "SUBTLETY", 60, 2), 1.5, "Subtlety preset had none")
+	T.near(Spec.OffHandFactor("ROGUE", "SUBTLETY", 60, 2), 2, "Subtlety preset had none")
 	WORLD.class, WORLD.level, WORLD.trees = "WARRIOR", 25, FURY_TREES
 	local sabre = arm("INVTYPE_WEAPON", 16.7, { ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_SPIRIT_SHORT = 5 }, 7)
 	local hammer = arm("INVTYPE_WEAPON", 16.2, {}, 4)

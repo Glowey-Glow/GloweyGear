@@ -1,8 +1,8 @@
 # Glowey's Gear
 
-**Gear advice for Daylight UI on WoW: Forever. It scores gear for your spec, tells you what is an upgrade over what you wear and carry, and lists the best upgrades for sale on the Auction House by improvement per gold.**
+**Gear advice for WoW: Forever, on its own or with Daylight UI. It scores gear for your spec, tells you what is an upgrade over what you wear and carry, and lists the best upgrades for sale on the Auction House by improvement per gold.**
 
-By Glowey. A standalone addon that **integrates with Daylight UI** when it's installed: its pages sit in Daylight UI's options window, in its look, and ride in its profiles (not part of Daylight UI itself: report its bugs here, not to Daylight UI). Without Daylight UI, its settings are in the Glowey's Plugins window (**/glowey**, or Options > AddOns). It is not affiliated with any other gear addon, and uses none of their code, data or scales.
+By Glowey. A standalone addon that **integrates with Daylight UI** when it's installed: its pages sit in Daylight UI's options window, in its look, and ride in its profiles (not part of Daylight UI itself: report its bugs here, not to Daylight UI). Without Daylight UI, its settings are in the Glowey's Addons window (**/glowey**, or Options > AddOns). It is not affiliated with any other gear addon, and uses none of their code, data or scales.
 
 ---
 
@@ -15,16 +15,16 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 ### Upgrades for Sale
 - **The best upgrade on the Auction House for every gear slot**, with its price and how much better it is than what you own ("12% better", "Far Better" when a percent would be meaningless, or "Empty Slot" when you have nothing there). Select a slot to see up to ten alternatives.
 - **Most per Gold or Biggest Gain:** rank by the most improvement for each gold spent, or by the biggest improvement within your max price. **Max Price per Item** keeps it within what you want to spend (gold, silver and copper: 1g 50s, 50s or 25c).
-- **Reads the scan you already run:** the auctions Daylight UI's **Full scan** fetched, or the full scan of Auctionator, AuctionMaster, AHDB, Auctioneer or ForeverForge Auction; without one, **Scan the Auction House** goes through the weapon and armor pages itself. It keeps the gear list for each Auction House, so the window also works away from it.
+- **Reads the scan you already run:** the auctions Daylight UI's **Full scan** fetched, or the full scan of AuctionMaster, AHDB, Auctioneer, ForeverForge Auction, or Auctionator with its **Use alternate slower scan mode by default** option on (Auctionator's Advanced options; off at first); without one, **Scan the Auction House** goes through the weapon and armor pages itself. It keeps the gear list for each Auction House, so the window also works away from it.
 - **Click an item** (or press A on a controller) to search it on the Buy page of Daylight UI's Auction House. **It never buys anything for you.**
 - **Prices stay true after the scan.** Whenever you look at an item in the Auction House, its row gets the current price, and items that sold out drop off the list. **Check Prices** looks up everything shown, one item at a time.
 - **Weapon pairs:** a main hand and an off hand that are the better buy together get one row, priced as a set.
 - **Compare as you hover:** beside an item's tooltip, the piece it replaces (Equipped or In Bags) and the stat changes the swap makes.
 - **Why? and Search** on every row: the Gear Advisor on it, or the item in the Auction House.
-- **Docked** flush against Daylight UI's Auction House window while that is open (or the game's own Auction House window, if that's the one you use), with a fold tab; on its own anywhere else. Open it with `/gear`.
+- **Window Placement:** **Snap** docks it flush against Daylight UI's Auction House window while that is open (or the game's own Auction House window, if that's the one you use), with a fold tab; **Floating** leaves it where it was dragged. Open it with `/gear`.
 
 ### Item tooltips
-- **One Glowey's Gear row** on gear tooltips, in both of Daylight UI's tooltip looks: "12% better than Equipped", "No better than Equipped", "Fills the empty Finger slot" "Wearable at level 40" or "Train at Undercity · 1g" (the city whose weapon master teaches a weapon type not trained yet). Gray (Poor) items still compare, but are never suggested unless **Include Poor Items** is on. If you dual wield, a one-hand weapon is judged for the hand it helps most.
+- **One Glowey's Gear row** on gear tooltips, in both of Daylight UI's tooltip looks: "12% better than Equipped", "No better than Equipped", "Fills the empty Finger slot", "Wearable at level 40" or "Train at Undercity · 1g" (the city whose weapon master teaches a weapon type not trained yet). Gray (Poor) items still compare, but are never suggested unless **Include Poor Items** is on. If you dual wield, a one-hand weapon is judged for the hand it helps most.
 - Gear your class can't wear gets no row, and neither does what you already have on.
 
 ### Gear Advisor
@@ -35,14 +35,15 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ### Bag slots
 - **A green plus** in a corner of bag and bank slots that hold an upgrade, on Daylight UI's bags. **Bag Corner** moves it to the corner you like.
+- **Missing Enchants** (off by default): a small mark on each character-window slot whose item can take an enchant and has none, on Daylight UI's character window or the game's. Which items can take one comes from the game's own data.
 - **Best Gear in Bags** (off by default): a list beside the open bag of what to equip from it. Click a row to equip the item, out of combat; pointing at a row dims every other item in the bag. Works with Daylight UI's bags and the game's.
 
-### Your spec
-- **Your own stat weights:** the Stat Weights page has a box for each stat; only the ones you change are yours, the rest keep following Glowey's recommendation.
+### Spec and Weights
+- **Stat Weights Page:** a box for each stat; only the ones you change are yours, the rest keep following Glowey's recommendation.
 - **Custom weights:** pick **Custom** in Spec for one full set of weights per class, with a box for every stat the game's items carry (Bonus Armor, weapon skills, creature bonuses, professions). **Based On** sets what unset stats follow.
 - **Found from your talents:** the tree with the most points. Before your first talent point a Leveling profile is used. Or pick a spec yourself.
 - **Upgrades are measured against the best you own** for that slot, worn or in your bags, so it never suggests buying something worse than what you already carry.
-- **Smallest Gain to Show** (3% to start) leaves out upgrades too small to care about; **Only My Best Armor Type** leaves out armor lighter than the heaviest your class wears.
+- **Smallest Gain to Show** (3% to start) leaves out upgrades too small to care about; **Best Armor Type Only** leaves out armor lighter than the heaviest your class wears.
 - **Dual Wield talents count:** Dual Wield Specialization and Predator's Edge decide between a Two-Hand weapon and two One-Hand weapons.
 - **Hit you do not need is not counted:** the game's own hit caps, with your hit added up from your gear and talents.
 - **Quest rewards:** when a quest gives a choice, a chat line names the best reward for you.
@@ -84,9 +85,10 @@ Glowey's Gear speaks German, French, Spanish, Russian, Korean and Simplified Chi
 
 ## How to use it
 
-- **Settings:** Daylight UI options > **Plugins > Gear**.
+- **Settings:** with Daylight UI, its options > **Plugins > Glowey's Gear** (Daylight UI before 3.0.1 with two or more of Glowey's addons: **Plugins > Glowey's > Gear**). Without it, the Glowey's Addons window: **/glowey**.
 - **The list:** run a Full scan in Daylight UI's Auction House, then `/gear`.
 - **Controller:** the window, the welcome and the tour work with a controller.
+- **Newer Version Alert** (on by default): Gear shares its version number with Glowey's Gear in the guild and group through hidden addon messages, and says once in chat when a newer one is out. Off: nothing is sent or heard.
 - **Help** on the settings page: **Retake Tour** and **What's New** (with **Start Tour** for the latest changes).
 
 ---

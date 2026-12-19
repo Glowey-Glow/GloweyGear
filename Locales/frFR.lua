@@ -91,7 +91,6 @@ L["A green plus on bag and bank upgrades."] = "Un plus vert sur les amélioratio
 L["Stat weights for every class and talent tree, with leveling values."] = "Poids des caractéristiques pour chaque classe et arbre de talents, avec des valeurs de montée en niveau."
 L["Glowey's Gear scores gear for the spec and names upgrades over the equipped and bag gear."] = "Glowey's Gear évalue l'équipement pour la spécialisation et nomme les améliorations par rapport à l'équipement porté et aux sacs."
 L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."] = "Les poids des caractéristiques sont un point de départ et peuvent se tromper. Choisissez la spécialisation dans les options de Daylight UI : %s."
-L["Plugins > Gear"] = "Extensions > Stuff"
 L["What It Adds:"] = "Ce qu'il ajoute :"
 
 -- Market.lua and Window.lua (the Upgrades for Sale window).

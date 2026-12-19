@@ -91,7 +91,6 @@ L["A green plus on bag and bank upgrades."] = "背包和银行中的提升显示
 L["Stat weights for every class and talent tree, with leveling values."] = "每个职业和天赋树的属性权重，含升级期间的数值。"
 L["Glowey's Gear scores gear for the spec and names upgrades over the equipped and bag gear."] = "Glowey's Gear 按专精给装备评分，并指出优于已装备和背包中装备的提升。"
 L["Stat weights are a starting point and can be wrong. Set the spec in Daylight UI's options: %s."] = "属性权重只是起点，可能不准。在 Daylight UI 的选项中设置专精：%s。"
-L["Plugins > Gear"] = "扩展 > 装备"
 L["What It Adds:"] = "新增内容："
 
 -- Market.lua and Window.lua (the Upgrades for Sale window).

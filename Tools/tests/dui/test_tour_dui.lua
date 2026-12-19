@@ -55,6 +55,22 @@ local function openChar(frame)
 end
 
 check("Gear on Daylight UI, its character window in use", ns.standalone == false and A.Mode() == "dui" and C.Follow.Ready(), A.Mode())
+-- (Audit 2026-12-17 #9: the settings path the welcome and tour name, from GloweyLib Hub.Path on the
+-- real Daylight UI: since its API 1.30 each plugin has its own section on the rail, under its title.)
+check("the Spec setting's path on the real Daylight UI", ns.GearSpecPath() == "Plugins > Glowey's Gear > Gear Advice",
+	ns.GearSpecPath())
+-- (Daylight UI 3.0.1+ (API 1.30): every page of Gear's shows in its own section, titled as on the rail;
+-- no "Glowey's" entry forms. Options/Registry.lua Options.Sections lists the shown pages.)
+do
+	local gear, glowey
+	for _, sec in ipairs(D.Options.Sections()) do
+		if sec.label == "Glowey's Gear" then gear = sec end
+		if sec.label == "Glowey's" then glowey = sec end
+	end
+	local ids = {}
+	for _, pg in ipairs(gear and gear.pages or {}) do ids[#ids + 1] = tostring(pg.id) end
+	check("Gear's own section on the rail, both pages shown", gear ~= nil and table.concat(ids, ",") == "GloweyGear.gear,GloweyGear.weights" and glowey == nil, table.concat(ids, ", "))
+end
 local steps
 for _, n in ipairs(ns.GuideNews) do if n.version == "1.6.0" then steps = n.tour.steps end end
 local function step(title, kind)

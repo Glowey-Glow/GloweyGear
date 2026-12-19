@@ -1,5 +1,14 @@
 # Glowey's Gear
 
+## Unreleased
+- Fixed: a rogue's Dual Wield Specialization counts 50% more off-hand damage a rank (100% at 2 of 2), as the game's own talent data says; it was counted as 25% a rank. Rogues with fewer ranks than the Combat weights assume now see off-hand weapons valued lower, and Assassination or Subtlety rogues with 2 of 2 see them valued higher.
+- Settings path: the welcome and the tour name where the Spec setting is as Daylight UI's options window shows it, worked out when the text shows (Plugins > Glowey's Gear > Gear Advice on Daylight UI 3.0.1 and later); without Daylight UI, /glowey.
+- Smaller saved file: a learned rolled-item link is now one entry with its day, and an old house list already merged into the ruleset's list is removed at the next login. Saved links from earlier versions are moved over at login. On one large account the file went from 6.5 MB to 4.8 MB.
+- License and credits: Glowey's Gear is described as a standalone addon that integrates with Daylight UI when installed; the shared GloweyLib library and its license are named; references to files not in the download point to the GitHub repository.
+- Fixed on Daylight UI 3.0.1 and later: every Gear settings page shows again in its own Glowey's Gear section (it showed one overview row, with an empty "Glowey's" entry beside it).
+- Newer Version Alert: rewritten, with a new message format; releases before this one and this one no longer hear each other's version.
+- The Mastercraft notice now reads "Mastercraft will not be supported." (shared code: GloweyLib 1.7.0).
+
 ## 1.11.1
 - Updates: the switch is now named Newer Version Alert, and once turned off it can be turned on again (it stayed off before).
 - Welcome, tours and What's New: shown once what was in the way closes (a fight, Daylight UI's setup guide, another plugin's guide), with no check on a timer (shared code: GloweyLib 1.6.0).
@@ -106,7 +115,7 @@
 ## 1.4.0
 - Gear Advice on a worse item says by how much: "12% worse than your Main Hand" in place of "No better than your Main Hand" (an item that scores the same still says No better).
 - /gear in a fight right after logging in or a reload no longer shows "Interface action failed because of an AddOn". The list's scroll bar and the controller cursor no longer reach the game's controller code during a fight (it refuses addons then); they catch up as soon as the fight ends, and on a controller the cursor goes to the window if it's still open.
-- Prices Outdated: when the Auction House scan is a day old or more, Upgrades for Sale and the Gear Advisor grey out the items for sale and show "Prices Outdated" over the list (the rows still open and right-click). A picked item's price line in the Gear Advisor says it may have changed.
+- Prices Outdated: when the Auction House scan is a day old or more, Upgrades for Sale and the Gear Advisor gray out the items for sale and show "Prices Outdated" over the list (the rows still open and right-click). A picked item's price line in the Gear Advisor says it may have changed.
 - Fixed: under the game's secret-value rules, the comparison beside an Upgrades for Sale item no longer shows an error when a tooltip's position is hidden from addons (it goes on the right instead), and the Gear Advisor's side tab and docked window no longer error when the character window's size, layer or scale is hidden.
 - Gear Advisor: a new tab on your character window that explains why each upgrade is one. The list holds Gear's picks: the best upgrade for sale for each slot (the same as Upgrades for Sale), a main hand and off hand that are better bought together, upgrades already in your bags, and the best reward of a quest you're turning in. Click one to see what it replaces (or that it fills an empty slot), every stat that changes with your spec's weight for it and what the change is worth, how the score and the percent are worked out, what it costs and the points each gold buys, its item level against yours, and how it binds. Hover an item for its tooltip with Gear's comparison beside it.
 - With Daylight UI the tab sits in its character window's header after Statistics (named Advisor when the header has no room for Gear Advisor), and Escape and your character key close it as always; with the game's own character window it's a side tab under the game's, and the advisor opens docked flush beside the window where it fits (else on its own, never off screen or over another window). It works with a controller (A picks a row, LB / RB reach the tab, the right stick scrolls).
