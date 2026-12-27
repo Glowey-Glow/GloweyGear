@@ -6,9 +6,13 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.11.1
-- **Newer Version Alert:** the update notice's new name; once off, it can be turned on again.
-- **Welcome and Tours:** shown once a fight or another guide ends, with no timer check.
+## New in 1.11.2
+- **Rogue Off-Hands:** Dual Wield Specialization counts 50% more off-hand damage a rank, as the game's own talent data says. It was counted as 25%.
+- **Quest Rewards:** a gray (Poor) reward is no longer named as the best upgrade while **Include Poor Items** is off.
+- **Unique Items:** two copies of one unique-equipped ring, trinket or one-hand weapon no longer count as worn together in a comparison.
+- **Settings Pages:** on Daylight UI 3.0.1 and later, every Gear page shows again under Glowey's Gear.
+- **Smaller Saved File:** links of rolled items take less room. Saved links from earlier versions are moved over at login.
+- **Tours:** Start Tour or Retake Tour, pressed in a fight or behind another guide, starts the tour afterward, for ten minutes at most.
 
 ## What's in it
 

@@ -1,6 +1,6 @@
 # Glowey's Gear
 
-## Unreleased
+## 1.11.2
 - Fixed: a rogue's Dual Wield Specialization counts 50% more off-hand damage a rank (100% at 2 of 2), as the game's own talent data says; it was counted as 25% a rank. Rogues with fewer ranks than the Combat weights assume now see off-hand weapons valued lower, and Assassination or Subtlety rogues with 2 of 2 see them valued higher.
 - Settings path: the welcome and the tour name where the Spec setting is as Daylight UI's options window shows it, worked out when the text shows (Plugins > Glowey's Gear > Gear Advice on Daylight UI 3.0.1 and later); without Daylight UI, /glowey.
 - Smaller saved file: a learned rolled-item link is now one entry with its day, and an old house list already merged into the ruleset's list is removed at the next login. Saved links from earlier versions are moved over at login. On one large account the file went from 6.5 MB to 4.8 MB.
@@ -8,6 +8,11 @@
 - Fixed on Daylight UI 3.0.1 and later: every Gear settings page shows again in its own Glowey's Gear section (it showed one overview row, with an empty "Glowey's" entry beside it).
 - Newer Version Alert: rewritten, with a new message format; releases before this one and this one no longer hear each other's version.
 - The Mastercraft notice now reads "Mastercraft will not be supported." (shared code: GloweyLib 1.7.0).
+- Fixed: a gray (Poor) quest reward is no longer named as the best upgrade while Include Poor Items is off.
+- Fixed: two copies of one unique-equipped item (rings, trinkets, one-hand weapons) no longer count as worn together when an item is compared.
+- Tooltips: the text widths kept for fitting the Gear Advice row are cleared past 500 entries, so they no longer pile up over a long session.
+- Fixed: the welcome, What's New and first-time tours wait while Daylight UI's question box is up. Start Tour or Retake Tour, pressed in a fight or while another guide or that box is up, now starts the tour afterward, for ten minutes at most, and a chat line says it waits. Before, a tour asked for in a fight never came.
+- Fixed: without Daylight UI, Open Settings on Gear's page in the game's options no longer gives "action blocked" in a fight (shared code: GloweyLib 1.7.2).
 
 ## 1.11.1
 - Updates: the switch is now named Newer Version Alert, and once turned off it can be turned on again (it stayed off before).

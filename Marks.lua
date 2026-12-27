@@ -666,7 +666,7 @@ local function Room()
 	return Marks.ROW_ROOM - 290 * (1 - k)
 end
 
-local measurer, measured = nil, {}
+local measurer, measured, measuredN = nil, {}, 0   -- (emptied past 500 texts)
 local function estimate(text)
 	local w = 0
 	for i = 1, #text do
@@ -703,7 +703,9 @@ function Marks.Width(text)
 		if ok and type(got) == "number" and got > 0 then w = got end
 	end
 	w = w or estimate(text)
+	if measuredN >= 500 then measured, measuredN = {}, 0 end
 	measured[text] = w
+	measuredN = measuredN + 1
 	return w
 end
 

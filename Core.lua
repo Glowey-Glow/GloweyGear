@@ -496,6 +496,17 @@ end
 -- else the context depends on changed (the weapon skills).
 local DELAY = 0.3
 local waiting, afterFight, forced = false, false, false
+-- The look itself, out of a fight: a moment after a burst, and at a fight's end.
+local function LookOwned()
+	local must = forced
+	forced = false
+	if not must and context and context.print ~= nil and Compare.OwnedPrint() == context.print
+		and not Compare.Arrived(context) then
+		Perf.Count("ownedSame")
+		return
+	end
+	OwnedChanged()
+end
 local function Soon(force)
 	if force then forced = true end
 	if waiting then return end
@@ -506,14 +517,7 @@ local function Soon(force)
 			afterFight = true
 			return
 		end
-		local must = forced
-		forced = false
-		if not must and context and context.print ~= nil and Compare.OwnedPrint() == context.print
-			and not Compare.Arrived(context) then
-			Perf.Count("ownedSame")
-			return
-		end
-		OwnedChanged()
+		LookOwned()
 	end)
 end
 
@@ -684,7 +688,7 @@ frame:SetScript("OnEvent", function(_, event)
 		end
 		if afterFight then
 			afterFight = false
-			OwnedChanged()
+			LookOwned()
 		end
 	end
 end)

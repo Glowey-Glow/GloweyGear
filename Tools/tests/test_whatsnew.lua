@@ -414,6 +414,7 @@ T.case("the engine: the What's New note offers Start Tour, and the tour walks it
 	rawset(_G, "DaylightUIInstaller", false)
 	rawset(_G, "DaylightUITour", false)
 	rawset(_G, "DaylightUITourAsk", false)
+	rawset(_G, "DaylightUIAsk", false)
 	rawset(_G, "geterrorhandler", function() return function(e) errs[#errs + 1] = tostring(e) end end)
 	-- (A player updating from 1.5.x: the notes newer than it, so 1.6.0's tour is among them. The
 	-- Help card's What's New shows only the newest three, and 1.9.0 pushed 1.6.0 out of those.)

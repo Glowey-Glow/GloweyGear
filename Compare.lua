@@ -453,6 +453,20 @@ local function nth(ctx, group, n, exclude, wornOnly, notID)
 	return nil
 end
 
+-- Whether two entries can be worn together: not one physical item twice, nor two copies of one
+-- unique-equipped item.
+local function apart(a, b)
+	if not (a and b) then return true end
+	return a.item ~= b.item and not (a.rec.id == b.rec.id and (a.rec.unique or b.rec.unique))
+end
+
+-- The best two owned entries of a group, the second never another copy of a unique-equipped first.
+local function bestTwo(ctx, group, exclude, wornOnly)
+	local first = nth(ctx, group, 1, exclude, wornOnly)
+	if first and first.rec.unique then return first, nth(ctx, group, 1, exclude, wornOnly, first.rec.id) end
+	return first, nth(ctx, group, 2, exclude, wornOnly)
+end
+
 -- What a main hand and an off hand (entries; either may be nil) are worth held together.
 local function pairWorth(ctx, m, o)
 	local w = ctx.wornRec
@@ -463,11 +477,13 @@ end
 -- and what they are worth together.
 local function bestPair(ctx, wornOnly, exclude)
 	local best, bestMain, bestOff = nil, nil, nil
+	local m1, m2 = bestTwo(ctx, "MAINHAND", exclude, wornOnly)
+	local o1, o2 = bestTwo(ctx, "OFFHAND", exclude, wornOnly)
 	for i = 1, 2 do
-		local m = nth(ctx, "MAINHAND", i, exclude, wornOnly)
+		local m = i == 1 and m1 or i == 2 and m2 or nil
 		for j = 1, 2 do
-			local o = nth(ctx, "OFFHAND", j, exclude, wornOnly)
-			if not (m and o and m.item == o.item) and (m or o) then
+			local o = j == 1 and o1 or j == 2 and o2 or nil
+			if apart(m, o) and (m or o) then
 				local sum = pairWorth(ctx, m, o)
 				if best == nil or sum > best then best, bestMain, bestOff = sum, m, o end
 			end
@@ -565,8 +581,7 @@ function Compare.Evaluate(rec, ctx, opts, out)
 	local dualNow = ctx.hit ~= nil and ctx.hit.dual or false
 
 	if PAIR[group] then
-		local first = nth(ctx, group, 1, exclude, wornOnly)
-		local second = nth(ctx, group, 2, exclude, wornOnly)
+		local first, second = bestTwo(ctx, group, exclude, wornOnly)
 		replaces = second
 		if rec.unique then
 			-- Only one may be worn: a copy among the best two is the one it would replace.
@@ -684,8 +699,7 @@ function Compare.Pieces(rec, ctx, v, opts)
 	if not group or type(v) ~= "table" then return ins, outs end
 	local exclude, wornOnly = opts and opts.exclude, opts and opts.wornOnly
 	if PAIR[group] then
-		local first = nth(ctx, group, 1, exclude, wornOnly)
-		local second = nth(ctx, group, 2, exclude, wornOnly)
+		local first, second = bestTwo(ctx, group, exclude, wornOnly)
 		local replaces = second
 		if rec.unique then
 			if first and first.rec.id == rec.id then
@@ -758,11 +772,6 @@ local function choices(ctx, group)
 		end
 	end
 	return out
-end
-
-local function apart(a, b)
-	if not (a and b) then return true end
-	return a.item ~= b.item and not (a.rec.id == b.rec.id and (a.rec.unique or b.rec.unique))
 end
 
 function Compare.BagSet(ctx, minGain)

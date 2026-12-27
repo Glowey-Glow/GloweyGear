@@ -9,6 +9,7 @@
 -- same width; Recipes' profession window beside the group, tops level, a window gap
 -- away, and home again when the Auction House closes. Where frames stand is worked out from their
 -- anchors (the harness's REAL_GEOMETRY), in UIParent units, as the player sees them.
+-- Recipes' window is 760 wide since its Card Look (5.9.0): on a 1920 screen Gear is its tab beside the two, docked on 2560.
 -- Then the owner's screenshot of 2026-12-08 (checks card gear-ah-dock: "some windows still
 -- overlap"): Daylight UI's character window open beside the Auction House and its quest tracker
 -- showing at the screen's right edge. Gear's pane never covers either (GloweyLib Dock.lua MINOR 2:
@@ -82,13 +83,25 @@ Advance(1)
 local gear, tab, strip = _G.GloweyGearWindow, _G.GloweyGearWindowTab, _G.DaylightRecipesAHStrip
 local seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
 
-local function Look(when)
-	local h, g, s, w = Box(host), Box(gear), strip and Box(strip), Box(recWin)
+-- docked: Gear is expected out beside the window; else (no room for all three) as its tab. Its own box counts only while it
+-- is on screen: folded, the hidden window's box is a stale one.
+local function Look(when, docked)
+	local h, s, w = Box(host), strip and Box(strip), Box(recWin)
+	local g, tb = gear:IsVisible() and Box(gear) or nil, tab:IsVisible() and Box(tab) or nil
 	local list = strip and strip.list and strip.list:IsVisible() and Box(strip.list)
-	out[#out + 1] = when .. ": host " .. str(h) .. " gear " .. str(g) .. " strip " .. str(s) .. " list " .. str(list) .. " rec " .. str(w)
-	check(when .. ": Gear docked on the right", gearNS.Window.S.mode == "docked" and gear:IsVisible(), gearNS.Window.S.mode)
-	check(when .. ": Gear flush, one shared border line", g and near(g.l, h.r - seam), g and (g.l - h.r))
-	check(when .. ": Gear full height, tops and feet level", g and near(g.t, h.t) and near(g.b, h.b))
+	out[#out + 1] = when .. ": screen " .. UIParent:GetWidth() .. " host " .. str(h) .. " gear " .. str(g) .. " tab " .. str(tb) .. " strip " .. str(s) .. " list " .. str(list) .. " rec " .. str(w)
+	if docked then
+		check(when .. ": Gear docked on the right", gearNS.Window.S.mode == "docked" and g ~= nil, gearNS.Window.S.mode)
+		check(when .. ": Gear flush, one shared border line", g and near(g.l, h.r - seam), g and (g.l - h.r))
+		check(when .. ": Gear full height, tops and feet level", g and near(g.t, h.t) and near(g.b, h.b))
+	else
+		check(when .. ": no room for all three: Gear is its tab, its window away", gearNS.Window.S.mode == "tab" and g == nil and tb ~= nil, gearNS.Window.S.mode)
+		-- (Tucked under the host's whole border, 14 of it out, at the host's scale: GloweyLib Host.FoldFit.)
+		local border = D.Style.BorderPx(host) * 768 / select(2, GetPhysicalScreenSize())
+		check(when .. ": the tab at the window's top right corner", tb and near(tb.l, h.r - border, 0.05)
+			and near(tb.r, h.r + 14 * host:GetEffectiveScale(), 0.05) and tb.t <= h.t + 0.6 and tb.t >= h.t - 40, str(tb))
+	end
+	check(when .. ": no overlap: profession window and Gear's tab", tb and not overlap(w, tb), str(tb))
 	check(when .. ": the strip is up", strip and strip:IsVisible())
 	check(when .. ": the strip under the window's bottom right corner, narrower than it", s and near(s.r, h.r) and s.l > h.l + 1
 		and near(s.t, h.b + seam, 1), str(s))
@@ -97,23 +110,28 @@ local function Look(when)
 	end
 	check(when .. ": the profession window shows", recWin and recWin:IsVisible())
 	check(when .. ": no overlap: profession window and Auction House", not overlap(w, h))
-	check(when .. ": no overlap: profession window and Gear", not overlap(w, g))
+	if g then check(when .. ": no overlap: profession window and Gear", not overlap(w, g)) end
 	check(when .. ": no overlap: profession window and the strip", not overlap(w, s))
 	check(when .. ": no overlap: profession window and the list", not overlap(w, list or nil))
-	check(when .. ": no overlap: Gear and the strip", not overlap(g, s, seam))
-	check(when .. ": no overlap: Gear and the list", not overlap(g, list or nil, seam))
+	check(when .. ": no overlap: Gear and the strip", not overlap(g or tb, s, seam))
+	check(when .. ": no overlap: Gear and the list", not overlap(g or tb, list or nil, seam))
 	check(when .. ": profession window's top level with the window's", w and near(w.t, h.t, 1), w and (w.t - h.t))
-	-- (Gear's tab stands out past its window's outer edge while docked: the group ends there.)
-	local right = g.r
-	if tab:IsVisible() then right = math.max(right, Box(tab).r) end
-	local gap = w and (w.l >= g.r and w.l - right or h.l - w.r)
+	-- (Gear's tab stands out past its window's outer edge, or the host's while folded: the group ends there.)
+	local right = math.max(h.r, g and g.r or h.r, tb and tb.r or h.r)
+	local gap = w and (w.l >= h.r and w.l - right or h.l - w.r)
 	check(when .. ": a window gap (8) from the group", near(gap, 8, 1), gap)
 	check(when .. ": on the screen", w and w.l >= 0 and w.r <= UIParent:GetWidth() + 0.5)
 end
 -- Its list opened (List on the strip).
-if strip and strip.listButton and not strip.list:IsShown() then pcall(strip.listButton.Click, strip.listButton) Advance(0.5) end
-check("the strip's list is open", strip and strip.list:IsVisible())
-Look("opened")
+local function OpenList(when)
+	if strip and strip.listButton and not strip.list:IsShown() then pcall(strip.listButton.Click, strip.listButton) Advance(0.5) end
+	check(when .. ": the strip's list is open", strip and strip.list:IsVisible())
+end
+-- The harness's screen, 1920 wide: the Auction House (960), Gear (340) and the profession window (760, Card Look) need about
+-- 2095 with their gaps, so Gear is its tab in every look here.
+check("the screen is 1920 wide", UIParent:GetWidth() == 1920, UIParent:GetWidth())
+OpenList("opened")
+Look("opened", false)
 
 -- Its spot before the Auction House: kept as home.
 local home = rec.Window and DaylightRecipesDB and DaylightRecipesDB.window
@@ -128,32 +146,65 @@ local function Drag(x, y)
 	Fire("GLOBAL_MOUSE_UP")
 	Advance(1)
 end
-Drag(20)
-Look("dragged left")
-check("dragged left: the profession window on the group's right", Box(recWin).l > Box(gear).r)
--- (Below the minimap and the info panel: up at the top, Gear's right-hand spot would cover them, an
--- obstacle, and it goes left: the cases at the end.)
-Drag(470, -304)
-Look("dragged to the middle")
-check("dragged to the middle: the profession window on the group's left", Box(recWin).r < Box(host).l)
+-- on: added to each look's name; docked: as Look; middle: where the window's left edge goes for the middle.
+local function DragAndScale(on, docked, middle)
+	Drag(20)
+	Look("dragged left" .. on, docked)
+	check("dragged left" .. on .. ": the profession window on the group's right", Box(recWin).l > Box(docked and gear or tab).r)
+	-- (Below the minimap and the info panel: up at the top, Gear's right-hand spot would cover them, an
+	-- obstacle, and it goes left: the cases at the end.)
+	Drag(middle, -304)
+	Look("dragged to the middle" .. on, docked)
+	check("dragged to the middle" .. on .. ": the profession window on the group's left", Box(recWin).r < Box(host).l)
 
--- Daylight UI's Auction House scale, as Ctrl + the mouse wheel sets it (Win.WheelScale).
-local w0 = Box(host)
-local okWheel = pcall(host.wheelScale, -1)
-pcall(host.wheelScale, -1)
-Advance(1)
-local w1 = Box(host)
-check("scaled: Daylight UI's window is smaller", okWheel and w1.r - w1.l < w0.r - w0.l - 10, str(w1))
-seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
-Look("after a scale")
-pcall(host.wheelScale, 1)
-pcall(host.wheelScale, 1)
-Advance(1)
-seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
+	-- Daylight UI's Auction House scale, as Ctrl + the mouse wheel sets it (Win.WheelScale).
+	local w0 = Box(host)
+	local okWheel = pcall(host.wheelScale, -1)
+	pcall(host.wheelScale, -1)
+	Advance(1)
+	local w1 = Box(host)
+	check("scaled" .. on .. ": Daylight UI's window is smaller", okWheel and w1.r - w1.l < w0.r - w0.l - 10, str(w1))
+	seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
+	Look("after a scale" .. on, docked)
+	pcall(host.wheelScale, 1)
+	pcall(host.wheelScale, 1)
+	Advance(1)
+	seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
+end
+DragAndScale("", false, 470)
 
--- A narrow screen: Gear folds to its tab at the host's corner before the profession window is pushed.
+-- The same on a screen with room for all three, 2560 wide: both windows shut, the screen changed, then opened in the same
+-- order as above (the Auction House, then the profession window).
 local W0, H0 = UIParent.__w, UIParent.__h
-UIParent.__w = ScreenRect(host) and (select(3, ScreenRect(host)) + 30) or 1400
+local WIDE = 2560
+local function Screen(width)
+	UIParent.__w = width
+	Fire("DISPLAY_SIZE_CHANGED")
+	Advance(1)
+end
+pcall(rec.Window.Toggle, true)
+Advance(1)
+check("shut before the wide screen: the profession window", not recWin:IsShown())
+pcall(Main.Close)
+Advance(1)
+if host:IsShown() then host:Hide() end
+Fire("AUCTION_HOUSE_CLOSED")
+Advance(1)
+Screen(WIDE)
+pcall(Main.Open)
+Fire("AUCTION_HOUSE_SHOW")
+Advance(1)
+pcall(rec.Window.Toggle, true)
+Advance(1)
+seam = Dk.Seam(host, "dui") * host:GetEffectiveScale()
+OpenList("opened, 2560 wide")
+Look("opened, 2560 wide", true)
+-- (At 900 the profession window has no room on the group's right, as at 470 on the narrower screen.)
+DragAndScale(", 2560 wide", true, 900)
+
+-- A narrow screen: Gear, docked until then, folds to its tab at the host's corner before the profession window is pushed.
+check("before the narrow screen: Gear is docked", gearNS.Window.S.mode == "docked" and gear:IsVisible(), gearNS.Window.S.mode)
+UIParent.__w = 1774   -- (the profession window and the Auction House fit, 4 + 760 + 8 + 960, Gear's 340 doesn't)
 host:ClearAllPoints()
 host:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 440, -60)
 Fire("DISPLAY_SIZE_CHANGED")
@@ -170,10 +221,11 @@ check("narrow: the player's own fold is untouched", not (GloweyGearDB and Glowey
 local w = Box(recWin)
 check("narrow: the profession window on the left of it, clear", w and w.r <= h.l - 7.4 and near(w.t, h.t, 1), str(w))
 check("narrow: no overlap with the tab", not overlap(w, tb))
-UIParent.__w, UIParent.__h = W0, H0
-Fire("DISPLAY_SIZE_CHANGED")
-Advance(1)
-check("wide again: Gear docked again", gearNS.Window.S.mode == "docked", gearNS.Window.S.mode)
+Screen(WIDE)
+Look("wide again", true)
+UIParent.__h = H0
+Screen(W0)
+Look("1920 wide again", false)
 
 -- The Auction House closes: the profession window goes home.
 pcall(Main.Close)
