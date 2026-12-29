@@ -35,6 +35,7 @@ Data\BonusArmor.lua
 Data\Limits.lua
 Data\ItemStats.lua
 Data\Enchantable.lua
+Data\Sample.lua
 Game.lua
 Stats.lua
 Spec.lua
@@ -68,4 +69,5 @@ Looks.lua
 Quest.lua
 Alert.lua
 Overlap.lua
+Sample.lua
 Clashes.lua

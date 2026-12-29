@@ -139,7 +139,7 @@ local function Amount(s, n, signed) return Advisor.Amount(s.stat, n, signed) end
 
 -- When no stat that counts changes: on Custom the weights are the player's, not a spec's.
 function Looks.NoChange()
-	local who = ns.Who and ns.Who()
+	local who = Advisor.Who()
 	local custom = who and ns.Spec and who.spec == ns.Spec.CUSTOM
 	return custom and L["No stat with a Custom weight changes."] or L["No stat this spec uses changes."]
 end
@@ -1647,7 +1647,7 @@ function Looks.Paint(look, ex, parent, w, C)
 	D.holder:Show()
 	Begin()
 	Looks.shown = { look = look }
-	local who = ns.Who and ns.Who()
+	local who = Advisor.Who()
 	Looks.spec = who and (ns.SpecValues and ns.SpecValues[who.spec] or who.spec) or ""
 	-- (Under a stat worth nothing: "No use to Arms"; with Custom, its weight is 0.)
 	Looks.noUse = (who and who.spec == ns.Spec.CUSTOM) and L["Custom weight 0"] or L["No use to %s"]:format(Looks.spec)
@@ -1660,7 +1660,7 @@ function Looks.Paint(look, ex, parent, w, C)
 		y = Chips(m, ex, w, C)
 		y = y + Verdict(m, 0, y, w, C, false)
 	elseif look == "rpg" then
-		local ctx = ns.Context and ns.Context()
+		local ctx = Advisor.Context()
 		y = Rpg(m, ex, w, C, ctx)
 		-- (Lines from the stats themselves only repeat the Status rows: Classic RPG leaves them out.
 		-- The character sheet's numbers are not on screen, so they stay.)

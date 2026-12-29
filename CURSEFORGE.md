@@ -6,13 +6,10 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.11.2
-- **Rogue Off-Hands:** Dual Wield Specialization counts 50% more off-hand damage a rank, as the game's own talent data says. It was counted as 25%.
-- **Quest Rewards:** a gray (Poor) reward is no longer named as the best upgrade while **Include Poor Items** is off.
-- **Unique Items:** two copies of one unique-equipped ring, trinket or one-hand weapon no longer count as worn together in a comparison.
-- **Settings Pages:** on Daylight UI 3.0.1 and later, every Gear page shows again under Glowey's Gear.
-- **Smaller Saved File:** links of rolled items take less room. Saved links from earlier versions are moved over at login.
-- **Tours:** Start Tour or Retake Tour, pressed in a fight or behind another guide, starts the tour afterward, for ten minutes at most.
+## New in 1.12.0
+- **Tour for Every Character:** Upgrades for Sale, the Gear Advisor and Stats for Nerds show marked sample gear during the tour, with no Auction House scan needed.
+- **Tour and Settings:** each card opens the window or page it talks about, whatever the settings, and everything goes back afterward.
+- **Upgrades for Sale:** a list folded away beside the Auction House stays folded after a tour or a /reload in the middle of one.
 
 ## What's in it
 

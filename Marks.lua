@@ -375,6 +375,19 @@ local function Draw(frame)
 	bar(2, SIZE, 3, g[1], g[2], g[3], 1)
 end
 
+-- The same mark on a slot of our own, in the corner picked in the options (the tours' sample: Sample.lua).
+local POINT = { top_left = "TOPLEFT", top_right = "TOPRIGHT", bottom_left = "BOTTOMLEFT", bottom_right = "BOTTOMRIGHT" }
+function Marks.PutMark(frame, slot)
+	if not frame.drawn then
+		frame:SetSize(SIZE, SIZE)
+		Draw(frame)
+	end
+	local at = POINT[Corner()]
+	frame:ClearAllPoints()
+	frame:SetPoint(at, slot, at, at:find("LEFT") and 3 or -3, at:find("TOP") and -3 or 3)
+	frame:Show()
+end
+
 -- onInit(button): our frame for that slot; Daylight UI parents and places it (Plugins.lua:50-73).
 local function InitMark(button)
 	local f = CreateFrame("Frame", nil, button)

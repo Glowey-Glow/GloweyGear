@@ -274,10 +274,11 @@ function Window.Uncounted(row, budget)
 end
 
 -- What to say instead of rows, or nil when there are rows. facts:
---   enabled, who (bool), whoWhy, fight (nothing scored yet and a fight is on),
+--   loading (the words while a tour's sample waits for its items), enabled, who (bool), whoWhy, fight (nothing scored yet and a fight is on),
 --   market ("none" | "reading" | "ready"), hasList, done, total, dui (Daylight UI's Auction House
 --   is the one in use), other (the names of the addons whose full scan is the way, or nil), scoring (bool), left, listed, over (copper | nil), money(copper) -> text
 function Window.EmptyState(f)
+	if f.loading then return "loading", f.loading end
 	if f.enabled == false then return "off", L["Gear advice is off in the options."] end
 	if not f.who then
 		if f.whoWhy == "noweights" then
@@ -466,6 +467,11 @@ Window.S = S
 
 local Paint, Place   -- (below)
 local JoinDock       -- (below: the window joins GloweyLib's Dock)
+-- (Sample.lua while a tour card shows its sample here, else nil: drawn in place of the list, which stands still.)
+local function Sampling()
+	local s = ns.Sample
+	return s and s.Active() and s or nil
+end
 
 local SIG_GROUPS = { "TWOHAND" }
 for _, group in ipairs(Compare.GROUPS) do SIG_GROUPS[#SIG_GROUPS + 1] = group end
@@ -529,7 +535,7 @@ function Window.Wanted()
 	local A = ns.Advisor
 	return type(A) == "table" and type(A.Wants) == "function" and A.Wants() == true
 end
-local function Shown() return Window.IsShown() or Window.Wanted() end
+local function Shown() return not Sampling() and (Window.IsShown() or Window.Wanted()) end
 
 -- The rows to draw, from the view in place: the list's own, and the weapon pair when there is one.
 local function Remodel()
@@ -550,6 +556,8 @@ end
 -- for All Slots), the weapon pair bought together (or nil), and the job's context. For the Gear
 -- Advisor; read, never kept.
 function Window.Picks()
+	local sample = Sampling()
+	if sample then return sample.Picks() end
 	return S.shown or S.view, S.set, S.job and S.job.ctx or nil
 end
 
@@ -780,12 +788,15 @@ end
 -- of 4.5 ms). The first of a quiet spell paints on the next frame.
 local pricedSoon = false
 local function Repriced()
+	-- (Under a tour's sample: arranged again after it, Window.SampleChanged.)
+	if Sampling() then S.rearrange = true end
 	if pricedSoon or not Shown() then return end
 	pricedSoon = true
 	local since = (Game.Clock() - (S.pricedAt or -REPAINT_MS)) / 1000
 	C_Timer.After(since >= REPAINT_MS / 1000 and 0 or (REPAINT_MS / 1000 - since), function()
 		pricedSoon = false
 		local job = S.job
+		if Sampling() then S.rearrange = true end
 		if not job or not Shown() then return end
 		-- (While a job runs its own ticks paint; the live view is already right.)
 		if S.running then
@@ -1006,7 +1017,11 @@ end
 local function Money(copper) return ns.Text.Money(copper) end
 ns.Money = Money
 
-local function SetSetting(path, value) return ns.SetSetting(path, value) end
+local function SetSetting(path, value)
+	-- (Nothing on a tour's sample sets anything.)
+	if Sampling() then return end
+	return ns.SetSetting(path, value)
+end
 
 local function Pad() return type(ns.Pad) == "table" and ns.Pad or nil end
 
@@ -1014,6 +1029,7 @@ local function Pad() return type(ns.Pad) == "table" and ns.Pad or nil end
 -- With an Auction House open that we could not hand it to (DaylightMogul's, or a window that
 -- changed), the player is told what to type; away from an Auction House a click only selects.
 function Window.Search(row)
+	if Sampling() then return false end
 	local text = Window.SearchText(row)
 	if not text then return false end
 	if SearchInDui(text) then
@@ -1039,6 +1055,10 @@ local function Saved()
 	if type(db.window) ~= "table" then db.window = {} end
 	return db.window
 end
+
+-- Folded beside the Auction House: the player's own choice, unless a tour card has the window out
+-- (S.peek, Window.Peek: kept here only, so a /reload in the middle of a tour finds the choice as it was).
+local function Folded() return not S.peek and Saved().folded == true end
 
 -- Host.lua's calls (ns.Host, both modes): true and what it answered, or false when it is not there
 -- (the offline tests load no Host.lua).
@@ -1218,7 +1238,7 @@ end
 local function RowEnter(self)
 	self.hover:Show()
 	local e = self.entry
-	if not e then return end
+	if not e or Sampling() then return end
 	GameTooltip:SetOwner(self, "ANCHOR_NONE")
 	-- (The game's own tooltip for the item's link: Daylight UI's card and the Gear Advice row
 	-- come with it.)
@@ -1282,7 +1302,7 @@ end
 -- under Both Together opens on the pair (the pair is what is weighed: each hand alone is not).
 function Window.Advise(e)
 	local A = ns.Advisor
-	if type(A) ~= "table" or type(A.Open) ~= "function" then return false end
+	if type(A) ~= "table" or type(A.Open) ~= "function" or Sampling() then return false end
 	GameTooltip:Hide()
 	if ns.CompareTip then ns.CompareTip.Hide() end
 	if type(e) ~= "table" or type(e.row) ~= "table" then return A.Open() end
@@ -1296,14 +1316,15 @@ end
 -- its two hand rows do.
 function Window.CanSearch(e)
 	if type(e) ~= "table" or type(e.row) ~= "table" or e.row.isSet then return false end
-	return (DuiHost() or GameHost() or ns.Market.IsOpen()) and true or false
+	-- (On a tour's sample the button shows as at an Auction House; a press does nothing: Window.Search.)
+	return (Sampling() or DuiHost() or GameHost() or ns.Market.IsOpen()) and true or false
 end
 
 -- A left click only opens or closes a slot's choices (a second click on it closes them); the
 -- row's Why? and Search buttons do the rest. Right-click: the Gear Advisor, as a shortcut.
 local function RowClick(self, button)
 	local e = self.entry
-	if not e then return end
+	if not e or Sampling() then return end
 	if button == "RightButton" then return Window.Advise(e) end
 	if e.kind ~= "slot" then return end
 	S.selected = (S.selected ~= e.group or not e.open) and e.group or nil
@@ -1522,6 +1543,12 @@ local function FillRow(r, e, y, C)
 end
 
 local function Facts()
+	local sample = Sampling()
+	if sample then
+		local view = sample.Picks()
+		return { enabled = true, who = true, hasList = true, market = "ready", listed = view and view.listed or 0, money = Money,
+			spend = view and view.spend or nil, sample = sample, loading = sample.Loading() and sample.LoadingText() or nil }
+	end
 	local who, whoWhy = ns.Who()
 	local state, done, total = ns.Market.State()
 	local _, why = ns.Market.CanScan()
@@ -1555,6 +1582,7 @@ Window.Facts = Facts
 -- stands next to what it is about (ListNote, SpendNote, CheckingText).
 local function SubText(facts)
 	local parts = {}
+	if facts.sample then return facts.sample.Note() end
 	local who = ns.Who()
 	if who then
 		-- (Saying so when the player's own stat weights are in use: MyWeights.lua; Custom: Core.lua.)
@@ -1679,7 +1707,7 @@ function Window.ShownItems()
 end
 
 local function CheckClick()
-	if not ns.Check then return end
+	if not ns.Check or Sampling() then return end
 	if ns.Check.State() then
 		ns.Check.Stop()
 	else
@@ -1702,8 +1730,10 @@ local function LayoutFoot(f, C, facts)
 		f.advisor:Hide()
 	end
 	-- Check Prices: where Daylight UI's own search can be asked, and there are rows to ask about.
-	local checking = ns.Check and ns.Check.State()
-	local can = ns.Check and (checking or (ns.Check.CanRun() and #S.model > 0))
+	-- (On a tour's sample always there, as at Daylight UI's Auction House.)
+	local sample = facts and facts.sample or nil
+	local checking = not sample and ns.Check and ns.Check.State()
+	local can = ns.Check and (sample or checking or (ns.Check.CanRun() and #S.model > 0))
 	if can then
 		f.check.text:SetText(checking and L["Stop"] or L["Check Prices"])
 		f.check.FitWidth(110)
@@ -1717,12 +1747,12 @@ local function LayoutFoot(f, C, facts)
 		if advW > 0 then y = y + 28 end
 	end
 	-- "Checking prices: 4 of 9.": right above the Stop button that ends it.
-	y = y + FootNote(f, f.checkNote, Window.CheckingText(), C.LABEL, y)
+	y = y + FootNote(f, f.checkNote, not sample and Window.CheckingText() or nil, C.LABEL, y)
 	-- Our own scan of the Auction House: only where neither Daylight UI's Full Scan nor another
 	-- installed addon's full scan is the way (Market.CanScan). While one runs or waits to go on,
 	-- its bar and words stand above the button.
 	local ok, why = ns.Market.CanScan()
-	local p = ns.Sweep and ns.Sweep.Progress()
+	local p = not sample and ns.Sweep and ns.Sweep.Progress() or nil
 	if ok or why == "busy" or why == "claimed" or p then
 		local label = L["Scan the Auction House"]
 		if p and p.paused then
@@ -1769,8 +1799,10 @@ local function LayoutFoot(f, C, facts)
 		local w = hint and hint.GetStringWidth and hint:GetStringWidth()
 		boxW = math.max(boxW, Window.BoxWidth(w))
 	end
+	-- (A tour's sample has a spend of its own; the player's settings stand.)
+	local shown = sample and { maxSpend = sample.Spend(), maxPrice = 0 } or nil
 	local function Amount(box, label, minus, plus, key)
-		if not box:HasFocus() then box:SetText(Window.MoneyInput(Window.Copper(ns.Get(key)))) end
+		if not box:HasFocus() then box:SetText(Window.MoneyInput(shown and shown[key] or Window.Copper(ns.Get(key)))) end
 		box:SetWidth(boxW)
 		plus:ClearAllPoints()
 		box:ClearAllPoints()
@@ -1831,7 +1863,9 @@ local function PaintNow()
 	if not f or not f:IsShown() then return end
 	local C = Colors()
 	local facts = Facts()
+	local model = facts.sample and facts.sample.Model() or S.model
 
+	f.title:SetText(facts.sample and facts.sample.Title(L["Upgrades for Sale"]) or L["Upgrades for Sale"])
 	ink(f.title, C.TITLE)
 	f.sub:SetWidth(INNER)
 	f.sub:SetText(SubText(facts))
@@ -1855,13 +1889,13 @@ local function PaintNow()
 		f.empty:Hide()
 		S.tips = S.tips or {}
 		S.tips.left, S.tips.more = 3, false
-		for i, e in ipairs(S.model) do
+		for i, e in ipairs(model) do
 			local r = Row(i)
 			y = y + FillRow(r, e, y, C)
 			first = first or r
 			if e.kind == "slot" and e.group == S.aim then aimed = r end
 		end
-		for i = #S.model + 1, #rows do
+		for i = #model + 1, #rows do
 			rows[i].entry = nil
 			rows[i]:Hide()
 		end
@@ -1925,7 +1959,7 @@ local function PaintNow()
 
 	-- A controller: the game finds the rows again when they changed, the cursor on the slot
 	-- just opened or closed.
-	local shape = (key or "") .. #S.model .. tostring(S.selected)
+	local shape = (key or "") .. #model .. tostring(S.selected)
 	if shape ~= f.shape then
 		f.shape = shape
 		local P = Pad()
@@ -2068,6 +2102,7 @@ local function SetMode(mode)
 end
 
 local function ScanClick()
+	if Sampling() then return end
 	if ns.Sweep and ns.Sweep.Running() then
 		ns.Sweep.Pause()
 		return Paint()
@@ -2128,12 +2163,13 @@ local function BuildTab()
 			return
 		end
 		local saved = Saved()
-		saved.folded = not saved.folded or nil
+		saved.folded = not Folded() or nil
+		S.peek = nil
 		Place()
 	end)
 	t:SetScript("OnEnter", function(self)
 		PaintGrip(self, true)
-		local title = (Saved().folded or S.forced) and L["Show Upgrades for Sale"] or L["Hide Upgrades for Sale"]
+		local title = (Folded() or S.forced) and L["Show Upgrades for Sale"] or L["Hide Upgrades for Sale"]
 		if not HostCall("Tip", self, title, nil, nil, tipSide()) then
 			GameTooltip:SetOwner(self, tipSide())
 			GameTooltip:SetText(title)
@@ -2387,6 +2423,7 @@ end
 -- Something that shows the picks came on screen (the window: paint = true; the Gear Advisor): what
 -- changed while nothing showed them is done now, and a job that stood still goes on.
 function Window.Wake(paint)
+	if Sampling() then return paint and Paint() or nil end
 	if S.stale then
 		Window.Refresh(S.force)
 		-- (A new job arranges itself; a job that stood is arranged for the controls moved.)
@@ -2469,7 +2506,7 @@ local function Apply(res)
 	local f = Window.frame
 	if not f then return end
 	local tab = Window.tab
-	local saved = Saved()
+	local folded = Folded()
 	local dock = ns.Snaps()
 	local mode = res.mode
 	-- (Its tab pressed while folded for want of room: loose, until there is room again.)
@@ -2478,10 +2515,10 @@ local function Apply(res)
 	if mode == "loose" then
 		-- No room on either side of the Auction House, not even for the tab: the window stays where
 		-- the player last left it, with no tab (X or /gear put it away and bring it back; S.loose).
-		mode = saved.folded == true and "hidden" or "free"
+		mode = folded and "hidden" or "free"
 		S.loose = true
 	elseif mode == "none" then
-		mode = Window.Mode(false, dock, saved.folded == true, S.free)
+		mode = Window.Mode(false, dock, folded, S.free)
 		S.loose = nil
 	else
 		S.loose = nil
@@ -2575,7 +2612,7 @@ JoinDock = function(f, tab)
 	pane = Dk.Pane("ah", {
 		id = "gear", frame = f, tab = tab, width = WIDTH, order = 10, sides = { "right", "left" },
 		want = function() return ns.Snaps() end,
-		folded = function() return Saved().folded == true end,
+		folded = Folded,
 		-- (DaylightMogul's window is not docked to, as before: Recipes' strip still is.)
 		accept = function(_, which) return which ~= "mogul" end,
 		-- (Blizzard Style draws its metal frame and title bar past the window's own edges: the frame's
@@ -2608,25 +2645,68 @@ pcall(watch.RegisterEvent, watch, "PLAYER_REGEN_ENABLED")
 -- =============================================================================================
 -- Open, close
 -- =============================================================================================
-function Window.Open()
+function Window.Open(peek)
 	if not Build() then return false end
+	S.peek = peek == true or nil
 	if DockHost() and ns.Snaps() then
-		Saved().folded = nil
+		if not S.peek then Saved().folded = nil end
 	else
 		S.free = true
 	end
 	Place()
+	-- (No room beside the Auction House: only its tab came. Asked for, it comes out loose, as a press on that tab: S.popped.)
+	if S.mode == "tab" and S.forced then
+		S.popped = true
+		Place()
+	end
 	return true
 end
 
 function Window.Close()
 	if not Window.frame then return end
+	S.peek = nil
 	if S.mode == "docked" or S.loose then
 		Saved().folded = true
 	else
 		S.free = false
 	end
 	Place()
+end
+
+-- Out for a tour card (GearGuide.lua), whatever holds it back: put away, folded beside the Auction
+-- House by the player, or folded by the dock for want of room (Window.Open). Answers the call that puts all of that back as it was (Close would leave a fold the
+-- player never made, or drop the one they did); nil when it is out already (it stays the player's)
+-- or can't be built.
+function Window.Peek()
+	if not Build() or Up(Window.frame) then return nil end
+	local free, popped = S.free, S.popped
+	Window.Open(true)
+	return function()
+		S.peek, S.free, S.popped = nil, free, popped
+		Place()
+	end
+end
+
+-- A tour's sample came, changed or went (Sample.lua). Gone: the list where it was scrolled to, and what
+-- changed under the sample (a scan, the bags, a price) done now.
+function Window.SampleChanged()
+	local f = Window.frame
+	-- (A money box being typed in isn't painted over: it lets go, or the sample's amount would stay in it.)
+	if f then
+		for _, box in ipairs({ f.value, f.spend }) do if box:HasFocus() then box:ClearFocus() end end
+	end
+	if Sampling() then
+		if f and not S.scrolled then
+			S.scrolled = f.scroll:GetVerticalScroll() or 0
+			f.scroll:SetVerticalScroll(0)
+		end
+		return Paint()
+	end
+	S.checking = ns.Check and ns.Check.State() or nil
+	if Shown() then Window.Wake(false) end
+	Paint()
+	if f and S.scrolled then f.scroll:SetVerticalScroll(math.min(f.range or 0, S.scrolled)) end
+	S.scrolled = nil
 end
 
 function Window.Toggle()

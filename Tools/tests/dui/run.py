@@ -54,7 +54,7 @@ def toc_files(folder, name):
     return out
 
 
-def run(test_path, ess_root=ROOT):  # noqa: C901
+def run(test_path, ess_root=ROOT, variant=""):  # noqa: C901
     src = text(test_path)
     m = re.match(r"--\s*mods:\s*([\w,]+)", src)
     mods = tuple(m.group(1).split(",")) if m else MODS
@@ -64,12 +64,24 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
     # any addon loads, e.g. GloweyGearSettings made without Daylight UI.)
     a = re.search(r"^--\s*addons:\s*([\w,]+)", src, re.M)
     extra = tuple(a.group(1).split(",")) if a else ()
+    # ("-- runs: WARRIOR:60, MAGE:3:alone": the test once per entry, as that class at that level;
+    # "alone" without Daylight UI. "-- fixture: <name>": fixtures/<name>.lua's answer as FIXTURE,
+    # and C_Item answering for its items: items.lua.)
+    who = (variant or "WARRIOR:60").split(":")
+    alone = "alone" in who[2:]
+    fixture = re.search(r"^--\s*fixture:\s*(\w+)", src, re.M)
     L = l51.LuaRuntime(unpack_returned_tuples=True)
     comp = L.eval("function(src, n) local f, e = loadstring(src, n) if not f then error(e, 0) end return f end")
     g = L.globals()
     if re.search(r"^--\s*geometry:\s*real", src, re.M):
         L.execute("REAL_GEOMETRY = true")
+    if variant:
+        g.HARNESS_CLASS = who[0]
+        g.RUN_LEVEL, g.RUN_ALONE = int(who[1]), alone
     comp(text(os.path.join(HARNESS, "wow.lua")), "@wow.lua")()
+    if fixture:
+        g.FIXTURE = comp(text(os.path.join(os.path.dirname(HERE), "fixtures", fixture.group(1) + ".lua")), "@fixture")()
+        comp(text(os.path.join(HERE, "items.lua")), "@items.lua")()
     comp(text(os.path.join(HERE, "stand_in.lua")), "@stand_in.lua")()
     for seed in re.findall(r"^--\s*seed:\s*(.+)$", src, re.M):
         comp(seed, "@seed")()
@@ -90,8 +102,9 @@ def run(test_path, ess_root=ROOT):  # noqa: C901
             call(comp(text(os.path.join(folder, rel)), "@" + name + "/" + rel), name, ns, name + "/" + rel)
         L.execute("FireAddonLoaded('%s')" % name)
 
-    addon(os.path.join(ADDONS, "DaylightUI"), "DaylightUI")
-    for mod in mods:
+    if not alone:
+        addon(os.path.join(ADDONS, "DaylightUI"), "DaylightUI")
+    for mod in () if alone else mods:
         addon(os.path.join(ADDONS, "DaylightUI_" + mod), "DaylightUI_" + mod)
     addon(ess_root, ADDON)
     for name in extra:
@@ -112,10 +125,14 @@ def main():
         names = {w if w.endswith(".lua") else w + ".lua" for w in wanted}
         tests = [t for t in tests if os.path.basename(t) in names]
     failed = 0
+    jobs = []
     for path in tests:
-        name = os.path.basename(path)
+        runs = re.search(r"^--\s*runs:\s*(.+)$", text(path), re.M)
+        jobs += [(path, v.strip()) for v in runs.group(1).split(",")] if runs else [(path, "")]
+    for path, variant in jobs:
+        name = os.path.basename(path) + (" " + variant if variant else "")
         try:
-            report = run(path)
+            report = run(path, variant=variant)
             lines = str(report).splitlines()
             summary = next((l for l in lines if re.match(r"^(PASS|FAIL): ", l)), "")
             other = next((l for l in lines if l.startswith("other errors: ")), "other errors: ?")
@@ -125,7 +142,7 @@ def main():
         except Exception as err:  # a Lua error is a failed test, never a crash of the runner
             failed += 1
             print("FAIL %-24s %s" % (name, err))
-    print("%d tests, %d failed" % (len(tests), failed))
+    print("%d tests, %d failed" % (len(jobs), failed))
     sys.exit(1 if failed else 0)
 
 

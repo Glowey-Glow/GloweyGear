@@ -1,5 +1,12 @@
 # Glowey's Gear
 
+## 1.12.0
+- Tour: every character now sees sample gear, marked as a sample, in Upgrades for Sale, the Gear Advisor and Stats for Nerds. Before, those could be empty without a full Auction House scan. Nothing in the sample can be searched for or bought, and it is never saved.
+- Tour: each card opens the window or settings page it talks about, whatever the settings, and puts everything back afterward.
+- Tour: after it, the options open again on the page they were on (shared code: GloweyLib 1.7.3).
+- /gear: with the list folded to its tab for want of room beside the Auction House, it now brings the list out. Before, only the tab showed.
+- Fixed: Upgrades for Sale: a list folded away beside the Auction House stays folded after a tour, also with a /reload in the middle of one.
+
 ## 1.11.2
 - Fixed: a rogue's Dual Wield Specialization counts 50% more off-hand damage a rank (100% at 2 of 2), as the game's own talent data says; it was counted as 25% a rank. Rogues with fewer ranks than the Combat weights assume now see off-hand weapons valued lower, and Assassination or Subtlety rogues with 2 of 2 see them valued higher.
 - Settings path: the welcome and the tour name where the Spec setting is as Daylight UI's options window shows it, worked out when the text shows (Plugins > Glowey's Gear > Gear Advice on Daylight UI 3.0.1 and later); without Daylight UI, /glowey.

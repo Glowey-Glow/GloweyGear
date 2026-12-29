@@ -27,8 +27,10 @@ ns.ADDON, ns.DUI, ns.API = ADDON, DUI, API
 local me = API.For(ADDON)
 ns.me = me
 
+-- (The line as the chat shows it; the tours' quest reward sample draws the same: Sample.lua.)
+function ns.ChatLine(text) return "|cff5fd38dGlowey's Gear|r: " .. tostring(text) end
 function ns.Print(text)
-	DEFAULT_CHAT_FRAME:AddMessage("|cff5fd38dGlowey's Gear|r: " .. tostring(text))
+	DEFAULT_CHAT_FRAME:AddMessage(ns.ChatLine(text))
 end
 
 local function try(fn, ...)

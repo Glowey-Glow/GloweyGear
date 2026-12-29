@@ -713,6 +713,23 @@ local function saleEntry(group, row)
 		price = row.price, replaces = row.replaces, checkedAt = row.checkedAt }
 end
 
+-- While a tour card shows its sample (Sample.lua) the list is the sample's rows for sale alone.
+local function Sampling()
+	local s = ns.Sample
+	return s and s.Active() and s or nil
+end
+-- Who the picks are scored for, and against what: the sample's while it is up.
+function Advisor.Who()
+	local s = Sampling()
+	if s then return s.Who() end
+	return ns.Who and ns.Who()
+end
+function Advisor.Context()
+	local s = Sampling()
+	if s then return s.Context() end
+	return ns.Context and ns.Context()
+end
+
 -- Every pick, sorted. Each: { kind = "sale" | "set" | "bags" | "quest", group, key, link, name,
 -- quality, gain, pct, far, empty, price (copper; sale and set), replaces (a record), set (a pair) }.
 -- extra (optional) = { group, key }: a row of the Upgrades for Sale list that is not its slot's
@@ -748,6 +765,7 @@ function Advisor.Collect(extra)
 			link = set.main.link, name = L["Both Together"], quality = set.main.quality, gain = set.gain, pct = set.pct,
 			far = set.far, empty = set.empty, price = set.price, set = set }
 	end
+	if Sampling() then return Advisor.Sort(list), found end
 	local minGain = tonumber(ns.Get("minGain")) or 0
 	-- What is in the bags already (each item's own copies left out of what it is weighed against).
 	for i = #bagBuf, 1, -1 do bagBuf[i] = nil end
@@ -820,7 +838,7 @@ end
 -- The explanation of one pick, worked out afresh on what is owned now: ex (Advisor.Explain), or nil
 -- and why ("busy": a fight with nothing kept, "pending": the item is still loading).
 function Advisor.Detail(e)
-	local ctx = ns.Context()
+	local ctx = Advisor.Context()
 	if not ctx then return nil, "busy" end
 	local c = { kind = e.kind, price = e.price, weights = ctx.weights, level = ctx.level, typical = ctx.typical, ctx = ctx }
 	if e.kind == "set" then
@@ -866,13 +884,14 @@ end
 -- same rule as Upgrades for Sale's "Prices Outdated").
 function Advisor.Outdated()
 	local W, M = ns.Window, ns.Market
+	if Sampling() then return false end
 	if not (W and type(W.Outdated) == "function" and M and type(M.Age) == "function") then return false end
 	local ok, age = pcall(M.Age)
 	return ok and W.Outdated(age) == true
 end
 
 function Advisor.WordsFor(ex)
-	local who = ns.Who()
+	local who = Advisor.Who()
 	local w = { spec = who and (ns.SpecValues[who.spec] or who.spec) or "",
 		custom = who and who.spec == ns.Spec.CUSTOM or nil, slot = slotName(ex.entry and ex.entry.group or ex.group),
 		pct = ex.pct and Percent(ex.pct) or nil, percent = Percent, money = ns.Money or (ns.Text and ns.Text.Money),
@@ -1575,7 +1594,7 @@ function Advisor.Wants()
 end
 
 -- The Upgrades for Sale window's empty states (Window.EmptyState) that hold for the bags too.
-Advisor.NO_BAGS = { off = true, noweights = true, notready = true, fight = true }
+Advisor.NO_BAGS = { loading = true, off = true, noweights = true, notready = true, fight = true }
 
 local function Facts()
 	local W = ns.Window
@@ -1610,7 +1629,7 @@ local function PaintNow()
 	else
 		f.title:Hide()
 	end
-	local who = ns.Who()
+	local who, sample = Advisor.Who(), Sampling()
 	-- The look picker on the right of the line under the title ("Look: Trading Cards"): the same
 	-- choice as Advisor Look in the options.
 	local lb = f.lookButton
@@ -1623,7 +1642,7 @@ local function PaintNow()
 	f.sub:ClearAllPoints()
 	f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -top)
 	f.sub:SetWidth(math.max(60, W - 2 * EDGE - lbW - 10))
-	f.sub:SetText(who and (who.spec == ns.Spec.CUSTOM
+	f.sub:SetText(sample and sample.Note() or who and (who.spec == ns.Spec.CUSTOM
 		and L["Upgrades by Custom weights, level %d. Click one to see why."]:format(who.level)
 		or L["Upgrades for %s, level %d. Click one to see why."]:format(ns.SpecValues[who.spec] or who.spec, who.level))
 		or "")
@@ -1747,7 +1766,7 @@ local function PaintNow()
 		if picked then ex, why = Advisor.Detail(picked) else why = "missing" end
 		if S.shownId ~= S.sel then
 			-- (Another pick: its look first, at the top. Stats for Nerds is for the one it was asked on.)
-			S.shownId, S.math = S.sel, false
+			S.shownId, S.math = S.sel, sample ~= nil and sample.math == true
 			f.detail:SetVerticalScroll(0)
 		end
 		-- The look the player picked (Advisor Look), or the full details: that setting, or Stats for Nerds.
@@ -1840,6 +1859,9 @@ Advisor.WaitForStats = function() WaitForStats() end
 Advisor.LOOKS = { "cards", "chips", "rpg" }
 local LOOK_OK = { cards = true, chips = true, rpg = true }
 function Advisor.Look()
+	-- (A tour card on one look: shown on the sample, the setting as it is.)
+	local sample = Sampling()
+	if sample and LOOK_OK[sample.look] then return sample.look end
 	local look = ns.Get("advisorLook")
 	return LOOK_OK[look] and look or "cards"
 end
@@ -1859,6 +1881,7 @@ function Advisor.NextLook()
 	return list[1]
 end
 function Advisor.PickLook(owner)
+	if Sampling() then return end
 	local P = Pad()
 	local pad = P and P.On and P.On()
 	if not pad and type(API.Menu) == "function" and owner then
@@ -1947,6 +1970,31 @@ function Advisor.ChoiceTabs()
 		tabs[i] = { Click = function() Want(c) end }
 	end
 	return tabs, at
+end
+
+-- A tour's sample comes (on: the pick, its scroll and Stats for Nerds put aside) or goes (as they were).
+local KEEP = { "sel", "want", "extra", "math", "shownId" }
+function Advisor.SampleSet(on)
+	local f = V.frame
+	if on then
+		local was = { list = f and f.list:GetVerticalScroll() or 0, detail = f and f.detail:GetVerticalScroll() or 0 }
+		for _, k in ipairs(KEEP) do
+			was[k] = S[k]
+			S[k] = nil
+		end
+		S.beforeSample = was
+		if f then f.list:SetVerticalScroll(0) end
+		return
+	end
+	local was = S.beforeSample
+	S.beforeSample = nil
+	if not was then return end
+	for _, k in ipairs(KEEP) do S[k] = was[k] end
+	if Advisor.Wants() then Paint() end
+	if f then
+		f.list:SetVerticalScroll(math.min(f.list.range or 0, was.list))
+		f.detail:SetVerticalScroll(math.min(f.detail.range or 0, was.detail))
+	end
 end
 
 function Advisor.OnShow()

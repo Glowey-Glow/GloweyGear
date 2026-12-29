@@ -169,41 +169,46 @@ w.dui("Login")
 
 local Advisor, Guide = NS.Advisor, NS.Guide
 local NEWS = NS.GuideNews
+-- 1.12.0: the tour's sample, one line, no tour of its own.
+T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.12.0", "the newest news entry is 1.12.0")
+T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 1, "1.12.0: one line, no tour")
+T.check(NEWS[1].lines[1]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Retake Tour: shows marked sample gear and prices. No Auction House scan needed.",
+	"1.12.0's line: " .. tostring(NEWS[1].lines[1]))
 -- 1.11.0: Missing Enchants (where it is and that it starts off) and the tooltip fix, no tour.
-T.check(type(NEWS) == "table" and NEWS[1] and NEWS[1].version == "1.11.0", "the newest news entry is 1.11.0")
-T.check(NEWS[1].tour == nil and type(NEWS[1].lines) == "table" and #NEWS[1].lines == 2, "1.11.0: two lines, no tour")
-for i, line in ipairs(NEWS[1].lines) do
+T.check(type(NEWS) == "table" and NEWS[2] and NEWS[2].version == "1.11.0", "1.11.0's entry next")
+T.check(NEWS[2].tour == nil and type(NEWS[2].lines) == "table" and #NEWS[2].lines == 2, "1.11.0: two lines, no tour")
+for i, line in ipairs(NEWS[2].lines) do
 	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.11.0 line " .. i .. " is filled in")
 end
-T.check(NEWS[1].lines[1]:find("Missing Enchants", 1, true) ~= nil and NEWS[1].lines[1]:find("Gear Advice", 1, true) ~= nil
-	and NEWS[1].lines[1]:find("Shows On", 1, true) ~= nil and NEWS[1].lines[1]:find("Off until turned on.", 1, true) ~= nil,
-	"1.11.0 names Missing Enchants, where it is, and that it starts off: " .. tostring(NEWS[1].lines[1]))
-T.check(NEWS[1].lines[2]:find("Fixed: tooltips no longer stay on ", 1, true) ~= nil
-	and NEWS[1].lines[2]:find("Retrieving item information", 1, true) ~= nil, "1.11.0: the tooltip fix: " .. tostring(NEWS[1].lines[2]))
+T.check(NEWS[2].lines[1]:find("Missing Enchants", 1, true) ~= nil and NEWS[2].lines[1]:find("Gear Advice", 1, true) ~= nil
+	and NEWS[2].lines[1]:find("Shows On", 1, true) ~= nil and NEWS[2].lines[1]:find("Off until turned on.", 1, true) ~= nil,
+	"1.11.0 names Missing Enchants, where it is, and that it starts off: " .. tostring(NEWS[2].lines[1]))
+T.check(NEWS[2].lines[2]:find("Fixed: tooltips no longer stay on ", 1, true) ~= nil
+	and NEWS[2].lines[2]:find("Retrieving item information", 1, true) ~= nil, "1.11.0: the tooltip fix: " .. tostring(NEWS[2].lines[2]))
 -- 1.10.0: the Best Gear window, with its card as the tour, and the two tooltip fixes.
-T.check(type(NEWS) == "table" and NEWS[2] and NEWS[2].version == "1.10.0", "1.10.0's entry next")
-T.check(type(NEWS[2].lines) == "table" and #NEWS[2].lines == 3, "1.10.0: three lines")
-for i, line in ipairs(NEWS[2].lines) do
+T.check(type(NEWS) == "table" and NEWS[3] and NEWS[3].version == "1.10.0", "1.10.0's entry next")
+T.check(type(NEWS[3].lines) == "table" and #NEWS[3].lines == 3, "1.10.0: three lines")
+for i, line in ipairs(NEWS[3].lines) do
 	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.10.0 line " .. i .. " is filled in")
 end
-T.check(NEWS[2].lines[1]:find("Best Gear in Bags", 1, true) ~= nil, "1.10.0 names the switch")
-T.check(type(NEWS[2].tour) == "table" and #NEWS[2].tour.steps == 1 and NEWS[2].tour.steps[1].title == NS.L["Best Gear"], "1.10.0's tour: the Best Gear card")
+T.check(NEWS[3].lines[1]:find("Best Gear in Bags", 1, true) ~= nil, "1.10.0 names the switch")
+T.check(type(NEWS[3].tour) == "table" and #NEWS[3].tour.steps == 1 and NEWS[3].tour.steps[1].title == NS.L["Best Gear"], "1.10.0's tour: the Best Gear card")
 -- 1.9.0 (owner decision D7): one line naming Window Placement, the row that replaced Dock to the
 -- Auction House, and its two choices.
-T.check(NEWS[3] and NEWS[3].version == "1.9.0", "1.9.0's entry next")
-T.check(NEWS[3].tour == nil and type(NEWS[3].lines) == "table" and #NEWS[3].lines == 1, "1.9.0: one line, no tour")
-local l190 = NEWS[3].lines[1]
+T.check(NEWS[4] and NEWS[4].version == "1.9.0", "1.9.0's entry next")
+T.check(NEWS[4].tour == nil and type(NEWS[4].lines) == "table" and #NEWS[4].lines == 1, "1.9.0: one line, no tour")
+local l190 = NEWS[4].lines[1]
 T.check(type(l190) == "string" and not l190:find("%%s") and l190:find("Window Placement", 1, true) ~= nil
 	and l190:find("Snap", 1, true) ~= nil and l190:find("Floating", 1, true) ~= nil
 	and l190:find("Dock to the Auction House", 1, true) ~= nil, "1.9.0 names Window Placement, its choices and the old row: " .. tostring(l190))
-local N180 = NEWS[4]
+local N180 = NEWS[5]
 T.check(N180 and N180.version == "1.8.0", "1.8.0's entry next")
 T.check(N180.tour == nil and type(N180.lines) == "table" and #N180.lines == 4, "1.8.0: four lines, no tour")
 for i, line in ipairs(N180.lines) do
 	T.check(type(line) == "string" and line ~= "" and not line:find("%%s"), "1.8.0 line " .. i .. " is filled in")
 end
 T.check(N180.lines[3]:find("Include Poor Items", 1, true) ~= nil, "1.8.0 names the new switch: " .. tostring(N180.lines[3]))
-T.check(NEWS[5] and NEWS[5].version == "1.7.0" and #NEWS[5].lines == 5, "1.7.0's entry next, five lines")
+T.check(NEWS[6] and NEWS[6].version == "1.7.0" and #NEWS[6].lines == 5, "1.7.0's entry next, five lines")
 local entry
 for _, n in ipairs(NEWS) do if n.version == "1.6.0" then entry = n end end
 T.check(entry ~= nil, "1.6.0's entry is still there")
@@ -283,22 +288,22 @@ T.case("the lines take the look's accent at login, not only as the file loads", 
 	A.Accent = was
 end)
 
-T.case("when(): a pick shows the Advisor's own cards; none, the options' Advisor Look row", function()
+T.case("when(): the same cards with a pick and with none (the sample, Sample.lua); none with Gear Advice off", function()
 	world("WARRIOR", NEW)
-	T.check(Advisor.Collect()[1] ~= nil, "a pick: the shoulders in the bags")
-	T.eq(byTitle("Advisor Looks", "advisor").when(), true, "the look on the Advisor")
-	T.eq(byTitle("Advisor Looks", "options").when(), false, "not the options row")
-	T.eq(byTitle("Look Picker").when(), true, "the Look picker")
-	T.eq(byTitle("Stats for Nerds").when(), true, "Stats for Nerds")
-	T.eq(byTitle("Dual Wield Talents").when(), true, "a warrior: the off-hand talent's card")
+	local function cards()
+		local t = {}
+		for _, st in ipairs(steps) do if st.when() then t[#t + 1] = st.title end end
+		return table.concat(t, ", ")
+	end
+	T.eq(cards(), "Advisor Looks, Stat Chips, Classic RPG, Look Picker, Stats for Nerds, Why? and Search, Gold, Silver and Copper, Dual Wield Talents",
+		"a warrior with a pick")
 	world("MAGE", nil)
 	T.eq(#Advisor.Collect(), 0, "no pick")
-	T.eq(byTitle("Advisor Looks", "advisor").when(), false, "no Advisor look")
-	T.eq(byTitle("Advisor Looks", "options").when(), true, "the options row instead")
-	T.eq(byTitle("Look Picker").when(), false, "no Look picker")
-	T.eq(byTitle("Stats for Nerds").when(), false, "no Stats for Nerds")
-	T.eq(byTitle("Dual Wield Talents").when(), false, "a mage: no off-hand talent")
-	T.eq(byTitle("Why? and Search").when, nil, "Why? and Search: left out by its target alone")
+	T.eq(cards(), "Advisor Looks, Stat Chips, Classic RPG, Look Picker, Stats for Nerds, Why? and Search, Gold, Silver and Copper",
+		"a mage with none: all but the off-hand talent")
+	w.set("enabled", false)
+	T.eq(cards(), "", "Gear Advice off: no card")
+	w.set("enabled", true)
 end)
 
 T.case("the Advisor's steps: open on the pick, light the look, the picker and the math; shut again", function()
@@ -332,23 +337,6 @@ T.case("the Advisor's steps: open on the pick, light the look, the picker and th
 	run(looks, nil)
 	T.eq(Advisor.Wants(), true, "an Advisor open before the tour stays open")
 	Advisor.Close()
-end)
-
-T.case("no pick: the options' Advisor Look row", function()
-	world("MAGE", nil)
-	local step = byTitle("Advisor Looks", "options")
-	local opened, closed = {}, 0
-	local open, close, row = Guide.OpenOption, Guide.CloseOptions, Guide.OptionRow
-	local fakeRow = track(w.widget(screen), screen)
-	Guide.OpenOption = function(page, key) opened[#opened + 1] = page .. "/" .. key end
-	Guide.CloseOptions = function() closed = closed + 1 end
-	Guide.OptionRow = function(key, label) if key == "advisorLook" and label == "Advisor Look" then return fakeRow end end
-	local t = run(step, nil)
-	T.eq(opened[1], "gear/advisorLook", "opens the Gear Advice page on Advisor Look")
-	T.eq(t, fakeRow, "and lights its row")
-	T.eq(closed, 1, "closed after")
-	T.check(asks(step.text):find("Trading Cards", 1, true), "the words name the looks")
-	Guide.OpenOption, Guide.CloseOptions, Guide.OptionRow = open, close, row
 end)
 
 T.case("Upgrades for Sale's steps: the rows' Why? button and the money boxes", function()
@@ -446,8 +434,8 @@ T.case("the engine: the What's New note offers Start Tour, and the tour walks it
 	T.eq(NS.Window.IsShown(), false, "Upgrades for Sale shut at the end")
 	T.eq(#errs, 0, "no error on the way (" .. table.concat(errs, " | ") .. ")")
 	T.eq(table.concat(opened, ", "):gsub("Look Picker, Look Picker", "Look Picker"),
-		"Advisor Looks, Look Picker, Stats for Nerds, Why? and Search, Gold, Silver and Copper",
-		"each step with something to open opened it, in order (no options row with a pick)")
+		"Advisor Looks, Stat Chips, Classic RPG, Look Picker, Stats for Nerds, Why? and Search, Gold, Silver and Copper",
+		"each step with something to open opened it, in order")
 	for st, real in pairs(wrapped) do st.open = real end
 end)
 
