@@ -2490,11 +2490,26 @@ end
 local function PageLevel(cf)
 	local most = (Num(cf, "GetFrameLevel") or 0) + 510
 	local _, tc = GameTitle(cf)
-	for _, f in ipairs({ cf.RightPaneToggleButton, tc, cf.NineSlice }) do
+	-- (The level line, "Level 16 Hunter", and the pet's: HIGH strata, level 520, PaperDollFrame.xml:575, :592.)
+	local seen = { cf.RightPaneToggleButton or false, tc or false, cf.NineSlice or false,
+		rawget(_G, "PaperDollLevelInfo") or false, rawget(_G, "PaperDollPetLevelInfo") or false }
+	for _, f in ipairs(seen) do
 		local n = Num(f, "GetFrameLevel")
 		if n and n > most then most = n end
 	end
 	return most + PAGE_LIFT
+end
+
+-- The game's pages put their lists, scroll bars and side panes in the HIGH strata whatever the window's
+-- (ReputationFrame.xml:205, SkillsFrame.xml:123, StatisticsFrame.xml:119, Blizzard_TokenUI.xml:162,
+-- CharacterFrame.xml:317): over a page in the window's own strata, whatever its level, and first to the
+-- mouse. Ours goes in HIGH too, over them by its level; with the window higher still, in the window's.
+local ABOVE_HIGH = { DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true, TOOLTIP = true }
+local function PageStrata(cf)
+	local ok, strata = pcall(cf.GetFrameStrata, cf)
+	local isSecret = rawget(_G, "issecretvalue")
+	if not ok or (isSecret and isSecret(strata)) then return "HIGH" end
+	return type(strata) == "string" and ABOVE_HIGH[strata] and strata or "HIGH"
 end
 
 -- The page over the window's content area, its title over the window's title words.
@@ -2551,6 +2566,7 @@ local function BuildPage(cf)
 	pg:SetScript("OnShow", function(self)
 		local c = GameChar()
 		if c then
+			pcall(self.SetFrameStrata, self, PageStrata(c))
 			pcall(self.SetFrameLevel, self, PageLevel(c))
 			GameLook(c, true)
 			if dressers[1] then Dress(self, "page", c) end

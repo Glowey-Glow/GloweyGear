@@ -6,10 +6,8 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 1.12.0
-- **Tour for Every Character:** Upgrades for Sale, the Gear Advisor and Stats for Nerds show marked sample gear during the tour, with no Auction House scan needed.
-- **Tour and Settings:** each card opens the window or page it talks about, whatever the settings, and everything goes back afterward.
-- **Upgrades for Sale:** a list folded away beside the Auction House stays folded after a tour or a /reload in the middle of one.
+## New in 1.12.1
+- **Gear Advisor in the Character Window:** opened from Reputation, Skills, Currency or Statistics, that page's list no longer shows through it.
 
 ## What's in it
 

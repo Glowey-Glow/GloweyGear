@@ -1,5 +1,8 @@
 # Glowey's Gear
 
+## 1.12.1
+- Fixed: Gear Advisor in the game's character window: opened from Reputation, Skills, Currency or Statistics, that page's list no longer shows through it, nor the level line from the Character page.
+
 ## 1.12.0
 - Tour: every character now sees sample gear, marked as a sample, in Upgrades for Sale, the Gear Advisor and Stats for Nerds. Before, those could be empty without a full Auction House scan. Nothing in the sample can be searched for or bought, and it is never saved.
 - Tour: each card opens the window or settings page it talks about, whatever the settings, and puts everything back afterward.

@@ -76,6 +76,7 @@ local function frame(parent)
 	end
 	function f:SetParent(p) self.parent = p end
 	function f:SetFrameLevel(level) self.level = level end
+	function f:SetFrameStrata(strata) self.strata = strata end
 	function f:GetFrameLevel() return self.level or 0 end
 	function f:IsVisible()
 		local at = self
@@ -100,7 +101,7 @@ local makeFrame = CreateFrame
 rawset(_G, "CreateFrame", function(kind, name, parent, template)
 	local f = makeFrame(kind, name, parent, template)
 	local real = frame(parent)
-	for k, v in pairs(real) do if f[k] == nil or k == "IsVisible" or k == "SetParent" or k == "HookScript" or k == "SetFrameLevel" or k == "GetFrameLevel" then f[k] = v end end
+	for k, v in pairs(real) do if f[k] == nil or k == "IsVisible" or k == "SetParent" or k == "HookScript" or k == "SetFrameLevel" or k == "GetFrameLevel" or k == "SetFrameStrata" then f[k] = v end end
 	f.template = template
 	return f
 end)
@@ -1303,6 +1304,10 @@ local function gameCharacterWindow()
 	cf.RightPaneToggleButton = frame(cf)
 	cf.RightPaneToggleButton.GetFrameLevel = function() return 510 end
 	cf.GetFrameLevel = function() return 1 end
+	-- (The level line: HIGH strata at level 520, PaperDollFrame.xml:575.)
+	local info = frame(cf)
+	info.GetFrameLevel = function() return 520 end
+	rawset(_G, "PaperDollLevelInfo", info)
 	local names = { "PaperDollFrame", "ReputationFrame", "SkillsFrame", "PVPRankFrame", "TokenFrame", "StatisticsFrame" }
 	rawset(_G, "CHARACTERFRAME_SUBFRAMES", names)
 	for i, n in ipairs(names) do
@@ -1398,7 +1403,11 @@ T.case("the game's CharacterFrame: the Gear Advisor tab swaps the window's page,
 	T.eq(page.points[1][1], "TOPLEFT", "from the top left"); T.eq(page.points[1][2], cf, "of the window")
 	T.check(page.points[1][5] <= -20, "under the title bar (" .. tostring(page.points[1][5]) .. ")")
 	T.eq(page.points[2][1], "BOTTOMRIGHT", "to its bottom right"); T.eq(page.points[2][2], cf, "of the window")
-	T.check((page.level or 0) > 510, "above the collapse button and the panes' divider (" .. tostring(page.level) .. ")")
+	T.check((page.level or 0) > 520, "above the level line, the collapse button and the panes' divider (" .. tostring(page.level) .. ")")
+	-- (The owner's 2027-01-01 shots: Reputation, Skills or Statistics open, then our tab clicked: the
+	-- game's list showed through. Their ScrollBox has frameStrata="HIGH" of its own: ReputationFrame.xml:205,
+	-- SkillsFrame.xml:123, StatisticsFrame.xml:119, Blizzard_TokenUI.xml:162. Ours must be over it.)
+	T.eq(page.strata, "HIGH", "in the layer of the game's own lists, above them by its level")
 	T.eq(page.title.words, "Gear Advisor", "the title bar says Gear Advisor"); T.eq(page.title.shown, true, "shown")
 	T.eq(cf.TitleContainer.TitleText.alpha, 0, "the game's own title words hidden")
 	T.eq(cf.ModeTabs.Tabs[1].SelectedTexture.alpha, 0, "the game's lit tab unlit"); T.eq(side.checked, true, "ours lit")
